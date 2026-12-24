@@ -1,6 +1,5 @@
 import { digest } from '../src/game/actions';
 import { clock } from '../src/game/clock';
-import { PROVINCES } from '../src/game/data';
 import { Game } from '../src/game/Game';
 import { upgradeState } from '../src/game/GameState';
 import type { GameState } from '../src/game/types';
@@ -61,15 +60,16 @@ export function runActions(env: Env, user: User, body: Record<string, unknown>):
 }
 
 export function startBattle(env: Env, user: User, body: Record<string, unknown>): Promise<Response> {
-  const province = PROVINCES.find((p) => p.id === body.province);
   const army = parseArmy(body.army);
-  if (!province || !army) throw new HttpError(400, 'That request could not be read.');
+  if (typeof body.province !== 'string' || !army) throw new HttpError(400, 'That request could not be read.');
+  const id = body.province;
   return mutate(env, user, body, ({ state }) => {
     const now = Math.max(Date.now(), state.lastSeen);
     const game = clock.at(now, () => new Game(state));
     // A battle left open elsewhere is decided first, so abandoning one never saves an army.
     if (state.battle) game.dispatch({ t: 'battle', moves: null }, now);
-    if (!game.campaign.begin(province, army, crypto.getRandomValues(new Uint32Array(1))[0])) throw new HttpError(409, 'That battle cannot start right now.');
+    const province = game.campaign.province(id);
+    if (!province || !game.campaign.begin(province, army, crypto.getRandomValues(new Uint32Array(1))[0])) throw new HttpError(409, 'That battle cannot start right now.');
     return { state };
   });
 }

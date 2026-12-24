@@ -3,9 +3,6 @@ import type { Game } from '../game/Game';
 import { el, LiveView, onAct, rewardHtml } from './dom';
 import type { HudAction } from './Hud';
 
-/** Which action-bar button helps with each quest. */
-const HELP: (HudAction | null)[] = ['build', 'build', null, 'build', null, 'build', 'research', 'build', 'map', 'research'];
-
 export class QuestAdvisor {
   readonly root: HTMLElement;
   private view: LiveView;
@@ -22,14 +19,14 @@ export class QuestAdvisor {
   }
 
   hint(): HudAction | null {
-    return this.game.quests.isReady() || this.open === undefined ? null : HELP[this.game.state.quest] ?? null;
+    return this.game.quests.isReady() ? null : this.game.quests.current().help ?? null;
   }
 
   setVisible(v: boolean): void { this.root.classList.toggle('invisible', !v); }
 
   render(): void {
     const q = this.game.quests.current();
-    if (!q) { this.root.classList.add('hidden'); return; }
+    const n = this.game.state.quest;
     const ready = this.game.quests.isReady();
     const show = this.open || ready;
     this.view.render(`
@@ -41,7 +38,7 @@ export class QuestAdvisor {
         ${ready ? '' : `<p class="mt-1 text-sm leading-snug text-mist short:hidden">${q.hint}</p>`}
         <div class="mt-2 flex flex-wrap items-center gap-x-3 gap-y-1 text-sm">${rewardHtml(q.reward)}</div>
         ${ready ? '<button class="btn btn-gold mt-2.5 w-full" data-act="claim">Claim reward</button>' : ''}` : ''}
-      <div class="bar mt-2.5 h-1.5" title="Quest ${this.game.state.quest + 1} of ${QUESTS.length}"><i data-bar="p"></i></div>`,
+      <div class="bar mt-2.5 h-1.5" title="${n < QUESTS.length ? `Quest ${n + 1} of ${QUESTS.length}` : `Decree ${n - QUESTS.length + 1}`}"><i data-bar="p"></i></div>`,
       { n: `${this.game.quests.progress()}/${q.target}`, p: this.game.quests.progress() / q.target });
   }
 }

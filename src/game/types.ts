@@ -90,14 +90,22 @@ export interface ProvinceDef {
 
 export type StatKey =
   | 'huts' | 'roads' | 'collected' | 'workshops' | 'productions'
-  | 'culture' | 'techs' | 'trained' | 'conquered' | 'bronze';
+  | 'culture' | 'techs' | 'trained' | 'conquered' | 'bronze' | 'raids';
+
+/** A running total from `stats`, or something the city has right now. `of` names what is counted. */
+export type QuestGoal = StatKey | 'built' | 'army' | 'tech' | 'province' | 'wonder' | 'population' | 'happiness';
 
 export interface QuestDef {
   title: string;
   hint: string;
-  stat: StatKey;
+  stat: QuestGoal;
+  of?: string;
   target: number;
   reward: Reward;
+  /** The action-bar button that leads there. */
+  help?: 'build' | 'research' | 'map';
+  /** Counts from the moment the quest starts. */
+  fresh?: boolean;
 }
 
 /** A battle in progress. The server picks the seed, so the result can be replayed there. */
@@ -121,6 +129,8 @@ export interface GameState {
   conquered: string[];
   battle: BattleRecord | null;
   quest: number;
+  /** The running total when the current quest started, for quests that count from then. */
+  questFrom: number;
   stats: Record<StatKey, number>;
   themes: { owned: string[]; townhall: string; biome: string };
   lastSeen: number;

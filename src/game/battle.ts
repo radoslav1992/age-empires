@@ -1,12 +1,13 @@
-import { PROVINCES, UNIT_IDS } from './data';
+import { UNIT_IDS } from './data';
 import type { Game } from './Game';
 import { HexBattleEngine } from './HexBattleEngine';
-import type { Army, BattleRecord } from './types';
+import type { Army, BattleRecord, Reward } from './types';
 
 export interface BattleResult {
   province: string;
   outcome: 'won' | 'lost' | 'retreat';
   lost: Army;
+  reward: Reward | null;
   /** The player was away and the captains fought it out. */
   unattended: boolean;
 }
@@ -21,8 +22,7 @@ export function seededRng(seed: number): () => number {
   };
 }
 
-export function createBattle(b: BattleRecord): HexBattleEngine {
-  const foes = PROVINCES.find((p) => p.id === b.province)!.army;
+export function createBattle(b: BattleRecord, foes: Partial<Army>): HexBattleEngine {
   return new HexBattleEngine(b.army, foes, b.bonus, seededRng(b.seed));
 }
 
@@ -31,7 +31,8 @@ export function settleBattle(game: Game, moves: string[] | null): boolean {
   const { state } = game;
   const b = state.battle;
   if (!b) return false;
-  const fight = createBattle(b);
+  const province = game.campaign.province(b.province)!;
+  const fight = createBattle(b, province.army);
   if (moves) for (const m of moves) { if (fight.winner) break; fight.play(m); }
   else while (!fight.winner) fight.play('a');
 
@@ -43,8 +44,8 @@ export function settleBattle(game: Game, moves: string[] | null): boolean {
   }
   state.battle = null;
   const outcome = fight.winner === 'player' ? 'won' : fight.winner ? 'lost' : 'retreat';
-  if (outcome === 'won') game.campaign.conquer(PROVINCES.find((p) => p.id === b.province)!);
+  const reward = outcome === 'won' ? game.campaign.conquer(province) : null;
   game.bus.emit('resources');
-  game.bus.emit('battle', { province: b.province, outcome, lost, unattended: !moves });
+  game.bus.emit('battle', { province: b.province, outcome, lost, reward, unattended: !moves });
   return true;
 }

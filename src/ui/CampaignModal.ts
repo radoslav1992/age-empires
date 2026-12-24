@@ -1,6 +1,6 @@
 import { unitThumb } from '../assets/thumbnails';
 import type { AudioEngine } from '../audio/AudioEngine';
-import { ARMY_LIMIT, ERAS, PROVINCES, UNITS, UNIT_IDS } from '../game/data';
+import { ARMY_LIMIT, ERAS, PROVINCES, RAIDERS, UNITS, UNIT_IDS } from '../game/data';
 import type { Game } from '../game/Game';
 import type { Army, ProvinceDef, UnitId } from '../game/types';
 import { costHtml, onAct, rewardHtml } from './dom';
@@ -10,9 +10,11 @@ import { Modal } from './Modal';
 type P = [number, number];
 const V: Record<string, P> = {
   A: [105, 330], B: [90, 225], C: [165, 140], D: [290, 100], E: [420, 65], F: [560, 90], G: [690, 140], H: [735, 260], I: [690, 385], J: [560, 440], K: [420, 452], L: [280, 440], M: [170, 415],
+  N: [260, 105], O: [365, 72], P: [485, 82], Q: [575, 130], R: [600, 235], S: [565, 345], T: [470, 408], U: [345, 422], W: [235, 385], X: [182, 295], Y: [185, 195],
   a: [215, 262], b: [330, 245], c: [355, 345], d: [468, 205], e: [500, 318], f: [610, 225], h: [245, 350],
+  i: [320, 230], j: [450, 240], m: [665, 205], n: [728, 185], o: [752, 262], p: [712, 330], q: [655, 292], r: [86, 98], s: [138, 74], t: [188, 104], u: [150, 142], v: [98, 136],
 };
-const REGIONS: Record<string, { pts: string; label: P; tint: string }> = {
+const REGIONS: Record<string, { pts: string; label: P; tint: string; sea?: boolean }> = {
   home: { pts: 'BahLMA', label: [170, 342], tint: '#f4b73b' },
   reed: { pts: 'BCDba', label: [215, 188], tint: '#9cc56a' },
   flint: { pts: 'abcKLh', label: [300, 372], tint: '#c9b48a' },
@@ -20,6 +22,13 @@ const REGIONS: Record<string, { pts: string; label: P; tint: string }> = {
   cedar: { pts: 'bdec', label: [418, 282], tint: '#6fa66a' },
   march: { pts: 'FGHfd', label: [620, 166], tint: '#b79a86' },
   citadel: { pts: 'dfHIJKce', label: [590, 345], tint: '#a9aec0' },
+  gull: { pts: 'YiWX', label: [252, 292], tint: '#dfae63', sea: true },
+  salt: { pts: 'NOPjiY', label: [365, 160], tint: '#d9d3bd', sea: true },
+  amber: { pts: 'ijTUW', label: [365, 345], tint: '#d99a4a', sea: true },
+  storm: { pts: 'PQRj', label: [528, 185], tint: '#8f9bb3', sea: true },
+  ember: { pts: 'jRST', label: [518, 322], tint: '#c98468', sea: true },
+  crown: { pts: 'mnopq', label: [700, 268], tint: '#b9a3cf', sea: true },
+  raiders: { pts: 'rstuv', label: [137, 118], tint: '#9a8a78', sea: true },
 };
 
 /** Roughens an edge the same way from both sides, so neighbouring regions share one border. */
@@ -51,21 +60,32 @@ const GLYPHS = `
   ${peak(660, 215, 0.9)}${peak(690, 224, 0.7)}${peak(545, 185, 0.6)}
   ${peak(500, 408, 1)}${peak(660, 320, 1.1)}${peak(530, 395, 0.7)}`;
 
+const flame = (x: number, y: number) => `<path d="M${x - 24} ${y}l16-34h16l16 34z" fill="#6f5a58"/><path d="M${x - 8} ${y - 34}h16l5 11-6-4-5 7-5-8-7 6z" fill="#ff7a2a"/>`;
+const SEA_GLYPHS = `
+  <path d="M60 230q8-8 16 0t16 0M640 420q8-8 16 0t16 0M95 350q8-8 16 0t16 0M640 90q8-8 16 0t16 0" stroke="#2f8fb5" stroke-width="3" fill="none"/>
+  <path d="M112 262h34l-6 12h-22z" fill="#8b5c36"/><path d="M129 260v-28l16 20z" fill="#f7ead0"/>
+  <path d="M320 118l8-9 8 9-8 7zM400 105l7-8 7 8-7 6zM425 190l8-9 8 9-8 7zM345 205l7-8 7 8-7 6z" fill="#fff"/>
+  ${pine(300, 372)}${pine(318, 380)}${pine(420, 300)}${pine(436, 308)}${pine(410, 385)}
+  ${peak(560, 225, 0.8)}${peak(535, 130, 0.7)}${peak(505, 225, 0.6)}
+  ${flame(490, 378)}`;
+
 export class CampaignModal extends Modal {
+  private sea = false;
   private selected = 'reed';
   private picking = false;
   private pick: Army = { club: 0, spear: 0, archer: 0, heavy: 0 };
   private paths = Object.fromEntries(Object.entries(REGIONS).map(([k, r]) => [k, shape(r.pts)]));
 
   constructor(parent: HTMLElement, private game: Game, audio: AudioEngine, private onFight: (p: ProvinceDef, army: Army) => void) {
-    super(parent, 'Continent', 'max-w-5xl');
+    super(parent, 'Map', 'max-w-5xl');
     this.body.addEventListener('keydown', (e) => {
       const t = (e.target as Element).closest<HTMLElement>('.province');
       if (t && (e.key === 'Enter' || e.key === ' ')) { e.preventDefault(); this.choose(t.dataset.arg!); }
     });
     onAct(this.body, (act, arg) => {
-      const p = PROVINCES.find((x) => x.id === this.selected)!;
+      const p = game.campaign.province(this.selected)!;
       if (act === 'province') this.choose(arg);
+      else if (act === 'page') this.show(this.next(arg === 'sea'));
       else if (act === 'treaty') audio.play(game.dispatch({ t: 'treaty', province: p.id }) ? 'victory' : 'error');
       else if (act === 'army') { this.picking = true; this.autoPick(p); }
       else if (act === 'back') this.picking = false;
@@ -79,17 +99,29 @@ export class CampaignModal extends Modal {
 
   override open(): void {
     super.open();
-    this.picking = false;
-    this.selected = PROVINCES.find((p) => this.game.campaign.status(p) !== 'conquered')?.id ?? 'citadel';
+    this.show(PROVINCES.find((p) => this.game.campaign.status(p) !== 'conquered')?.id ?? RAIDERS);
     this.render();
   }
 
-  private choose(id: string): void { this.selected = id; this.picking = false; this.render(); }
+  private choose(id: string): void { this.show(id); this.render(); }
+
+  private show(id: string): void {
+    this.selected = id;
+    this.sea = !!REGIONS[id].sea;
+    this.picking = false;
+  }
+
+  /** The sector to look at first on one of the two maps. */
+  private next(sea: boolean): string {
+    return PROVINCES.find((p) => !!REGIONS[p.id].sea === sea && this.game.campaign.status(p) !== 'conquered')?.id ?? (sea ? RAIDERS : 'citadel');
+  }
+
   private size(): number { return UNIT_IDS.reduce((n, u) => n + this.pick[u], 0); }
 
-  /** Fills the army with units that counter the defenders first. */
+  /** Fills the army with the strongest units, counting what each does better against these defenders. */
   private autoPick(p: ProvinceDef): void {
-    const value = (u: UnitId) => UNITS[u].hp + UNITS[u].attack * 3 + (p.army[UNITS[u].strongAgainst] ?? 0) * 40;
+    const foes = UNIT_IDS.reduce((n, u) => n + (p.army[u] ?? 0), 0);
+    const value = (u: UnitId) => UNITS[u].hp * UNITS[u].attack * (1 + (p.army[UNITS[u].strongAgainst] ?? 0) / foes);
     let room = ARMY_LIMIT;
     this.pick = { club: 0, spear: 0, archer: 0, heavy: 0 };
     for (const u of [...UNIT_IDS].sort((a, b) => value(b) - value(a))) {
@@ -100,30 +132,32 @@ export class CampaignModal extends Modal {
 
   render(): void {
     if (!this.isOpen) return;
-    const regions = Object.entries(REGIONS).map(([id, r]) => {
-      const p = PROVINCES.find((x) => x.id === id);
+    const shown = Object.entries(REGIONS).filter(([, r]) => !!r.sea === this.sea);
+    const regions = shown.map(([id, r]) => {
+      const p = this.game.campaign.province(id);
       const st = p ? this.game.campaign.status(p) : 'conquered';
       const fill = st === 'conquered' ? '#f4b73b' : st === 'open' ? r.tint : '#8fa39b';
       const attrs = p ? `class="province" tabindex="0" role="button" data-act="province" data-arg="${id}" aria-label="${p.name}, ${st === 'conquered' ? 'yours' : st === 'open' ? 'open' : 'locked'}"` : '';
       return `<path ${attrs} d="${this.paths[id]}" fill="${fill}" stroke="#f7ead0" stroke-width="3" stroke-linejoin="round"/>`;
     }).join('');
-    const labels = Object.entries(REGIONS).map(([id, r]) => {
-      const p = PROVINCES.find((x) => x.id === id);
+    const labels = shown.map(([id, r]) => {
+      const p = this.game.campaign.province(id);
       const st = p ? this.game.campaign.status(p) : 'conquered';
       const [x, y] = r.label;
       const flag = st === 'conquered' ? `<path d="M${x} ${y - 16}v-28" stroke="#5f3d25" stroke-width="3"/><path d="M${x + 1} ${y - 44}h20l-5 7 5 7h-20z" fill="#d2503f"/>` : st === 'open' ? `<circle cx="${x}" cy="${y - 28}" r="12" fill="#d2503f"/><path d="M${x - 5} ${y - 23}l10-10M${x + 5} ${y - 23}l-10-10" stroke="#fff" stroke-width="3" stroke-linecap="round"/>` : '';
       return `${flag}<text x="${x}" y="${y}" text-anchor="middle" font-size="23" font-weight="700" fill="#17363f" stroke="#f7ead0" stroke-width="4" paint-order="stroke" class="font-display">${p?.name ?? 'Your valley'}</text>`;
     }).join('');
-    const sel = REGIONS[this.selected];
+    const tabs = [['land', 'Continent'], ['sea', 'Across the sea']].map(([id, label]) => `<button class="tab" role="tab" data-act="page" data-arg="${id}" aria-selected="${(id === 'sea') === this.sea}">${label}</button>`).join('');
     this.paint(`
+      <div class="mb-3 flex" role="tablist">${tabs}</div>
       <div class="grid items-start gap-4 md:grid-cols-[1.75fr_1fr] short:grid-cols-[1.3fr_1fr]">
         <svg viewBox="60 35 710 445" class="w-full rounded-lg" style="background:#4aa3bd">
-          <path d="${Object.values(this.paths).join('')}" fill="#e9d6a2" stroke="#8fd6d8" stroke-width="22" stroke-linejoin="round"/>
+          <path d="${shown.map(([id]) => this.paths[id]).join('')}" fill="#e9d6a2" stroke="#8fd6d8" stroke-width="22" stroke-linejoin="round"/>
           ${regions}
           <path d="${this.paths[this.selected]}" fill="none" stroke="#fff" stroke-width="6" stroke-linejoin="round" pointer-events="none"/>
-          <g pointer-events="none">${GLYPHS}${labels}</g>
+          <g pointer-events="none">${this.sea ? SEA_GLYPHS : GLYPHS}${labels}</g>
         </svg>
-        <div>${sel ? this.details(PROVINCES.find((p) => p.id === this.selected)!) : ''}</div>
+        <div>${this.details(this.game.campaign.province(this.selected)!)}</div>
       </div>`);
   }
 
@@ -150,7 +184,7 @@ export class CampaignModal extends Modal {
         <div class="mt-3 flex gap-2"><button class="btn" data-act="back">Back</button><button class="btn btn-red grow" data-act="fight" ${this.size() ? '' : 'disabled'}>${icons.sword} Begin battle</button></div>`;
     } else {
       action = `
-        <button class="btn btn-gold mb-2.5 w-full justify-between" data-act="treaty"><span>${icons.treaty} Negotiate</span><span class="flex gap-3">${costHtml(p.negotiate)}</span></button>
+        ${p.id === RAIDERS ? '' : `<button class="btn btn-gold mb-2.5 w-full justify-between" data-act="treaty"><span>${icons.treaty} Negotiate</span><span class="flex gap-3">${costHtml(p.negotiate)}</span></button>`}
         <button class="btn btn-red w-full" data-act="army" ${have ? '' : 'disabled'}>${icons.sword} Fight</button>
         ${have ? '' : '<p class="mt-2 text-sm text-mist">Train units in a War Camp to fight for it.</p>'}`;
     }

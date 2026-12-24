@@ -14,6 +14,9 @@
 - **Research points** regenerate one per minute up to 10. Points from quests and battles may exceed 10.
 - **Land:** the 20x20 valley is 25 plots of 4x4, nine unlocked at the start. Expansions need to border the city and cost a free token, gold and supplies (rising), or 60 diamonds.
 - **Unit counters** form a cycle: Clubmen > Archers > Spearmen > Heavy Infantry > Clubmen. Lost units are gone, survivors heal. A battle past 40 rounds goes to the defender.
+- **After the continent:** six harder provinces across the sea open once High Citadel falls. Taking Crown Isle opens the Raider Isles, which are never conquered: raiders come back with one of three armies, growing for the first twelve wins.
+- **Quests** run from the first hut to Crown Isle, 31 in all. Then royal decrees repeat without end: harvest, train, beat the raiders. Quests that ask for something the city already has can be claimed at once; decrees always count from when they start.
+- **The suggested army** favours the strongest units and weighs counters against the share of defenders they work on.
 - **Fonts** are system fonts, in keeping with zero external assets.
 - **Starting diamonds:** 60, so the diamond features can be tried without the store.
 - Registering moves the guest city into the new account. Signing in keeps the guest city for when the player signs out.

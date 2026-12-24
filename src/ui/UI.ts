@@ -6,7 +6,7 @@ import type { CityController } from '../game/CityController';
 import type { CityView } from '../game/CityView';
 import { createBattle, type BattleResult } from '../game/battle';
 import { clock } from '../game/clock';
-import { BUILDING_LIST, ERAS, PLOT, PROVINCES, UNITS, UNIT_IDS } from '../game/data';
+import { BUILDING_LIST, ERAS, PLOT, RAIDERS, UNITS, UNIT_IDS } from '../game/data';
 import type { Engine } from '../game/Engine';
 import type { Game } from '../game/Game';
 import type { InputController } from '../game/InputController';
@@ -117,7 +117,7 @@ export class UI {
     bus.on('plots', () => audio.play('build'));
     bus.on('army', () => audio.play('clash'));
     bus.on('questReady', () => audio.play('quest'));
-    bus.on('conquered', (id) => this.campaign.isOpen && this.toast(`${id === 'citadel' ? 'The continent is yours' : 'The treaty is signed'}. Reward delivered`, 'good'));
+    bus.on('conquered', (id) => this.campaign.isOpen && this.toast(`${id === 'citadel' ? 'The continent is yours' : id === 'crown' ? 'The far shore is yours' : 'The treaty is signed'}. Reward delivered`, 'good'));
     bus.on('era', (era) => {
       this.setFrieze(era);
       this.tech.close();
@@ -230,7 +230,8 @@ export class UI {
     }
     const open = game.state.battle;
     if (!open || this.battle) return;
-    const rules = createBattle(open);
+    const foe = game.campaign.province(open.province)!;
+    const rules = createBattle(open, foe.army);
     const view = new BattleView(rules, engine, audio, game.state.themes.biome);
     const end = () => {
       if (this.battle?.view !== view) return;
@@ -244,7 +245,7 @@ export class UI {
       this.layout();
       if (!game.dispatch({ t: 'battle', moves: rules.log })) this.toast('This battle was already decided on another device', 'info');
     };
-    this.battle = { view, ui: new BattleUI(root, PROVINCES.find((x) => x.id === open.province)!.name, view, end) };
+    this.battle = { view, ui: new BattleUI(root, foe.name, view, end) };
     view.onFinish = () => window.setTimeout(end, 650);
     this.hud.setVisible(false);
     this.overlay.setVisible(false);
@@ -256,14 +257,14 @@ export class UI {
   }
 
   private battleNotice(r: BattleResult): void {
-    const p = PROVINCES.find((x) => x.id === r.province)!;
+    const p = this.d.game.campaign.province(r.province)!;
     const won = r.outcome === 'won';
     const losses = UNIT_IDS.filter((u) => r.lost[u]).map((u) => `${r.lost[u]} ${UNITS[u].name}`).join(', ');
     const advice = UNIT_IDS.filter((u) => p.army[u]).map((foe) => `${Object.values(UNITS).find((u) => u.strongAgainst === foe)!.name} beat ${UNITS[foe].name}`).join(', ');
     this.d.audio.play(won ? 'victory' : 'defeat');
-    this.showNotice(won ? `${p.name} is yours` : r.outcome === 'retreat' ? 'You withdrew' : 'The battle is lost', `
+    this.showNotice(won ? (p.id === RAIDERS ? 'The raiders are beaten' : `${p.name} is yours`) : r.outcome === 'retreat' ? 'You withdrew' : 'The battle is lost', `
       <p class="text-mist">${r.unattended ? 'You left during the battle, so your captains finished it. ' : ''}${losses ? `Lost: ${losses}.` : 'Every unit came home.'}</p>
-      ${won ? `<div class="mt-3 flex flex-wrap gap-4 text-lg">${rewardHtml(p.reward)}</div>` : r.outcome === 'lost' ? `<p class="mt-2">Try units that counter the defenders: ${advice}.</p>` : ''}`, 'Return to city');
+      ${won ? (r.reward ? `<div class="mt-3 flex flex-wrap gap-4 text-lg">${rewardHtml(r.reward)}</div>` : '') : r.outcome === 'lost' ? `<p class="mt-2">Try units that counter the defenders: ${advice}.</p>` : ''}`, 'Return to city');
   }
 
   // --- Notices --------------------------------------------------------------------------------

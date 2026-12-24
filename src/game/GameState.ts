@@ -26,8 +26,8 @@ export function createNewState(now: number): GameState {
     techs: {}, plots, expansionTokens: 0, coinExpansions: 0,
     buildings, nextId: id,
     army: { club: 0, spear: 0, archer: 0, heavy: 0 },
-    conquered: [], battle: null, quest: 0,
-    stats: { huts: 0, roads: 0, collected: 0, workshops: 0, productions: 0, culture: 0, techs: 0, trained: 0, conquered: 0, bronze: 0 },
+    conquered: [], battle: null, quest: 0, questFrom: 0,
+    stats: { huts: 0, roads: 0, collected: 0, workshops: 0, productions: 0, culture: 0, techs: 0, trained: 0, conquered: 0, bronze: 0, raids: 0 },
     themes: { owned: ['classic', 'valley'], townhall: 'classic', biome: 'valley' },
     lastSeen: now,
   };

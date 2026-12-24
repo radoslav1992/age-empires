@@ -118,20 +118,75 @@ export const PROVINCES: ProvinceDef[] = [
   { id: 'cedar', name: 'Cedar Pass', era: 1, lore: 'Archers watch every bend of the mountain road.', army: { spear: 3, archer: 4 }, negotiate: { coins: 3000, supplies: 1800 }, reward: { supplies: 1500, expansion: 1, rp: 4 }, requires: ['flint', 'copper'] },
   { id: 'march', name: 'Iron March', era: 2, lore: 'A frontier of forts and heavy boots.', army: { heavy: 3, spear: 2, archer: 2 }, negotiate: { coins: 7000, supplies: 4500 }, reward: { coins: 5000, supplies: 3000, diamonds: 40, rp: 5 }, requires: ['cedar'] },
   { id: 'citadel', name: 'High Citadel', era: 2, lore: 'The last banner on the continent that is not yours.', army: { heavy: 5, archer: 3 }, negotiate: { coins: 14000, supplies: 9000 }, reward: { coins: 8000, diamonds: 100, expansion: 1, rp: 6 }, requires: ['march'] },
+
+  // Across the sea, once the continent is yours.
+  { id: 'gull', name: 'Gull Harbour', era: 2, lore: 'A pirate port, and the only safe landing on the far shore.', army: { spear: 7, archer: 3 }, negotiate: { coins: 18000, supplies: 12000 }, reward: { coins: 9000, supplies: 6000, diamonds: 30, rp: 4 }, requires: ['citadel'] },
+  { id: 'salt', name: 'Salt Steppe', era: 2, lore: 'White plains where armoured columns can be seen a day away.', army: { heavy: 6, spear: 3 }, negotiate: { coins: 22000, supplies: 15000 }, reward: { supplies: 10000, expansion: 1 }, requires: ['gull'] },
+  { id: 'amber', name: 'Amber Forest', era: 2, lore: 'Bowmen in every tree, and a fortune in resin under the roots.', army: { archer: 6, spear: 3 }, negotiate: { coins: 22000, supplies: 15000 }, reward: { coins: 12000, expansion: 1 }, requires: ['gull'] },
+  { id: 'storm', name: 'Storm Cape', era: 2, lore: 'Black cliffs, bad weather and worse company.', army: { heavy: 4, archer: 5 }, negotiate: { coins: 30000, supplies: 20000 }, reward: { coins: 14000, supplies: 9000, diamonds: 40 }, requires: ['salt'] },
+  { id: 'ember', name: 'Ember Mountain', era: 2, lore: 'The spear clans say the mountain fights on their side.', army: { spear: 9, archer: 3 }, negotiate: { coins: 30000, supplies: 20000 }, reward: { coins: 10000, supplies: 12000, expansion: 1 }, requires: ['amber'] },
+  { id: 'crown', name: 'Crown Isle', era: 2, lore: 'Every king across the sea was crowned here. You could be the last.', army: { heavy: 6, archer: 3, club: 2 }, negotiate: { coins: 50000, supplies: 35000 }, reward: { coins: 25000, supplies: 15000, diamonds: 60 }, requires: ['storm', 'ember'] },
 ];
 
+export const RAIDERS = 'raiders';
+
+/** Raiders are never conquered. They return with one of three armies, which grow over the first twelve wins. */
+export function raiders(wins: number): ProvinceDef {
+  const grow = Math.min(4, Math.floor(wins / 3));
+  const army = [{ club: 5 + grow, archer: 3 }, { spear: 5 + grow, archer: 3 }, { heavy: 4 + Math.floor(grow / 2), spear: 3 }][wins % 3];
+  return {
+    id: RAIDERS, name: 'Raider Isles', era: 2, lore: 'Beat them and they scatter. By the time you have counted the loot, another fleet is on the horizon.',
+    army, negotiate: {}, reward: { coins: 1500 + 300 * grow, supplies: 1000 + 200 * grow }, requires: ['crown'],
+  };
+}
+
 export const QUESTS: QuestDef[] = [
-  { title: 'Build 2 Huts', hint: 'Open Build, pick the Thatch Hut and place it beside the path.', stat: 'huts', target: 2, reward: { coins: 100 } },
-  { title: 'Connect a road', hint: 'Lay 2 road tiles so your buildings reach the Town Hall.', stat: 'roads', target: 2, reward: { coins: 80, supplies: 20 } },
+  { title: 'Build 2 Huts', hint: 'Open Build, pick the Thatch Hut and place it beside the path.', stat: 'huts', target: 2, reward: { coins: 100 }, help: 'build' },
+  { title: 'Connect a road', hint: 'Lay 2 road tiles so your buildings reach the Town Hall.', stat: 'roads', target: 2, reward: { coins: 80, supplies: 20 }, help: 'build' },
   { title: 'Harvest 2 buildings', hint: 'Tap a floating coin, or drag across several at once.', stat: 'collected', target: 2, reward: { coins: 80, rp: 1 } },
-  { title: 'Build a Flint Workshop', hint: 'You will find it under Production.', stat: 'workshops', target: 1, reward: { supplies: 40 } },
+  { title: 'Build a Flint Workshop', hint: 'You will find it under Production.', stat: 'workshops', target: 1, reward: { supplies: 40 }, help: 'build' },
   { title: 'Start a production', hint: 'Tap the finished workshop and choose a timer.', stat: 'productions', target: 1, reward: { supplies: 30, diamonds: 5 } },
-  { title: 'Raise a Totem', hint: 'Culture lifts happiness. At 120% the city earns 20% more.', stat: 'culture', target: 1, reward: { coins: 150, rp: 1 } },
-  { title: 'Research a technology', hint: 'Open Research and invest points in Tribal Warfare.', stat: 'techs', target: 1, reward: { coins: 200, supplies: 60, rp: 2 } },
-  { title: 'Train 3 Clubmen', hint: 'Build a War Camp, then tap it to train.', stat: 'trained', target: 3, reward: { coins: 150, supplies: 60, rp: 2 } },
-  { title: 'Conquer your first sector', hint: 'Open the Map and take Reed Marsh by treaty or battle.', stat: 'conquered', target: 1, reward: { coins: 250, supplies: 100, rp: 3 } },
-  { title: 'Reach the Bronze Age', hint: 'Research Bronze Working to raise a new Town Hall.', stat: 'bronze', target: 1, reward: { coins: 500, supplies: 300, diamonds: 40 } },
+  { title: 'Raise a Totem', hint: 'Culture lifts happiness. At 120% the city earns 20% more.', stat: 'culture', target: 1, reward: { coins: 150, rp: 1 }, help: 'build' },
+  { title: 'Research a technology', hint: 'Open Research and invest points in Tribal Warfare.', stat: 'techs', target: 1, reward: { coins: 200, supplies: 60, rp: 2 }, help: 'research' },
+  { title: 'Train 3 Clubmen', hint: 'Build a War Camp, then tap it to train.', stat: 'trained', target: 3, reward: { coins: 150, supplies: 60, rp: 2 }, help: 'build' },
+  { title: 'Conquer your first sector', hint: 'Open the Map and take Reed Marsh by treaty or battle.', stat: 'conquered', target: 1, reward: { coins: 250, supplies: 100, rp: 3 }, help: 'map' },
+  { title: 'Reach the Bronze Age', hint: 'Research Bronze Working to raise a new Town Hall.', stat: 'bronze', target: 1, reward: { coins: 500, supplies: 300, diamonds: 40 }, help: 'research' },
+
+  { title: 'Build 2 Terracotta Villas', hint: 'Bronze Age homes hold more people and pay far more than huts.', stat: 'built', of: 'villa', target: 2, reward: { coins: 300, supplies: 100 }, help: 'build' },
+  { title: 'Open a Bronze Smithy', hint: 'It needs 22 free workers. Pick a timer once it stands.', stat: 'built', of: 'smithy', target: 1, reward: { supplies: 250, rp: 2 }, help: 'build' },
+  { title: 'Research 5 technologies', hint: 'One research point arrives every minute.', stat: 'techs', target: 5, reward: { coins: 500, rp: 2 }, help: 'research' },
+  { title: 'Have 4 Spearmen ready', hint: 'Build a Training Yard, then tap it to train.', stat: 'army', of: 'spear', target: 4, reward: { coins: 400, supplies: 200 }, help: 'build' },
+  { title: 'Take the Copper Coast', hint: 'Open the Map and win it by treaty or battle.', stat: 'province', of: 'copper', target: 1, reward: { coins: 500, supplies: 300, diamonds: 10 }, help: 'map' },
+  { title: `Reach ${HAPPY_THRESHOLD}% happiness`, hint: 'More culture, or fewer residents. The city then earns 20% more.', stat: 'happiness', target: HAPPY_THRESHOLD, reward: { coins: 600, rp: 2 }, help: 'build' },
+  { title: 'Grow to 200 residents', hint: 'Villas are the quickest way. Culture has to keep up.', stat: 'population', target: 200, reward: { coins: 700, supplies: 400 }, help: 'build' },
+  { title: 'Raise the Sun Obelisk', hint: 'Research Monument Building, then connect the wonder by road.', stat: 'wonder', target: 1, reward: { coins: 800, supplies: 600, diamonds: 15 }, help: 'build' },
+  { title: 'Take Cedar Pass', hint: 'Flint Hills and the Copper Coast come first.', stat: 'province', of: 'cedar', target: 1, reward: { coins: 1000, supplies: 600, rp: 3 }, help: 'map' },
+  { title: 'Reach the Iron Age', hint: 'Research Iron Smelting.', stat: 'tech', of: 'iron', target: 1, reward: { coins: 1500, supplies: 1000, diamonds: 40 }, help: 'research' },
+
+  { title: 'Build 2 Timber Houses', hint: 'Each holds 55 people.', stat: 'built', of: 'townhouse', target: 2, reward: { coins: 1200, supplies: 600 }, help: 'build' },
+  { title: 'Light an Iron Foundry', hint: 'It needs 40 free workers and outproduces everything else.', stat: 'built', of: 'foundry', target: 1, reward: { supplies: 1200, rp: 3 }, help: 'build' },
+  { title: 'Have 5 Heavy Infantry ready', hint: 'Build Stone Barracks, then tap them to train.', stat: 'army', of: 'heavy', target: 5, reward: { coins: 1500, supplies: 1000 }, help: 'build' },
+  { title: 'Research Plate Armour', hint: 'All your units hit 20% harder.', stat: 'tech', of: 'plate', target: 1, reward: { coins: 2000, supplies: 1000 }, help: 'research' },
+  { title: 'Raise the obelisk to level 3', hint: 'Tap the Sun Obelisk to raise it.', stat: 'wonder', target: 3, reward: { coins: 2000, supplies: 1500, diamonds: 20 } },
+  { title: 'Take the High Citadel', hint: 'The Iron March stands in the way.', stat: 'province', of: 'citadel', target: 1, reward: { coins: 4000, supplies: 2500, diamonds: 25 }, help: 'map' },
+  { title: 'Land at Gull Harbour', hint: 'Open the Map and look across the sea.', stat: 'province', of: 'gull', target: 1, reward: { coins: 4000, supplies: 3000 }, help: 'map' },
+  { title: 'Grow to 500 residents', hint: 'Claim more land if you run out of room.', stat: 'population', target: 500, reward: { coins: 5000, supplies: 3000, diamonds: 20 }, help: 'build' },
+  { title: 'Research every technology', hint: 'The last ones raise gold and supplies for good.', stat: 'techs', target: TECHS.length, reward: { coins: 6000, supplies: 4000, diamonds: 30 }, help: 'research' },
+  { title: 'Finish the Sun Obelisk', hint: `Tap it to raise it to level ${WONDER.maxLevel}.`, stat: 'wonder', target: WONDER.maxLevel, reward: { coins: 8000, supplies: 5000 } },
+  { title: 'Rule Crown Isle', hint: 'Storm Cape and Ember Mountain guard the crossing.', stat: 'province', of: 'crown', target: 1, reward: { coins: 15000, supplies: 10000, diamonds: 60 }, help: 'map' },
 ];
+
+/** Royal decrees follow the last quest without end. Each round of three asks for a little more, up to a limit. */
+export function decree(n: number): QuestDef {
+  const round = Math.min(5, Math.floor(n / 3));
+  const reward = { coins: 2000 + 400 * round, supplies: 1200 + 250 * round };
+  const hint = 'A royal decree. There is always another.';
+  switch (n % 3) {
+    case 0: return { title: `Harvest ${20 + 4 * round} buildings`, hint, stat: 'collected', target: 20 + 4 * round, reward, fresh: true };
+    case 1: return { title: `Train ${5 + round} units`, hint, stat: 'trained', target: 5 + round, reward, fresh: true };
+    default: return { title: 'Drive off the raiders', hint: 'Find them on the Map, across the sea.', stat: 'raids', target: 1, reward: { ...reward, diamonds: 5 }, help: 'map', fresh: true };
+  }
+}
 
 export interface ThemeDef {
   id: string;
