@@ -1,0 +1,11 @@
+import tailwindcss from '@tailwindcss/vite';
+import { defineConfig } from 'vite';
+
+const API = 'http://127.0.0.1:8787';
+
+export default defineConfig({
+  plugins: [tailwindcss()],
+  // `npm run dev:api` runs the Worker and a local D1 database. It only accepts requests from its own origin.
+  server: { proxy: { '/api': { target: API, changeOrigin: true, headers: { Origin: API } } } },
+  build: { target: 'es2022', chunkSizeWarningLimit: 900 },
+});

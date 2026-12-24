@@ -1,0 +1,57 @@
+import { decree, QUESTS } from './data';
+import type { EventBus } from './EventBus';
+import type { ResourceManager } from './ResourceManager';
+import type { GameState, QuestDef, UnitId } from './types';
+
+export class QuestManager {
+  private announced = -1;
+
+  constructor(private state: GameState, private bus: EventBus, private resources: ResourceManager) {}
+
+  current(): QuestDef {
+    return QUESTS[this.state.quest] ?? decree(this.state.quest - QUESTS.length);
+  }
+
+  progress(): number {
+    const q = this.current();
+    return Math.min(q.target, this.measure(q) - (q.fresh ? this.state.questFrom : 0));
+  }
+
+  isReady(): boolean {
+    return this.progress() >= this.current().target;
+  }
+
+  private measure(q: QuestDef): number {
+    const { state, resources } = this;
+    switch (q.stat) {
+      case 'built': return state.buildings.filter((b) => b.built && b.def === q.of).length;
+      case 'army': return state.army[q.of as UnitId];
+      case 'tech': return state.techs[q.of!]?.done ? 1 : 0;
+      case 'province': return state.conquered.includes(q.of!) ? 1 : 0;
+      case 'wonder': return resources.wonderLevel();
+      case 'population': return resources.population().total;
+      case 'happiness': return resources.happiness();
+      default: return state.stats[q.stat];
+    }
+  }
+
+  /** Emits once when the active quest becomes claimable. */
+  check(): void {
+    if (this.isReady() && this.announced !== this.state.quest) {
+      this.announced = this.state.quest;
+      this.bus.emit('questReady');
+    }
+  }
+
+  claim(): boolean {
+    const q = this.current();
+    if (!this.isReady()) return false;
+    this.state.quest++;
+    const next = this.current();
+    this.state.questFrom = next.fresh ? this.measure(next) : 0;
+    this.resources.grant(q.reward);
+    this.bus.emit('reward', q.reward);
+    this.bus.emit('quest');
+    return true;
+  }
+}

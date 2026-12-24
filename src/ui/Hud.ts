@@ -1,0 +1,122 @@
+import { ERAS, HAPPY_THRESHOLD, RP_CAP } from '../game/data';
+import type { Game } from '../game/Game';
+import { el, fmt, fmtTime, onAct } from './dom';
+import { icons, type IconName } from './icons';
+
+export type HudAction = 'build' | 'research' | 'map' | 'harvest' | 'shop' | 'account' | 'sound' | 'diamonds' | 'hall';
+
+/** Resource lintel along the top and the action bar along the bottom. */
+export class Hud {
+  readonly top: HTMLElement;
+  readonly bottom: HTMLElement;
+  private shown: Record<string, number> = {};
+  private nodes = new Map<string, HTMLElement>();
+
+  constructor(parent: HTMLElement, private game: Game, act: (a: HudAction) => void) {
+    const stat = (key: string, icon: IconName, title: string) =>
+      `<div class="flex items-center gap-1.5" title="${title}"><span class="text-[1.05rem]">${icons[icon]}</span><span class="font-semibold tabular-nums" data-n="${key}" aria-label="${title}"></span></div>`;
+    this.top = el(`
+      <div class="absolute inset-x-0 top-0 z-10 pointer-events-auto bg-lagoon safe-top" style="box-shadow:0 2px 0 #0e262d,0 6px 16px rgb(8 26 32 / .3)">
+        <div class="safe-x flex flex-wrap items-center gap-x-3 gap-y-0 text-[0.95rem] sm:gap-x-6 sm:flex-nowrap short:flex-nowrap">
+          <button class="hidden min-h-11 font-display text-lg md:block text-gilt whitespace-nowrap" data-act="hall" data-n="era"></button>
+          ${stat('coins', 'coins', 'Gold')}
+          ${stat('supplies', 'supplies', 'Supplies')}
+          <button class="flex min-h-11 items-center gap-1.5" data-act="diamonds" title="Diamonds" aria-label="Get diamonds">
+            <span class="text-[1.05rem]">${icons.diamonds}</span><span class="font-semibold tabular-nums" data-n="diamonds"></span>
+            <span class="grid h-5 w-5 place-items-center rounded bg-gilt text-sm font-bold leading-none text-abyss">+</span>
+          </button>
+          <div class="order-last flex basis-full items-center gap-x-5 pb-1.5 sm:order-none sm:basis-auto sm:pb-0 sm:gap-x-6">
+            ${stat('pop', 'population', 'Free workers of total population')}
+            ${stat('happy', 'happy', 'Happiness. 120% or more earns 20% extra gold and supplies')}
+            <div class="flex items-center gap-1.5" title="Research points">
+              <span class="text-[1.05rem]">${icons.rp}</span>
+              <span class="hidden gap-[3px] lg:flex" data-pips>${'<i class="h-3.5 w-1.5 rounded-sm"></i>'.repeat(RP_CAP)}</span>
+              <span class="font-semibold tabular-nums" data-n="rp"></span>
+              <span class="text-xs text-mist tabular-nums" data-n="rpnext"></span>
+            </div>
+          </div>
+          <div class="ml-auto flex">
+            <button class="btn btn-quiet btn-icon max-sm:w-9" data-act="sound" aria-label="Toggle sound"></button>
+            <button class="btn btn-quiet btn-icon max-sm:w-9" data-act="account" aria-label="Account">${icons.user}</button>
+          </div>
+        </div>
+        <div class="h-[9px] bg-abyss" style="background:var(--frieze) repeat-x center / auto 7px #0e262d"></div>
+      </div>`);
+
+    const tool = (act: HudAction, icon: IconName, label: string, extra = '') => `
+      <button class="btn relative h-[3.9rem] grow basis-0 flex-col gap-0.5 px-1 text-xs short:h-12 short:flex-row short:gap-2 short:text-sm sm:grow-0 sm:basis-24 sm:text-sm short:sm:basis-auto short:px-3 ${extra}" data-act="${act}">
+        <span class="text-2xl leading-none short:text-xl">${icons[icon]}</span><span class="flex items-center gap-1 whitespace-nowrap">${label}</span>
+      </button>`;
+    this.bottom = el(`
+      <div class="absolute inset-x-0 bottom-0 z-10 safe-x safe-bottom">
+        <nav class="pointer-events-auto mx-auto flex max-w-xl justify-center gap-2 sm:gap-3">
+          ${tool('build', 'build', 'Build', 'btn-gold')}
+          ${tool('research', 'research', 'Research')}
+          ${tool('map', 'map', 'Map')}
+          ${tool('harvest', 'harvest', `Collect all`)}
+          ${tool('shop', 'shop', 'Shop')}
+        </nav>
+      </div>`);
+    const harvest = this.bottom.querySelector('[data-act=harvest]')!;
+    harvest.setAttribute('aria-label', 'Collect all for 5 diamonds');
+    harvest.append(el(`<span class="absolute -top-2 right-0 flex items-center gap-0.5 rounded bg-abyss px-1.5 py-0.5 text-xs font-bold">5${icons.diamonds}</span>`));
+
+    for (const root of [this.top, this.bottom]) onAct(root, (a) => act(a as HudAction));
+    this.top.querySelectorAll<HTMLElement>('[data-n]').forEach((n) => this.nodes.set(n.dataset.n!, n));
+    parent.append(this.top, this.bottom);
+  }
+
+  setMuted(m: boolean): void {
+    const b = this.top.querySelector('[data-act=sound]')!;
+    b.innerHTML = m ? icons.muted : icons.sound;
+    b.setAttribute('aria-pressed', String(m));
+  }
+
+  setVisible(v: boolean): void {
+    this.top.classList.toggle('hidden', !v);
+    this.bottom.classList.toggle('hidden', !v);
+  }
+
+  setBottomVisible(v: boolean): void { this.bottom.classList.toggle('hidden', !v); }
+
+  badge(act: HudAction, on: boolean): void {
+    const b = this.bottom.querySelector(`[data-act=${act}]`)!;
+    const dot = b.querySelector('.badge');
+    if (on && !dot) b.append(el('<span class="badge"></span>'));
+    if (!on) dot?.remove();
+  }
+
+  hint(act: HudAction | null): void {
+    this.bottom.querySelectorAll('[data-act]').forEach((b) => b.classList.toggle('pulse-hint', (b as HTMLElement).dataset.act === act));
+  }
+
+  /** Called every frame: balances roll towards their new value. */
+  frame(): void {
+    for (const k of ['coins', 'supplies', 'diamonds'] as const) {
+      const goal = this.game.state[k];
+      const cur = this.shown[k] ?? goal;
+      const next = Math.abs(goal - cur) < 1 ? goal : cur + (goal - cur) * 0.18;
+      this.shown[k] = next;
+      this.set(k, fmt(next, window.innerWidth < 640));
+    }
+  }
+
+  tick(now: number): void {
+    const { state, resources } = this.game;
+    const pop = resources.population();
+    const happy = resources.happiness();
+    this.set('era', ERAS[state.era].name);
+    this.set('pop', `${pop.free}/${pop.total}`);
+    this.set('happy', `${happy}%`);
+    this.nodes.get('happy')!.style.color = happy >= HAPPY_THRESHOLD ? '#b7e07a' : '';
+    this.set('rp', `${state.rp}/${RP_CAP}`);
+    const next = resources.nextRpMs(now);
+    this.set('rpnext', next === null ? '' : fmtTime(next));
+    this.top.querySelectorAll<HTMLElement>('[data-pips] i').forEach((p, i) => (p.style.background = i < state.rp ? '#b48be6' : '#0e262d'));
+  }
+
+  private set(key: string, v: string): void {
+    const n = this.nodes.get(key)!;
+    if (n.textContent !== v) n.textContent = v;
+  }
+}

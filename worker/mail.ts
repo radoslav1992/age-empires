@@ -1,0 +1,72 @@
+import { random, sha256 } from './crypto';
+import type { Env } from './http';
+
+type Purpose = 'verify' | 'reset';
+
+const HOUR = 3_600_000;
+const DAY = 24 * HOUR;
+/** Per account and kind of email, so nobody can flood a player's inbox. */
+const COOLDOWN = 120_000;
+const MAX_PER_DAY = 5;
+
+const MAILS: Record<Purpose, { life: number; subject: string; intro: string; button: string; outro: string }> = {
+  verify: {
+    life: DAY, subject: 'Confirm your email', button: 'Confirm email',
+    intro: 'Confirm this address for your Age Empires account.',
+    outro: 'The link works for 24 hours. If you did not create an account, ignore this email.',
+  },
+  reset: {
+    life: HOUR, subject: 'Choose a new password', button: 'Choose a new password',
+    intro: 'Someone asked to reset the password of your Age Empires account.',
+    outro: 'The link works once, for 1 hour. If this was not you, ignore this email and your password stays the same.',
+  },
+};
+
+/** Email stays off until EMAIL_FROM names an address on a domain set up in Cloudflare Email Sending. */
+export const mailEnabled = (env: Env) => env.EMAIL_FROM.includes('@');
+
+/**
+ * Emails a one-time link. Returns false if this account had one too recently. Player names are left out on
+ * purpose: anyone can type any address when registering, so the text must not carry their words.
+ */
+export async function sendLink(env: Env, origin: string, user: { id: string; email: string }, purpose: Purpose): Promise<boolean> {
+  const m = MAILS[purpose];
+  const token = random(32);
+  const hash = await sha256(token);
+  const now = Date.now();
+  const made = await env.DB.prepare(`
+    INSERT INTO email_tokens (token_hash, user_id, purpose, created_at, expires_at)
+    SELECT ?1, ?2, ?3, ?4, ?5
+    WHERE NOT EXISTS (SELECT 1 FROM email_tokens WHERE user_id = ?2 AND purpose = ?3 AND created_at > ?6)
+      AND (SELECT count(*) FROM email_tokens WHERE user_id = ?2 AND purpose = ?3 AND created_at > ?7) < ?8`)
+    .bind(hash, user.id, purpose, now, now + m.life, now - COOLDOWN, now - DAY, MAX_PER_DAY).run();
+  if (!made.meta.changes) return false;
+
+  // After the # the token never reaches server logs or other sites.
+  const link = `${origin}/#${purpose}=${token}`;
+  try {
+    await env.EMAIL.send({
+      from: { email: env.EMAIL_FROM, name: 'Age Empires' },
+      to: user.email,
+      subject: m.subject,
+      text: `${m.intro}\n\n${m.button}: ${link}\n\n${m.outro}\n`,
+      html: `<div style="font-family:sans-serif;font-size:16px;line-height:1.5;color:#17363f;max-width:480px">
+        <p>${m.intro}</p>
+        <p><a href="${link}" style="display:inline-block;padding:12px 20px;border-radius:8px;background:#f4b73b;color:#0e262d;font-weight:bold;text-decoration:none">${m.button}</a></p>
+        <p style="font-size:14px;color:#4a6469">${m.outro}</p></div>`,
+    });
+  } catch (err) {
+    // A failed attempt should not use up the allowance.
+    await env.DB.prepare('DELETE FROM email_tokens WHERE token_hash = ?').bind(hash).run();
+    throw err;
+  }
+  return true;
+}
+
+/** Uses up a link. Returns the account it belongs to, or null if it is unknown, used or expired. */
+export async function redeemLink(env: Env, token: unknown, purpose: Purpose): Promise<string | null> {
+  if (typeof token !== 'string' || !/^[0-9a-f]{64}$/.test(token)) return null;
+  const row = await env.DB.prepare('UPDATE email_tokens SET expires_at = 0 WHERE token_hash = ? AND purpose = ? AND expires_at > ? RETURNING user_id')
+    .bind(await sha256(token), purpose, Date.now()).first<{ user_id: string }>();
+  return row?.user_id ?? null;
+}

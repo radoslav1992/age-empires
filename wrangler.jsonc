@@ -1,0 +1,24 @@
+{
+  "$schema": "./node_modules/wrangler/config-schema.json",
+  "name": "age-empires",
+  "main": "worker/index.ts",
+  "compatibility_date": "2026-12-01",
+  "observability": { "enabled": true },
+  // Vite's output is served from the edge. Only /api/* runs the Worker.
+  "assets": { "directory": "./dist", "not_found_handling": "single-page-application", "run_worker_first": ["/api/*"] },
+  "d1_databases": [
+    { "binding": "DB", "database_name": "age-empires", "database_id": "5d9f6b98-8960-426f-95b8-e6c0ceb1a8cf", "migrations_dir": "migrations" }
+  ],
+  // Per IP address and Cloudflare location. AUTH covers passwords, GUEST covers new guest cities.
+  "ratelimits": [
+    { "name": "AUTH_LIMIT", "namespace_id": "196301", "simple": { "limit": 10, "period": 60 } },
+    { "name": "GUEST_LIMIT", "namespace_id": "196302", "simple": { "limit": 30, "period": 60 } }
+  ],
+  // Works once the sending domain is set up under Email Service. See NOTES.md.
+  "send_email": [{ "name": "EMAIL" }],
+  // Daily removal of guest cities nobody has visited for 90 days.
+  "triggers": { "crons": ["17 3 * * *"] },
+  // "test" gives diamonds away without charging. "off" closes the diamond store.
+  // EMAIL_FROM is the sender, such as noreply@yourdomain.com. Email features stay hidden while it is empty.
+  "vars": { "CHECKOUT": "test", "EMAIL_FROM": "" }
+}

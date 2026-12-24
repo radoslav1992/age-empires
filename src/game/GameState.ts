@@ -1,0 +1,48 @@
+import { BUILDINGS, PLOTS } from './data';
+import type { GameState, PlacedBuilding } from './types';
+
+export const SAVE_VERSION = 1;
+
+export const plotKey = (px: number, py: number) => `${px},${py}`;
+
+export function createNewState(now: number): GameState {
+  const plots: string[] = [];
+  const edge = (PLOTS - 3) / 2;
+  for (let y = 0; y < 3; y++) for (let x = 0; x < 3; x++) plots.push(plotKey(x + edge, y + edge));
+
+  let id = 1;
+  const make = (def: string, x: number, y: number, readyMs = 0): PlacedBuilding => ({
+    id: id++, def, x, y, startedAt: now, finishAt: now, built: true,
+    progress: readyMs, anchor: now, recipe: null, level: 1, queue: [],
+  });
+
+  // A tiny Stone Age settlement: hall, a short path, one hut that is ready to harvest.
+  const buildings = [make('townhall', 8, 7, 60_000), make('hut', 7, 11, 30_000)];
+  for (const [x, y] of [[9, 10], [9, 11], [9, 12], [10, 12], [11, 12]]) buildings.push(make('road', x, y));
+
+  return {
+    version: SAVE_VERSION,
+    coins: 500, supplies: 60, diamonds: 60, rp: 4, rpAnchor: now, era: 0,
+    techs: {}, plots, expansionTokens: 0, coinExpansions: 0,
+    buildings, nextId: id,
+    army: { club: 0, spear: 0, archer: 0, heavy: 0 },
+    conquered: [], battle: null, quest: 0, questFrom: 0,
+    stats: { huts: 0, roads: 0, collected: 0, workshops: 0, productions: 0, culture: 0, techs: 0, trained: 0, conquered: 0, bronze: 0, raids: 0 },
+    themes: { owned: ['classic', 'valley'], townhall: 'classic', biome: 'valley' },
+    lastSeen: now,
+  };
+}
+
+/** Fills in fields added since the city was stored and drops buildings that no longer exist. */
+export function upgradeState(data: GameState): GameState {
+  if (!Array.isArray(data.buildings) || !data.buildings.some((b) => b.def === 'townhall')) throw new Error('Stored city is damaged');
+  const base = createNewState(data.lastSeen);
+  return {
+    ...base, ...data,
+    version: SAVE_VERSION,
+    buildings: data.buildings.filter((b) => BUILDINGS[b.def]),
+    army: { ...base.army, ...data.army },
+    stats: { ...base.stats, ...data.stats },
+    themes: { ...base.themes, ...data.themes },
+  };
+}
