@@ -1,11 +1,11 @@
-import { PLOTS } from './data';
+import { BUILDINGS, PLOTS } from './data';
 import type { GameState, PlacedBuilding } from './types';
 
 export const SAVE_VERSION = 1;
 
 export const plotKey = (px: number, py: number) => `${px},${py}`;
 
-export function createNewState(now = Date.now()): GameState {
+export function createNewState(now: number): GameState {
   const plots: string[] = [];
   const edge = (PLOTS - 3) / 2;
   for (let y = 0; y < 3; y++) for (let x = 0; x < 3; x++) plots.push(plotKey(x + edge, y + edge));
@@ -26,9 +26,23 @@ export function createNewState(now = Date.now()): GameState {
     techs: {}, plots, expansionTokens: 0, coinExpansions: 0,
     buildings, nextId: id,
     army: { club: 0, spear: 0, archer: 0, heavy: 0 },
-    conquered: [], quest: 0,
+    conquered: [], battle: null, quest: 0,
     stats: { huts: 0, roads: 0, collected: 0, workshops: 0, productions: 0, culture: 0, techs: 0, trained: 0, conquered: 0, bronze: 0 },
     themes: { owned: ['classic', 'valley'], townhall: 'classic', biome: 'valley' },
     lastSeen: now,
+  };
+}
+
+/** Fills in fields added since the city was stored and drops buildings that no longer exist. */
+export function upgradeState(data: GameState): GameState {
+  if (!Array.isArray(data.buildings) || !data.buildings.some((b) => b.def === 'townhall')) throw new Error('Stored city is damaged');
+  const base = createNewState(data.lastSeen);
+  return {
+    ...base, ...data,
+    version: SAVE_VERSION,
+    buildings: data.buildings.filter((b) => BUILDINGS[b.def]),
+    army: { ...base.army, ...data.army },
+    stats: { ...base.stats, ...data.stats },
+    themes: { ...base.themes, ...data.themes },
   };
 }

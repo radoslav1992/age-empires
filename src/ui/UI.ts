@@ -4,14 +4,17 @@ import type { AudioEngine } from '../audio/AudioEngine';
 import { BattleView } from '../game/BattleView';
 import type { CityController } from '../game/CityController';
 import type { CityView } from '../game/CityView';
-import { BUILDING_LIST, ERAS, PLOT, UNITS } from '../game/data';
+import { createBattle, type BattleResult } from '../game/battle';
+import { clock } from '../game/clock';
+import { BUILDING_LIST, ERAS, PLOT, PROVINCES, UNITS, UNIT_IDS } from '../game/data';
 import type { Engine } from '../game/Engine';
 import type { Game } from '../game/Game';
-import { HexBattleEngine } from '../game/HexBattleEngine';
 import type { InputController } from '../game/InputController';
 import type { Placement } from '../game/Placement';
 import type { Army, Era, PlacedBuilding, ProvinceDef } from '../game/types';
-import type { User } from '../services/AuthService';
+import { ApiError } from '../services/api';
+import type { User } from '../services/user';
+import type { CityLink } from '../services/CityLink';
 import type { StoreService } from '../services/StoreService';
 import { AccountModal, type AccountHooks } from './AccountModal';
 import { BattleUI } from './BattleUI';
@@ -28,7 +31,7 @@ import { WorldOverlay } from './WorldOverlay';
 
 export interface UIDeps {
   root: HTMLElement; game: Game; engine: Engine; view: CityView; input: InputController; controller: CityController;
-  placement: Placement; audio: AudioEngine; store: StoreService; user: User; account: AccountHooks;
+  placement: Placement; audio: AudioEngine; link: CityLink; store: StoreService; user: User; account: AccountHooks;
 }
 
 /** Composes all panels and routes events between them, the 3D views and the rules. */
@@ -54,13 +57,13 @@ export class UI {
     this.hud = new Hud(root, game, (a) => this.action(a));
     this.quests = new QuestAdvisor(root, game, () => audio.play('coin'));
     this.drawer = new BuildDrawer(root, game, (id) => this.beginPlacement(id), () => this.layout());
-    this.sheet = new InfoSheet(root, game, store, placement, {
+    this.sheet = new InfoSheet(root, game, placement, {
       close: () => this.select(null),
       move: (b) => { this.select(null); placement.beginMove(b); },
       sound: (ok) => audio.play(ok ? 'click' : 'error'),
     });
     this.tech = new TechTreeModal(root, game, audio);
-    this.campaign = new CampaignModal(root, game, audio, (p, army) => this.startBattle(p, army));
+    this.campaign = new CampaignModal(root, game, audio, (p, army) => void this.startBattle(p, army));
     this.shop = new ShopModal(root, game, store, audio, { build: (id) => this.beginPlacement(id), land: () => this.showLand() });
     this.account = new AccountModal(root, game, d.user, d.account);
     this.notice = new Modal(root, 'Notice', 'max-w-md');
@@ -82,9 +85,11 @@ export class UI {
       this.hud.frame();
       if (this.battle) this.battle.ui.frame(); else this.overlay.frame();
     });
-    this.refresh(Date.now());
+    this.refresh(clock.now());
     this.layout();
-    if (game.offline) this.welcomeBack();
+    // The page was closed during a battle.
+    if (game.state.battle) game.dispatch({ t: 'battle', moves: null });
+    else if (game.offline) this.welcomeBack();
   }
 
   // --- Event wiring ---------------------------------------------------------------------
@@ -98,7 +103,11 @@ export class UI {
     bus.on('toast', (t) => this.toast(t.text, t.tone));
     bus.on('building:completed', () => audio.play('done'));
     bus.on('building:collected', ({ coins }) => { if (!this.collecting) audio.play(coins ? 'coin' : 'supplies'); });
-    bus.on('building:removed', () => audio.play('build'));
+    bus.on('building:removed', (b) => {
+      audio.play('build');
+      if (this.sheet.building === b) this.select(null);
+    });
+    bus.on('battle', (r) => this.battleNotice(r));
     bus.on('plots', () => audio.play('build'));
     bus.on('army', () => audio.play('clash'));
     bus.on('questReady', () => audio.play('quest'));
@@ -132,7 +141,7 @@ export class UI {
   }
 
   private action(a: HudAction): void {
-    const { game, audio, store } = this.d;
+    const { game, audio } = this.d;
     if (a !== 'harvest') audio.play('click');
     if (a === 'build') { this.select(null); this.drawer.open(); this.layout(); }
     else if (a === 'research') this.tech.open();
@@ -144,9 +153,9 @@ export class UI {
     else if (a === 'hall') this.select(game.state.buildings.find((b) => b.def === 'townhall')!);
     else if (a === 'harvest') {
       this.collecting = true;
-      const n = store.collectAll();
+      const ok = game.dispatch({ t: 'harvest' });
       this.collecting = false;
-      audio.play(n ? 'shower' : 'error');
+      audio.play(ok ? 'shower' : 'error');
     }
   }
 
@@ -199,17 +208,22 @@ export class UI {
 
   // --- Battle -------------------------------------------------------------------------------
 
-  private startBattle(p: ProvinceDef, army: Army): void {
-    const { game, engine, audio, input, root } = this.d;
+  /** The server opens the battle and picks its seed, so this waits for a reply before the first turn. */
+  private async startBattle(p: ProvinceDef, army: Army): Promise<void> {
+    const { game, engine, audio, input, root, link } = this.d;
     this.select(null);
-    const rules = new HexBattleEngine(army, p.army, game.resources.techBonus('attack'));
+    try {
+      await link.startBattle(p.id, army);
+    } catch (err) {
+      audio.play('error');
+      this.toast(err instanceof ApiError ? err.message : 'That battle cannot start right now', 'bad');
+      return;
+    }
+    if (!game.state.battle || this.battle) return;
+    const rules = createBattle(game.state.battle);
     const view = new BattleView(rules, engine, audio, game.state.themes.biome);
-    const end = (won: boolean, retreat = false) => {
+    const end = () => {
       if (this.battle?.view !== view) return;
-      const left = rules.survivors('player');
-      const lost = (Object.keys(army) as (keyof Army)[]).filter((u) => army[u] > left[u]);
-      const losses = lost.map((u) => `${army[u] - left[u]} ${UNITS[u].name}`).join(', ');
-      for (const u of lost) game.state.army[u] -= army[u] - left[u];
       this.battle.ui.destroy();
       view.dispose();
       this.battle = null;
@@ -218,14 +232,10 @@ export class UI {
       this.hud.setVisible(true);
       this.overlay.setVisible(true);
       this.layout();
-      if (won) game.campaign.conquer(p);
-      audio.play(won ? 'victory' : 'defeat');
-      this.showNotice(won ? `${p.name} is yours` : retreat ? 'You withdrew' : 'The battle is lost', `
-        <p class="text-mist">${losses ? `Lost: ${losses}.` : 'Every unit came home.'}</p>
-        ${won ? `<div class="mt-3 flex flex-wrap gap-4 text-lg">${rewardHtml(p.reward)}</div>` : `<p class="mt-2">${retreat ? '' : `Try units that counter the defenders: ${(Object.keys(p.army) as (keyof Army)[]).map((foe) => `${Object.values(UNITS).find((u) => u.strongAgainst === foe)!.name} beat ${UNITS[foe].name}`).join(', ')}.`}</p>`}`, 'Return to city');
+      if (!game.dispatch({ t: 'battle', moves: rules.log })) this.toast('This battle was already decided on another device', 'info');
     };
-    this.battle = { view, ui: new BattleUI(root, p.name, view, () => end(false, true)) };
-    view.onFinish = (winner) => window.setTimeout(() => end(winner === 'player'), 650);
+    this.battle = { view, ui: new BattleUI(root, p.name, view, end) };
+    view.onFinish = () => window.setTimeout(end, 650);
     this.hud.setVisible(false);
     this.overlay.setVisible(false);
     this.layout();
@@ -233,6 +243,17 @@ export class UI {
     input.target = view;
     audio.play('clash');
     view.start();
+  }
+
+  private battleNotice(r: BattleResult): void {
+    const p = PROVINCES.find((x) => x.id === r.province)!;
+    const won = r.outcome === 'won';
+    const losses = UNIT_IDS.filter((u) => r.lost[u]).map((u) => `${r.lost[u]} ${UNITS[u].name}`).join(', ');
+    const advice = UNIT_IDS.filter((u) => p.army[u]).map((foe) => `${Object.values(UNITS).find((u) => u.strongAgainst === foe)!.name} beat ${UNITS[foe].name}`).join(', ');
+    this.d.audio.play(won ? 'victory' : 'defeat');
+    this.showNotice(won ? `${p.name} is yours` : r.outcome === 'retreat' ? 'You withdrew' : 'The battle is lost', `
+      <p class="text-mist">${r.unattended ? 'You left during the battle, so your captains finished it. ' : ''}${losses ? `Lost: ${losses}.` : 'Every unit came home.'}</p>
+      ${won ? `<div class="mt-3 flex flex-wrap gap-4 text-lg">${rewardHtml(p.reward)}</div>` : r.outcome === 'lost' ? `<p class="mt-2">Try units that counter the defenders: ${advice}.</p>` : ''}`, 'Return to city');
   }
 
   // --- Notices --------------------------------------------------------------------------------

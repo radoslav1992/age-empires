@@ -1,6 +1,7 @@
 import { ERAS, PROVINCES, TECHS } from '../game/data';
 import type { Game } from '../game/Game';
-import { AuthError, type User } from '../services/AuthService';
+import { ApiError } from '../services/api';
+import type { User } from '../services/user';
 import { esc, onAct } from './dom';
 import { Modal } from './Modal';
 
@@ -17,7 +18,7 @@ export class AccountModal extends Modal {
     super(parent, 'Account', 'max-w-md');
     onAct(this.body, (act, arg) => {
       if (act === 'mode') { this.mode = arg as 'register' | 'signin'; this.render(); }
-      if (act === 'signout') void this.hooks.signOut();
+      if (act === 'signout') this.hooks.signOut().catch(() => game.bus.emit('toast', { text: 'You are still signed in. Check your connection and try again', tone: 'bad' }));
     });
     this.body.addEventListener('submit', (e) => { e.preventDefault(); void this.submit(e.target as HTMLFormElement); });
   }
@@ -35,7 +36,7 @@ export class AccountModal extends Modal {
       if (this.mode === 'register') await this.hooks.register(get('name'), get('email'), get('password'));
       else await this.hooks.signIn(get('email'), get('password'));
     } catch (err) {
-      error.textContent = err instanceof AuthError ? err.message : 'That did not work. Check your connection and try again.';
+      error.textContent = err instanceof ApiError ? err.message : 'That did not work. Check your connection and try again.';
       button.disabled = false;
     }
   }
@@ -48,7 +49,7 @@ export class AccountModal extends Modal {
       <dt class="text-mist">Sectors</dt><dd>${s.conquered.length} of ${PROVINCES.length}</dd></dl>`;
     if (!this.user.guest) {
       this.body.innerHTML = `<p class="font-display text-xl">${esc(this.user.name)}</p><p class="text-sm text-mist">${esc(this.user.email ?? '')}</p>${city}
-        <p class="mt-4 text-sm text-mist">Your city saves automatically on this device.</p><button class="btn mt-4 w-full" data-act="signout">Sign out</button>`;
+        <p class="mt-4 text-sm text-mist">Your city saves automatically. Sign in on any device to continue.</p><button class="btn mt-4 w-full" data-act="signout">Sign out</button>`;
       return;
     }
     const reg = this.mode === 'register';
@@ -63,7 +64,7 @@ export class AccountModal extends Modal {
         ${reg ? field('name', 'Ruler name', 'text', 'nickname') : ''}${field('email', 'Email', 'email', 'email')}${field('password', 'Password', 'password', reg ? 'new-password' : 'current-password')}
         <p class="mt-2 min-h-5 text-sm text-[#ffb3a6]" data-error role="alert"></p>
         <button class="btn btn-gold mt-1 w-full">${reg ? 'Create account' : 'Sign in'}</button>
-        <p class="mt-3 text-sm text-mist">${reg ? 'This city moves to your new account.' : 'Signing in opens that account’s city. Your guest city stays here for when you sign out.'} Accounts are stored on this device only for now.</p>
+        <p class="mt-3 text-sm text-mist">${reg ? 'This city moves to your new account.' : 'Signing in opens that account’s city. Your guest city stays in this browser for when you sign out.'}</p>
       </form>`;
   }
 }

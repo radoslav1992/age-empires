@@ -100,6 +100,9 @@ export interface QuestDef {
   reward: Reward;
 }
 
+/** A battle in progress. The server picks the seed, so the result can be replayed there. */
+export interface BattleRecord { province: string; army: Army; seed: number; bonus: number }
+
 export interface GameState {
   version: number;
   coins: number;
@@ -116,6 +119,7 @@ export interface GameState {
   nextId: number;
   army: Army;
   conquered: string[];
+  battle: BattleRecord | null;
   quest: number;
   stats: Record<StatKey, number>;
   themes: { owned: string[]; townhall: string; biome: string };

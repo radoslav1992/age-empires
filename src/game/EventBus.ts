@@ -1,3 +1,5 @@
+import type { TimedAction } from './actions';
+import type { BattleResult } from './battle';
 import type { Era, PlacedBuilding, Reward } from './types';
 
 export interface GameEvents {
@@ -20,6 +22,9 @@ export interface GameEvents {
   army: void;
   conquered: string;
   reward: Reward;
+  battle: BattleResult;
+  /** An accepted player action, ready to be sent to the server. */
+  action: TimedAction;
 }
 
 type Handler<T> = (payload: T) => void;

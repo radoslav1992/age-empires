@@ -16,7 +16,7 @@ export class QuestAdvisor {
     this.view = new LiveView(this.root);
     onAct(this.root, (act) => {
       if (act === 'toggle') { this.open = !this.open; this.render(); }
-      if (act === 'claim' && this.game.quests.claim()) this.onClaim();
+      if (act === 'claim' && this.game.dispatch({ t: 'claim' })) this.onClaim();
     });
     parent.append(this.root);
   }

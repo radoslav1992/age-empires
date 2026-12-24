@@ -5,6 +5,7 @@ import type { Model, Slot } from '../assets/MeshKit';
 import { frameTexture, grassTexture, roadTexture, waterTexture } from '../assets/textures';
 import { BIOMES, WATER_Y, heightAt, rockModel, signModel, terrainGeometry, terrainHash, treeModels, waterGeometry } from '../assets/terrain';
 import { BuildingManager } from './BuildingManager';
+import { clock } from './clock';
 import { BUILDINGS, GRID, PLOT } from './data';
 import type { Engine, Stage } from './Engine';
 import type { Game } from './Game';
@@ -92,7 +93,7 @@ export class CityView implements Stage {
     this.waterMap.offset.set(time * 0.012, Math.sin(time * 0.3) * 0.02 + time * 0.006);
     materials.glow.emissiveIntensity = 0.85 + Math.sin(time * 9) * 0.06 + Math.sin(time * 23) * 0.05;
 
-    const now = Date.now();
+    const now = clock.now();
     for (const e of this.entities.values()) {
       if (e.scaffold) {
         const k = THREE.MathUtils.clamp((now - e.b.startedAt) / Math.max(1, e.b.finishAt - e.b.startedAt), 0, 1);

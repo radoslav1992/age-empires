@@ -1,21 +1,29 @@
 import './ui/style.css';
 import { AudioEngine } from './audio/AudioEngine';
+import { clock } from './game/clock';
 import { CityController } from './game/CityController';
 import { CityView } from './game/CityView';
 import { Engine } from './game/Engine';
 import { Game } from './game/Game';
+import type { GameState } from './game/types';
 import { InputController } from './game/InputController';
 import { Placement } from './game/Placement';
-import { LocalAuthService } from './services/AuthService';
-import { SaveService } from './services/SaveService';
-import { StoreService } from './services/StoreService';
+import { api, ApiError } from './services/api';
+import { AuthService } from './services/AuthService';
+import { CityLink } from './services/CityLink';
+import { StoreService, type CheckoutMode } from './services/StoreService';
+import type { User } from './services/user';
 import { UI } from './ui/UI';
 
+interface Session { user: User; state: GameState; rev: number; now: number; checkout: CheckoutMode }
+
 async function boot(): Promise<void> {
-  const auth = new LocalAuthService();
-  const saves = new SaveService();
-  const user = await auth.current();
-  const game = new Game(await saves.load(user.id));
+  const { user, state, rev, now, checkout } = await api<Session>('session');
+  clock.sync(now);
+  const game = new Game(state);
+  const link = new CityLink(game, user.id, rev);
+  const auth = new AuthService(link);
+  const store = new StoreService(link, checkout);
 
   const canvas = document.querySelector<HTMLCanvasElement>('#scene')!;
   const engine = new Engine(canvas);
@@ -24,42 +32,18 @@ async function boot(): Promise<void> {
   const placement = new Placement(game, view, audio);
   const controller = new CityController(game, view, placement);
   const input = new InputController(canvas, controller);
-  const store = new StoreService(game, user.id);
 
-  const save = () => saves.save(user.id, game.state);
-  // Switching account reloads the page, which rebuilds every system from that account's save.
-  const restart = () => { saves.suspend(); location.reload(); };
-
-  new UI({
-    root: document.querySelector<HTMLElement>('#ui')!,
-    game, engine, view, input, controller, placement, audio, store, user,
-    account: {
-      register: async (name, email, password) => {
-        const created = await auth.register(name, email, password);
-        await saves.transfer(user.id, created.id, game.state);
-        restart();
-      },
-      signIn: async (email, password) => {
-        await save();
-        await auth.signIn(email, password);
-        restart();
-      },
-      signOut: async () => {
-        await save();
-        await auth.signOut();
-        restart();
-      },
-    },
-  });
+  new UI({ root: document.querySelector<HTMLElement>('#ui')!, game, engine, view, input, controller, placement, audio, link, store, user, account: auth });
 
   engine.setStage(view);
   engine.start();
   window.setInterval(() => game.tick(), 250);
-  window.setInterval(save, 5000);
-  window.addEventListener('pagehide', () => void save());
-  document.addEventListener('visibilitychange', () => { if (document.hidden) void save(); });
+  // Marks time spent watching, so it is not reported as time away.
+  const seen = () => { game.dispatch({ t: 'seen' }); link.flush(); };
+  window.setInterval(() => { if (!document.hidden) seen(); }, 60_000);
+  document.addEventListener('visibilitychange', () => { if (document.hidden) seen(); });
 
-  if (import.meta.env.DEV) Object.assign(window, { __game: game, __engine: engine, __view: view });
+  if (import.meta.env.DEV) Object.assign(window, { __game: game, __engine: engine, __view: view, __link: link });
 
   const splash = document.querySelector<HTMLElement>('#boot')!;
   requestAnimationFrame(() => requestAnimationFrame(() => {
@@ -70,5 +54,5 @@ async function boot(): Promise<void> {
 
 boot().catch((err: unknown) => {
   console.error(err);
-  document.querySelector('#boot')!.textContent = 'The 3D view could not start. Turn on WebGL or try another browser.';
+  document.querySelector('#boot')!.textContent = err instanceof ApiError ? err.message : 'The 3D view could not start. Turn on WebGL or try another browser.';
 });

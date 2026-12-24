@@ -1,7 +1,19 @@
 {
-  "$schema": "https://unpkg.com/wrangler/config-schema.json",
+  "$schema": "./node_modules/wrangler/config-schema.json",
   "name": "age-empires",
+  "main": "worker/index.ts",
   "compatibility_date": "2026-12-01",
-  // Static single-page game: Vite output served straight from Cloudflare's edge.
-  "assets": { "directory": "./dist", "not_found_handling": "single-page-application" }
+  "observability": { "enabled": true },
+  // Vite's output is served from the edge. Only /api/* runs the Worker.
+  "assets": { "directory": "./dist", "not_found_handling": "single-page-application", "run_worker_first": ["/api/*"] },
+  "d1_databases": [
+    { "binding": "DB", "database_name": "age-empires", "database_id": "5d9f6b98-8960-426f-95b8-e6c0ceb1a8cf", "migrations_dir": "migrations" }
+  ],
+  // Per IP address and Cloudflare location. AUTH covers passwords, GUEST covers new guest cities.
+  "ratelimits": [
+    { "name": "AUTH_LIMIT", "namespace_id": "196301", "simple": { "limit": 10, "period": 60 } },
+    { "name": "GUEST_LIMIT", "namespace_id": "196302", "simple": { "limit": 30, "period": 60 } }
+  ],
+  // "test" gives diamonds away without charging. "off" closes the diamond store.
+  "vars": { "CHECKOUT": "test" }
 }

@@ -1,3 +1,5 @@
+import { applyAction, type Action } from './actions';
+import { clock } from './clock';
 import { BuildingManager, type Yield } from './BuildingManager';
 import { CampaignMap } from './CampaignMap';
 import { CityGrid } from './CityGrid';
@@ -9,7 +11,7 @@ import { QuestManager } from './QuestManager';
 import { ResourceManager } from './ResourceManager';
 import { RoadGraph } from './RoadGraph';
 import { TechTree } from './TechTree';
-import type { Cost, GameState } from './types';
+import type { Cost, GameState, PlacedBuilding } from './types';
 
 export interface OfflineReport extends Yield { awayMs: number }
 
@@ -38,17 +40,63 @@ export class Game {
     this.offline = this.catchUp();
   }
 
-  tick(now = Date.now()): void {
+  tick(now = clock.now()): void {
+    this.advance(Math.max(now, this.state.lastSeen));
+    this.quests.check();
+    this.bus.emit('tick', now);
+  }
+
+  /** Brings timers up to `now`. One long step gives the same city as many short ones. */
+  private advance(now: number): void {
     this.buildings.tick(now);
     this.resources.regenerate(now);
-    this.quests.check();
     this.state.lastSeen = now;
-    this.bus.emit('tick', now);
+  }
+
+  /**
+   * The only way the UI changes a city. The browser and the server both run it: the browser for an instant
+   * response, the server for the result that counts.
+   */
+  dispatch(action: Action, at = Math.max(clock.now(), this.state.lastSeen)): boolean {
+    return clock.at(at, () => {
+      this.advance(at);
+      const ok = applyAction(this, action);
+      if (ok) this.bus.emit('action', { at, action });
+      return ok;
+    });
+  }
+
+  /** Replaces the city with the server's version, touching only what differs so the 3D view stays intact. */
+  adopt(next: GameState): void {
+    const s = this.state;
+    const { era, plots, themes } = s;
+    const gone = new Map(s.buildings.map((b) => [b.id, b]));
+    const added: PlacedBuilding[] = [], moved: PlacedBuilding[] = [], rebuilt: PlacedBuilding[] = [];
+    const buildings = next.buildings.map((n) => {
+      const b = gone.get(n.id);
+      if (!b || b.def !== n.def) { added.push(n); return n; }
+      gone.delete(n.id);
+      if (b.x !== n.x || b.y !== n.y) moved.push(b);
+      if (b.built !== n.built || b.level !== n.level) rebuilt.push(b);
+      return Object.assign(b, n);
+    });
+    Object.assign(s, next, { buildings });
+    this.grid.rebuild();
+    this.roads.recompute();
+    gone.forEach((b) => this.bus.emit('building:removed', b));
+    added.forEach((b) => this.bus.emit('building:added', b));
+    moved.forEach((b) => this.bus.emit('building:moved', b));
+    rebuilt.forEach((b) => this.bus.emit('building:completed', b));
+    this.bus.emit('network');
+    if (plots.join() !== s.plots.join()) this.bus.emit('plots', s.plots.at(-1)!);
+    if (themes.townhall !== s.themes.townhall || themes.biome !== s.themes.biome) this.bus.emit('theme');
+    if (era !== s.era) this.bus.emit('era', s.era);
+    this.bus.emit('resources');
   }
 
   /** Applies everything that happened while the game was closed. */
   private catchUp(): OfflineReport | null {
-    const now = Date.now();
+    const now = clock.now();
     const s = this.state;
     // A device clock set backwards must not freeze timers in the future.
     const clamp = (t: number) => Math.min(t, now);
@@ -65,7 +113,7 @@ export class Game {
     return awayMs > 60_000 && report.coins + report.supplies > 0 ? report : null;
   }
 
-  totalPending(now = Date.now()): Yield {
+  totalPending(now = clock.now()): Yield {
     const sum = { coins: 0, supplies: 0 };
     for (const b of this.state.buildings) {
       const y = this.buildings.pendingYield(b, now);
@@ -75,20 +123,21 @@ export class Game {
     return sum;
   }
 
-  roadPlaced(): void {
-    this.state.stats.roads++;
-    this.bus.emit('quest');
+  place(def: string, x: number, y: number): boolean {
+    if (!this.buildings.place(def, x, y)) return false;
+    if (def === 'road') this.state.stats.roads++;
+    return true;
   }
 
-  collectAll(): number {
+  collectAll(): boolean {
     const ready = this.buildings.ready();
     if (!ready.length) {
       this.bus.emit('toast', { text: 'Nothing is ready to harvest yet', tone: 'info' });
-      return 0;
+      return false;
     }
-    if (!this.resources.spend({ diamonds: COLLECT_ALL_COST })) return 0;
+    if (!this.resources.spend({ diamonds: COLLECT_ALL_COST })) return false;
     ready.forEach((b) => this.buildings.collect(b));
-    return ready.length;
+    return true;
   }
 
   expansionCost(): Cost {

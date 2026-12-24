@@ -1,3 +1,4 @@
+import { clock } from './clock';
 import { BUILDINGS, ERAS, GRID, MAX_BANKED_CYCLES, QUEUE_LIMIT, SUPPLY_RECIPES, TOWNHALL_CYCLE_MS, UNITS, WONDER } from './data';
 import type { CityGrid } from './CityGrid';
 import type { EventBus } from './EventBus';
@@ -34,11 +35,12 @@ export class BuildingManager {
 
   place(id: string, x: number, y: number): PlacedBuilding | null {
     const def = BUILDINGS[id];
+    if (!def) return null;
     const why = this.blocker(def);
     if (why) { this.bus.emit('toast', { text: why, tone: 'bad' }); return null; }
     if (!this.grid.canPlace(def, x, y)) { this.bus.emit('toast', { text: 'Something is in the way', tone: 'bad' }); return null; }
     if (!this.resources.spend(def.cost)) return null;
-    const now = Date.now();
+    const now = clock.now();
     const b: PlacedBuilding = {
       id: this.state.nextId++, def: id, x, y, startedAt: now, finishAt: now + def.buildMs,
       built: def.buildMs === 0, progress: 0, anchor: null, recipe: null, level: 1, queue: [],
@@ -100,18 +102,18 @@ export class BuildingManager {
     return b.progress + (b.anchor === null ? 0 : Math.max(0, now - b.anchor));
   }
 
-  readyCycles(b: PlacedBuilding, now = Date.now()): number {
+  readyCycles(b: PlacedBuilding, now = clock.now()): number {
     const c = b.built ? this.cycle(b) : null;
     return c ? Math.min(MAX_BANKED_CYCLES, Math.floor(this.accrued(b, now) / c.ms)) : 0;
   }
 
   /** Time left on the current cycle. */
-  remaining(b: PlacedBuilding, now = Date.now()): number {
+  remaining(b: PlacedBuilding, now = clock.now()): number {
     const c = this.cycle(b);
     return c ? c.ms - (this.accrued(b, now) % c.ms) : 0;
   }
 
-  pendingYield(b: PlacedBuilding, now = Date.now()): Yield {
+  pendingYield(b: PlacedBuilding, now = clock.now()): Yield {
     const n = this.readyCycles(b, now);
     const c = this.cycle(b);
     if (!n || !c) return { coins: 0, supplies: 0 };
@@ -122,7 +124,7 @@ export class BuildingManager {
   }
 
   collect(b: PlacedBuilding): Yield | null {
-    const now = Date.now();
+    const now = clock.now();
     const n = this.readyCycles(b, now);
     if (!n) return null;
     const got = this.pendingYield(b, now);
@@ -137,11 +139,12 @@ export class BuildingManager {
   }
 
   ready(): PlacedBuilding[] {
-    const now = Date.now();
+    const now = clock.now();
     return this.state.buildings.filter((b) => this.readyCycles(b, now) > 0);
   }
 
   setRecipe(b: PlacedBuilding, recipe: number): boolean {
+    if (!BUILDINGS[b.def].supplyMult || !SUPPLY_RECIPES[recipe]) return false;
     if (!b.built || !this.roads.isConnected(b)) {
       this.bus.emit('toast', { text: 'Connect this building to the Town Hall first', tone: 'bad' });
       return false;
@@ -149,7 +152,7 @@ export class BuildingManager {
     if (this.readyCycles(b)) this.collect(b);
     b.recipe = recipe;
     b.progress = 0;
-    b.anchor = Date.now();
+    b.anchor = clock.now();
     this.state.stats.productions++;
     this.bus.emit('building:changed', b);
     this.bus.emit('resources');
@@ -164,7 +167,7 @@ export class BuildingManager {
   }
 
   train(b: PlacedBuilding, unit: UnitId): boolean {
-    if (!b.built || !this.unitUnlocked(unit)) return false;
+    if (!b.built || !BUILDINGS[b.def].trains?.includes(unit) || !this.unitUnlocked(unit)) return false;
     if (!this.roads.isConnected(b)) {
       this.bus.emit('toast', { text: 'Connect this building to the Town Hall first', tone: 'bad' });
       return false;
@@ -174,7 +177,7 @@ export class BuildingManager {
       return false;
     }
     if (!this.resources.spend(UNITS[unit].cost)) return false;
-    const start = Math.max(Date.now(), b.queue.at(-1)?.finishAt ?? 0);
+    const start = Math.max(clock.now(), b.queue.at(-1)?.finishAt ?? 0);
     b.queue.push({ unit, finishAt: start + UNITS[unit].trainMs });
     this.bus.emit('building:changed', b);
     return true;
@@ -183,7 +186,7 @@ export class BuildingManager {
   // --- Diamonds -------------------------------------------------------------
 
   /** What "Instant finish" would complete on this building, if anything. */
-  finishable(b: PlacedBuilding, now = Date.now()): { label: string; cost: number } | null {
+  finishable(b: PlacedBuilding, now = clock.now()): { label: string; cost: number } | null {
     if (!b.built) return { label: 'Finish building', cost: instantCost(b.finishAt - now) };
     if (b.queue.length) return { label: 'Finish training', cost: instantCost(b.queue.at(-1)!.finishAt - now) };
     if (BUILDINGS[b.def].supplyMult && b.recipe !== null && b.anchor !== null && !this.readyCycles(b, now)) {
@@ -193,7 +196,7 @@ export class BuildingManager {
   }
 
   finishNow(b: PlacedBuilding): boolean {
-    const now = Date.now();
+    const now = clock.now();
     const f = this.finishable(b, now);
     if (!f || !this.resources.spend({ diamonds: f.cost })) return false;
     if (!b.built) b.finishAt = now;
@@ -252,7 +255,7 @@ export class BuildingManager {
 
   refreshNetwork(): void {
     this.roads.recompute();
-    const now = Date.now();
+    const now = clock.now();
     for (const b of this.state.buildings) this.syncAnchor(b, now);
     this.bus.emit('network');
   }

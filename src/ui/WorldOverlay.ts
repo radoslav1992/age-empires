@@ -1,4 +1,5 @@
 import type { CityView } from '../game/CityView';
+import { clock } from '../game/clock';
 import { BUILDINGS, UNITS } from '../game/data';
 import type { Game } from '../game/Game';
 import type { PlacedBuilding } from '../game/types';
@@ -18,7 +19,7 @@ export class WorldOverlay {
     game.bus.on('building:collected', ({ building, coins, supplies }) => {
       if (coins) this.float(building, `+${fmt(coins)}${icons.coins}`);
       if (supplies) this.float(building, `+${fmt(supplies)}${icons.supplies}`);
-      this.sync(Date.now());
+      this.sync(clock.now());
     });
   }
 

@@ -16,17 +16,26 @@
 - **Unit counters** form a cycle: Clubmen > Archers > Spearmen > Heavy Infantry > Clubmen. Lost units are gone, survivors heal. A battle past 40 rounds goes to the defender.
 - **Fonts** are system fonts, in keeping with zero external assets.
 - **Starting diamonds:** 60, so the diamond features can be tried without the store.
-- Registering moves the guest city into the new account. Signing in leaves the guest city on the device.
+- Registering moves the guest city into the new account. Signing in keeps the guest city for when the player signs out.
 
-## Connecting real services
-- **Accounts:** implement `AuthService` with Supabase Auth and swap it in `src/main.ts`. Local accounts hash passwords with PBKDF2 but exist only on the device; they are a stand-in, not security.
-- **Saves:** implement `SaveBackend` (`read`, `write`, `remove`) over a table with one JSON row per user. For `pagehide`, use `fetch` with `keepalive`.
-- **Payments:** implement `PaymentProvider.pay` to open Stripe or Lemon Squeezy checkout. The webhook must verify the signature and credit diamonds on the server, keyed by order id. `StoreService.fulfil` already ignores repeated order ids within a session.
-- The client is trusted today. Before charging money, move at least the diamond balance and spending to the server.
+## Server
+- `worker/` is the API, `migrations/` the D1 schema. Both sides run the same rules from `src/game/`.
+- **Actions:** the UI changes a city only through `Game.dispatch(action)`. The browser applies the action at once, and `CityLink` sends it in small batches. The Worker loads the stored city, replays the actions and saves the result.
+- **Agreement:** each batch carries a hash of the city the browser ended up with. If the server's differs, it returns its own city and the browser adopts it.
+- **Time** is server time. An action can be dated at most 2 minutes back, never before the previous action and never in the future.
+- **Concurrent writes:** every write checks the city's `rev`, so two requests cannot spend the same gold. When two tabs or devices play at once, the later one is shown the latest city.
+- **Battles:** the server picks the seed and the browser sends back the list of turns, which the server replays. Leaving mid-battle lets Auto-Battle finish it, so closing the page never saves an army. The seed is visible to the browser, so a determined player could work out damage rolls ahead of time.
+- **Accounts:** the first visit creates a guest with a cookie. Registering turns that guest into an account. Passwords use PBKDF2 with 100,000 iterations, the most Workers allow. There is no email verification or password reset.
+- **Playing needs a connection.** Short dropouts are bridged by retrying.
+
+## Taking real payments
+`CHECKOUT` in `wrangler.jsonc` is `test`: packs are credited without charging. `off` closes the store. For Stripe or Lemon Squeezy, have `checkout` in `worker/store.ts` create a pending order and return the provider's checkout URL, then call `fulfil(orderId)` from a webhook route after verifying its signature. That route must skip the `Origin` check in `worker/index.ts`. `fulfil` credits an order once, however often it is called.
 
 ## Performance
 - Terrain tiles, roads, trees, rocks, signs, hexes and particles are instanced. Each building is one to three draw calls with shared materials.
 - The shadow map only re-renders on frames where something moved. Pixel ratio is capped at 2.
 
 ## Deploying to Cloudflare
-`npm run deploy` builds and runs `wrangler deploy` using `wrangler.jsonc` (Workers static assets). For Pages, use build command `npm run build` and output directory `dist`.
+- Connect the repository under Workers & Pages. The Worker name must be `age-empires`, the build command `npm run build` and the deploy command `npx wrangler deploy`. No secrets are needed.
+- `0001_init.sql` is already applied to the `age-empires` database. The API token Cloudflare creates for builds has no D1 permission, so run `npm run db:remote` yourself for later migrations, before deploying code that needs them.
+- Branch previews use the same database as production.

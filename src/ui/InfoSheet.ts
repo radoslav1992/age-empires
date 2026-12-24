@@ -1,9 +1,9 @@
 import { buildingThumb, unitThumb } from '../assets/thumbnails';
+import { clock } from '../game/clock';
 import { BUILDINGS, ERAS, PREMIUM_PLOT_COST, QUEUE_LIMIT, SUPPLY_RECIPES, TECHS, UNITS, WONDER } from '../game/data';
 import type { Game } from '../game/Game';
 import type { Placement } from '../game/Placement';
-import type { PlacedBuilding } from '../game/types';
-import type { StoreService } from '../services/StoreService';
+import type { PlacedBuilding, UnitId } from '../game/types';
 import { costHtml, el, fmt, fmtTime, LiveView, onAct } from './dom';
 import { icons } from './icons';
 
@@ -19,7 +19,7 @@ export class InfoSheet {
   private plot: [number, number] | null = null;
   private confirmSell = false;
 
-  constructor(parent: HTMLElement, private game: Game, private store: StoreService, private placement: Placement, private hooks: SheetHooks) {
+  constructor(parent: HTMLElement, private game: Game, private placement: Placement, private hooks: SheetHooks) {
     this.root = el('<div class="absolute inset-x-0 bottom-0 z-20 hidden safe-x safe-bottom"><section class="panel pointer-events-auto mx-auto max-w-xl px-4 pt-4 pb-3.5"></section></div>');
     this.view = new LiveView(this.root.firstElementChild as HTMLElement);
     onAct(this.root, (act, arg) => this.act(act, arg));
@@ -43,7 +43,7 @@ export class InfoSheet {
     if (act === 'cancel') { this.placement.cancel(); return; }
     if (this.plot && act === 'expand') {
       const [px, py] = this.plot;
-      const ok = arg === 'diamonds' ? this.store.buyPlot(px, py) : g.expand(px, py, arg as 'token' | 'coins');
+      const ok = g.dispatch({ t: 'expand', x: px, y: py, with: arg as 'token' | 'coins' | 'diamonds' });
       this.hooks.sound(ok);
       if (ok) this.hooks.close();
       return;
@@ -52,17 +52,15 @@ export class InfoSheet {
     if (act === 'move') return this.hooks.move(b);
     if (act === 'sell') {
       if (!this.confirmSell) { this.confirmSell = true; this.render(); return; }
-      const ok = g.buildings.sell(b);
+      const ok = g.dispatch({ t: 'sell', id: b.id });
       this.hooks.sound(ok);
       if (ok) this.hooks.close(); else { this.confirmSell = false; this.render(); }
       return;
     }
     const ok =
-      act === 'finish' ? this.store.instantFinish(b)
-      : act === 'recipe' ? g.buildings.setRecipe(b, Number(arg))
-      : act === 'train' ? g.buildings.train(b, arg as keyof typeof UNITS)
-      : act === 'collect' ? !!g.buildings.collect(b)
-      : act === 'upgrade' ? g.buildings.upgradeWonder(b)
+      act === 'finish' || act === 'collect' || act === 'upgrade' ? g.dispatch({ t: act, id: b.id })
+      : act === 'recipe' ? g.dispatch({ t: 'recipe', id: b.id, recipe: Number(arg) })
+      : act === 'train' ? g.dispatch({ t: 'train', id: b.id, unit: arg as UnitId })
       : false;
     this.hooks.sound(ok);
     this.render();
@@ -126,7 +124,7 @@ export class InfoSheet {
     const g = this.game;
     const s = g.state;
     const def = BUILDINGS[b.def];
-    const now = Date.now();
+    const now = clock.now();
     const live: Record<string, string | number> = {};
     const linked = g.roads.isConnected(b);
     const cycle = g.buildings.cycle(b);

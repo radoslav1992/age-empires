@@ -93,7 +93,7 @@ export class BattleView implements Stage, InputTarget {
 
   skip(): void {
     if (this.busy || this.battle.active.side !== 'player') return;
-    this.battle.endTurn();
+    this.battle.play('e');
     this.nextTurn();
   }
 
@@ -104,15 +104,15 @@ export class BattleView implements Stage, InputTarget {
     const u = this.battle.active;
     const foe = this.battle.unitAt(hex.c, hex.r);
     if (foe && foe.side === 'enemy') {
-      if (this.battle.targets(u).has(foe.id)) void this.perform(this.battle.attack(foe.id));
+      if (this.battle.targets(u).has(foe.id)) void this.perform(this.battle.play(`t${foe.id}`));
       else this.audio.play('error');
       return;
     }
     if (foe || this.battle.hasMoved) return;
-    const events = this.battle.moveTo(hex);
+    const events = this.battle.play(`m${hex.c},${hex.r}`);
     if (!events.length) return;
     // A unit that has nobody in reach after moving is done.
-    if (!this.battle.targets(u).size) this.battle.endTurn();
+    if (!this.battle.targets(u).size) this.battle.play('e');
     void this.perform(events);
   }
 
@@ -177,7 +177,7 @@ export class BattleView implements Stage, InputTarget {
     this.onTurn();
     if (this.auto || u.side === 'enemy') {
       this.busy = true;
-      this.tweens.add(0.22, () => {}, () => void this.perform(this.battle.autoTurn()));
+      this.tweens.add(0.22, () => {}, () => void this.perform(this.battle.play('a')));
     }
   }
 

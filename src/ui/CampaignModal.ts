@@ -66,7 +66,7 @@ export class CampaignModal extends Modal {
     onAct(this.body, (act, arg) => {
       const p = PROVINCES.find((x) => x.id === this.selected)!;
       if (act === 'province') this.choose(arg);
-      else if (act === 'treaty') audio.play(game.campaign.negotiate(p) ? 'victory' : 'error');
+      else if (act === 'treaty') audio.play(game.dispatch({ t: 'treaty', province: p.id }) ? 'victory' : 'error');
       else if (act === 'army') { this.picking = true; this.autoPick(p); }
       else if (act === 'back') this.picking = false;
       else if (act === 'more' && this.size() < ARMY_LIMIT) this.pick[arg as UnitId] = Math.min(game.state.army[arg as UnitId], this.pick[arg as UnitId] + 1);

@@ -2,7 +2,9 @@ import { buildingThumb, packThumb } from '../assets/thumbnails';
 import type { AudioEngine } from '../audio/AudioEngine';
 import { BUILDING_LIST, PREMIUM_PLOT_COST, THEMES } from '../game/data';
 import type { Game } from '../game/Game';
-import { PACKS, type DiamondPack, type StoreService } from '../services/StoreService';
+import { ApiError } from '../services/api';
+import { PACKS, type DiamondPack } from '../services/packs';
+import type { StoreService } from '../services/StoreService';
 import { costHtml, fmt, onAct } from './dom';
 import { icons } from './icons';
 import { Modal } from './Modal';
@@ -22,7 +24,7 @@ export class ShopModal extends Modal {
       else if (act === 'cancel') this.checkout = null;
       else if (act === 'build') { this.close(); hooks.build(arg); return; }
       else if (act === 'land') { this.close(); hooks.land(); return; }
-      else if (act === 'theme') audio.play(store.applyTheme(arg) ? 'done' : 'error');
+      else if (act === 'theme') audio.play(game.dispatch({ t: 'theme', id: arg }) ? 'done' : 'error');
       this.render();
     });
   }
@@ -39,9 +41,15 @@ export class ShopModal extends Modal {
     const c = this.checkout;
     c.step = 'paying';
     this.render();
-    const ok = await this.store.purchase(c.pack);
-    this.audio.play(ok ? 'shower' : 'error');
-    c.step = ok ? 'done' : 'review';
+    try {
+      await this.store.purchase(c.pack);
+      this.audio.play('shower');
+      c.step = 'done';
+    } catch (err) {
+      this.audio.play('error');
+      this.game.bus.emit('toast', { text: err instanceof ApiError ? err.message : 'The payment did not go through', tone: 'bad' });
+      c.step = 'review';
+    }
     this.render();
   }
 
@@ -53,12 +61,12 @@ export class ShopModal extends Modal {
     let body = '';
     if (this.tab === 'diamonds') {
       body = `<div class="grid gap-3 sm:grid-cols-3 short:grid-cols-3">${PACKS.map((p, i) => `
-        <button class="btn flex-row gap-4 p-3 text-left sm:flex-col sm:gap-1 sm:text-center" data-act="pack" data-arg="${p.id}">
+        <button class="btn flex-row gap-4 p-3 text-left sm:flex-col sm:gap-1 sm:text-center" data-act="pack" data-arg="${p.id}" ${this.store.mode === 'off' ? 'disabled' : ''}>
           <img src="${packThumb(i)}" alt="" class="h-20 w-20 sm:h-28 sm:w-28 short:h-16 short:w-16" />
           <span class="grow"><span class="block font-display text-lg">${p.name}</span><span class="amount text-xl">${icons.diamonds}${fmt(p.diamonds)}</span><span class="block text-sm font-normal text-mist">${p.note}</span></span>
           <span class="rounded-md bg-gilt px-4 py-1.5 text-abyss">${p.price}</span>
         </button>`).join('')}</div>
-        <p class="mt-3 text-sm text-mist">Diamonds finish work instantly, harvest the whole city, claim land and buy everything else in this shop.</p>`;
+        <p class="mt-3 text-sm text-mist">${this.store.mode === 'off' ? 'Diamond packs are not on sale right now. ' : ''}Diamonds finish work instantly, harvest the whole city, claim land and buy everything else in this shop.</p>`;
     } else if (this.tab === 'buildings') {
       body = `<div class="grid gap-3 sm:grid-cols-2">${BUILDING_LIST.filter((d) => d.premium).map((d) => `
         <div class="flex gap-3 rounded-lg bg-tile p-3"><img src="${buildingThumb(d.id, s.era)}" alt="" class="h-24 w-24 shrink-0" />
@@ -92,7 +100,7 @@ export class ShopModal extends Modal {
     return `
       <div class="mx-auto max-w-sm">
         <div class="flex items-center gap-3 border-b border-seam pb-3"><img src="${packThumb(i)}" alt="" class="h-20 w-20" /><div class="grow"><h3 class="font-display text-lg">${pack.name}</h3><span class="amount">${icons.diamonds}${fmt(pack.diamonds)}</span></div><b class="text-lg">${pack.price}</b></div>
-        ${this.store.simulated ? '<p class="my-3 rounded-lg bg-abyss px-3 py-2.5 text-sm">Test checkout. No card is needed and nothing is charged.</p>' : ''}
+        ${this.store.mode === 'test' ? '<p class="my-3 rounded-lg bg-abyss px-3 py-2.5 text-sm">Test checkout. No card is needed and nothing is charged.</p>' : ''}
         <button class="btn btn-gold w-full" data-act="pay" ${step === 'paying' ? 'disabled' : ''}>${step === 'paying' ? 'Processing payment…' : `Pay ${pack.price}`}</button>
         <button class="btn btn-quiet mt-1 w-full" data-act="cancel" ${step === 'paying' ? 'disabled' : ''}>Cancel</button>
       </div>`;

@@ -81,6 +81,6 @@ export class CityController implements InputTarget {
       const cell = this.view.cellAt(x, y);
       b = this.game.grid.at(cell.x, cell.y);
     }
-    return !!b && this.game.buildings.collect(b) !== null;
+    return !!b && this.game.buildings.readyCycles(b) > 0 && this.game.dispatch({ t: 'collect', id: b.id });
   }
 }

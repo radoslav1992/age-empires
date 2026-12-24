@@ -13,8 +13,7 @@ export class TechTreeModal extends Modal {
   constructor(parent: HTMLElement, private game: Game, audio: AudioEngine) {
     super(parent, 'Research', 'max-w-6xl');
     onAct(this.body, (act, arg) => {
-      const t = TECHS.find((x) => x.id === arg)!;
-      const ok = act === 'invest' ? game.tech.invest(t) : game.tech.unlock(t);
+      const ok = game.dispatch({ t: act as 'invest' | 'unlock', tech: arg });
       audio.play(ok ? (act === 'unlock' ? 'done' : 'click') : 'error');
     });
     this.body.addEventListener('wheel', (e) => {

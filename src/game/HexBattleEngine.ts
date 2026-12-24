@@ -38,8 +38,10 @@ export class HexBattleEngine {
   private order: number[] = [];
   private turn = -1;
   private moved = false;
+  /** Every turn taken by either side, in the form `play` accepts. */
+  readonly log: string[] = [];
 
-  constructor(player: Partial<Army>, enemy: Partial<Army>, private attackBonus = 0, private rng: () => number = Math.random) {
+  constructor(player: Partial<Army>, enemy: Partial<Army>, private attackBonus: number, private rng: () => number) {
     this.generateTerrain();
     this.deploy(player, 'player');
     this.deploy(enemy, 'enemy');
@@ -143,7 +145,22 @@ export class HexBattleEngine {
 
   // --- Actions (each returns the events to animate) ---------------------------
 
-  moveTo(h: Hex): BattleEvent[] {
+  /**
+   * The one way to act from outside: `a` built-in tactics, `e` end turn, `m<c>,<r>` move, `t<id>` attack.
+   * The enemy always uses its own tactics, whatever is asked for.
+   */
+  play(move: string): BattleEvent[] {
+    if (this.winner) return [];
+    if (this.active.side === 'enemy') move = 'a';
+    this.log.push(move);
+    if (move === 'a') return this.autoTurn();
+    if (move === 'e') { this.endTurn(); return []; }
+    if (move[0] === 't') return this.attack(Number(move.slice(1)));
+    const [c, r] = move.slice(1).split(',').map(Number);
+    return this.moveTo({ c, r });
+  }
+
+  private moveTo(h: Hex): BattleEvent[] {
     const u = this.active;
     const path = this.reachable(u).get(key(h.c, h.r));
     if (!path || !path.length) return [];
@@ -152,7 +169,7 @@ export class HexBattleEngine {
     return [{ kind: 'move', unit: u.id, path }];
   }
 
-  attack(foeId: number): BattleEvent[] {
+  private attack(foeId: number): BattleEvent[] {
     const u = this.active;
     const from = this.targets(u).get(foeId);
     const foe = this.unit(foeId);
@@ -166,7 +183,7 @@ export class HexBattleEngine {
     return events;
   }
 
-  endTurn(): void {
+  private endTurn(): void {
     if (this.winner) return;
     this.moved = false;
     do {
@@ -176,7 +193,7 @@ export class HexBattleEngine {
   }
 
   /** Plays the active unit with the built-in tactics (used by enemies and Auto-Battle). */
-  autoTurn(): BattleEvent[] {
+  private autoTurn(): BattleEvent[] {
     const u = this.active;
     let best: number | null = null;
     let bestScore = -Infinity;

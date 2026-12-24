@@ -62,17 +62,16 @@ export class Placement {
     if (s.moving) {
       const b = s.moving;
       this.end();
-      this.game.buildings.move(b, s.x, s.y);
+      this.game.dispatch({ t: 'move', id: b.id, x: s.x, y: s.y });
       this.audio.play('build');
       return true;
     }
-    if (!this.game.buildings.place(s.defId, s.x, s.y)) {
+    if (!this.game.dispatch({ t: 'place', def: s.defId, x: s.x, y: s.y })) {
       this.audio.play('error');
       this.end();
       return false;
     }
     this.audio.play('build');
-    if (s.defId === 'road') this.game.roadPlaced();
     // Single tiles stay in hand so rows of them are quick to lay.
     const def = BUILDINGS[s.defId];
     if (def.w * def.h === 1 && !this.game.buildings.blocker(def)) this.refresh();
