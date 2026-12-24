@@ -1,3 +1,4 @@
+import { paintAtlas, VIEW } from '../assets/atlas';
 import { unitThumb } from '../assets/thumbnails';
 import type { AudioEngine } from '../audio/AudioEngine';
 import { ARMY_LIMIT, ERAS, PROVINCES, RAIDERS, UNITS, UNIT_IDS } from '../game/data';
@@ -14,21 +15,21 @@ const V: Record<string, P> = {
   a: [215, 262], b: [330, 245], c: [355, 345], d: [468, 205], e: [500, 318], f: [610, 225], h: [245, 350],
   i: [320, 230], j: [450, 240], m: [665, 205], n: [728, 185], o: [752, 262], p: [712, 330], q: [655, 292], r: [86, 98], s: [138, 74], t: [188, 104], u: [150, 142], v: [98, 136],
 };
-const REGIONS: Record<string, { pts: string; label: P; tint: string; sea?: boolean }> = {
-  home: { pts: 'BahLMA', label: [170, 342], tint: '#f4b73b' },
-  reed: { pts: 'BCDba', label: [215, 188], tint: '#9cc56a' },
-  flint: { pts: 'abcKLh', label: [300, 372], tint: '#c9b48a' },
-  copper: { pts: 'DEFdb', label: [432, 136], tint: '#dfae63' },
-  cedar: { pts: 'bdec', label: [418, 282], tint: '#6fa66a' },
-  march: { pts: 'FGHfd', label: [620, 166], tint: '#b79a86' },
-  citadel: { pts: 'dfHIJKce', label: [590, 345], tint: '#a9aec0' },
-  gull: { pts: 'YiWX', label: [252, 292], tint: '#dfae63', sea: true },
-  salt: { pts: 'NOPjiY', label: [365, 160], tint: '#d9d3bd', sea: true },
-  amber: { pts: 'ijTUW', label: [365, 345], tint: '#d99a4a', sea: true },
-  storm: { pts: 'PQRj', label: [528, 185], tint: '#8f9bb3', sea: true },
-  ember: { pts: 'jRST', label: [518, 322], tint: '#c98468', sea: true },
-  crown: { pts: 'mnopq', label: [700, 268], tint: '#b9a3cf', sea: true },
-  raiders: { pts: 'rstuv', label: [137, 118], tint: '#9a8a78', sea: true },
+const REGIONS: Record<string, { pts: string; label: P; sea?: boolean }> = {
+  home: { pts: 'BahLMA', label: [170, 342] },
+  reed: { pts: 'BCDba', label: [215, 188] },
+  flint: { pts: 'abcKLh', label: [300, 372] },
+  copper: { pts: 'DEFdb', label: [432, 136] },
+  cedar: { pts: 'bdec', label: [418, 282] },
+  march: { pts: 'FGHfd', label: [620, 166] },
+  citadel: { pts: 'dfHIJKce', label: [590, 345] },
+  gull: { pts: 'YiWX', label: [252, 292], sea: true },
+  salt: { pts: 'NOPjiY', label: [365, 160], sea: true },
+  amber: { pts: 'ijTUW', label: [365, 345], sea: true },
+  storm: { pts: 'PQRj', label: [528, 185], sea: true },
+  ember: { pts: 'jRST', label: [518, 322], sea: true },
+  crown: { pts: 'mnopq', label: [700, 268], sea: true },
+  raiders: { pts: 'rstuv', label: [137, 118], sea: true },
 };
 
 /** Roughens an edge the same way from both sides, so neighbouring regions share one border. */
@@ -49,25 +50,8 @@ function edge(p: string, q: string): P[] {
 }
 const shape = (pts: string) => `M${[...pts].flatMap((p, i) => edge(p, pts[(i + 1) % pts.length])).map(([x, y]) => `${x.toFixed(1)} ${y.toFixed(1)}`).join('L')}Z`;
 
-const peak = (x: number, y: number, s = 1) => `<path d="M${x - 15 * s} ${y}l${15 * s} ${-24 * s} ${15 * s} ${24 * s}z" fill="#8a8791"/><path d="M${x} ${y - 24 * s}l${15 * s} ${24 * s}h${-10 * s}z" fill="#6f6c78"/><path d="M${x - 5 * s} ${y - 16 * s}l${5 * s} ${-8 * s} ${5 * s} ${8 * s} ${-5 * s} ${3 * s}z" fill="#fff"/>`;
-const pine = (x: number, y: number) => `<path d="M${x - 7} ${y}l7-18 7 18z" fill="#3f7d4c"/>`;
-const reedTuft = (x: number, y: number) => `<path d="M${x} ${y}v-13M${x - 5} ${y}l-2-10M${x + 5} ${y}l2-10" stroke="#4f7f3a" stroke-width="2.500"/>`;
-const GLYPHS = `
-  ${reedTuft(150, 215)}${reedTuft(262, 150)}${reedTuft(285, 215)}
-  ${peak(265, 320, 0.7)}${peak(350, 425, 0.8)}
-  <path d="M360 118q8-8 16 0t16 0M500 118q8-8 16 0t16 0" stroke="#2f8fb5" stroke-width="3" fill="none"/>
-  ${pine(365, 268)}${pine(382, 276)}${pine(455, 252)}${pine(470, 262)}${pine(440, 330)}${pine(424, 336)}
-  ${peak(660, 215, 0.9)}${peak(690, 224, 0.7)}${peak(545, 185, 0.6)}
-  ${peak(500, 408, 1)}${peak(660, 320, 1.1)}${peak(530, 395, 0.7)}`;
-
-const flame = (x: number, y: number) => `<path d="M${x - 24} ${y}l16-34h16l16 34z" fill="#6f5a58"/><path d="M${x - 8} ${y - 34}h16l5 11-6-4-5 7-5-8-7 6z" fill="#ff7a2a"/>`;
-const SEA_GLYPHS = `
-  <path d="M60 230q8-8 16 0t16 0M640 420q8-8 16 0t16 0M95 350q8-8 16 0t16 0M640 90q8-8 16 0t16 0" stroke="#2f8fb5" stroke-width="3" fill="none"/>
-  <path d="M112 262h34l-6 12h-22z" fill="#8b5c36"/><path d="M129 260v-28l16 20z" fill="#f7ead0"/>
-  <path d="M320 118l8-9 8 9-8 7zM400 105l7-8 7 8-7 6zM425 190l8-9 8 9-8 7zM345 205l7-8 7 8-7 6z" fill="#fff"/>
-  ${pine(300, 372)}${pine(318, 380)}${pine(420, 300)}${pine(436, 308)}${pine(410, 385)}
-  ${peak(560, 225, 0.8)}${peak(535, 130, 0.7)}${peak(505, 225, 0.6)}
-  ${flame(490, 378)}`;
+const SHIP = `<g stroke="#2a1b10" stroke-width="1" stroke-linejoin="round"><path d="M110 262h38l-7 13h-24z" fill="#7c5233"/><path d="M129 260v-32c10 5 16 14 17 25z" fill="#f3e8cf"/><path d="M127 258v-22c-7 5-11 12-12 19z" fill="#dccdac"/></g><path d="M104 278q8-6 16 0t16 0 16 0" fill="none" stroke="#e9f6f2" stroke-width="2" opacity=".7"/>`;
+const sheets: Partial<Record<'land' | 'sea', string>> = {};
 
 export class CampaignModal extends Modal {
   private sea = false;
@@ -133,29 +117,37 @@ export class CampaignModal extends Modal {
   render(): void {
     if (!this.isOpen) return;
     const shown = Object.entries(REGIONS).filter(([, r]) => !!r.sea === this.sea);
-    const regions = shown.map(([id, r]) => {
+    const page = this.sea ? 'sea' : 'land';
+    // The relief takes a moment to paint, so the page opens first and the picture follows.
+    if (sheets[page]) this.body.style.setProperty('--atlas', `url(${sheets[page]})`);
+    else {
+      this.body.style.removeProperty('--atlas');
+      setTimeout(() => { sheets[page] ??= paintAtlas(page, shown.map(([id, r]) => ({ id, path: this.paths[id], label: r.label }))); this.render(); }, 40);
+    }
+    const status = (id: string) => { const p = this.game.campaign.province(id); return p ? this.game.campaign.status(p) : 'conquered'; };
+    const regions = shown.map(([id]) => {
       const p = this.game.campaign.province(id);
-      const st = p ? this.game.campaign.status(p) : 'conquered';
-      const fill = st === 'conquered' ? '#f4b73b' : st === 'open' ? r.tint : '#8fa39b';
+      const st = status(id);
+      const wash = st === 'conquered' ? 'fill="#ffc64a" fill-opacity=".2"' : st === 'open' ? 'fill="#fff" fill-opacity="0"' : 'fill="#1d2830" fill-opacity=".52"';
       const attrs = p ? `class="province" tabindex="0" role="button" data-act="province" data-arg="${id}" aria-label="${p.name}, ${st === 'conquered' ? 'yours' : st === 'open' ? 'open' : 'locked'}"` : '';
-      return `<path ${attrs} d="${this.paths[id]}" fill="${fill}" stroke="#f7ead0" stroke-width="3" stroke-linejoin="round"/>`;
+      return `<path ${attrs} d="${this.paths[id]}" ${wash} stroke="${st === 'conquered' ? '#ffd674' : '#f5ecd6'}" stroke-opacity="${st === 'conquered' ? 0.95 : 0.6}" stroke-width="2.5" stroke-dasharray="${st === 'conquered' ? 'none' : '7 5'}" stroke-linejoin="round"/>`;
     }).join('');
     const labels = shown.map(([id, r]) => {
       const p = this.game.campaign.province(id);
-      const st = p ? this.game.campaign.status(p) : 'conquered';
+      const st = status(id);
       const [x, y] = r.label;
-      const flag = st === 'conquered' ? `<path d="M${x} ${y - 16}v-28" stroke="#5f3d25" stroke-width="3"/><path d="M${x + 1} ${y - 44}h20l-5 7 5 7h-20z" fill="#d2503f"/>` : st === 'open' ? `<circle cx="${x}" cy="${y - 28}" r="12" fill="#d2503f"/><path d="M${x - 5} ${y - 23}l10-10M${x + 5} ${y - 23}l-10-10" stroke="#fff" stroke-width="3" stroke-linecap="round"/>` : '';
-      return `${flag}<text x="${x}" y="${y}" text-anchor="middle" font-size="23" font-weight="700" fill="#17363f" stroke="#f7ead0" stroke-width="4" paint-order="stroke" class="font-display">${p?.name ?? 'Your valley'}</text>`;
+      const flag = st === 'conquered' ? `<path d="M${x} ${y - 17}v-30" stroke="#2a1b10" stroke-width="3.500" stroke-linecap="round"/><path d="M${x + 1} ${y - 47}q6 3 11 0t11 0l-4 8 4 7q-6 3-11 0t-11 0z" fill="#c8402f" stroke="#2a1b10"/>` : st === 'open' ? `<circle cx="${x}" cy="${y - 30}" r="12.500" fill="#c8402f" stroke="#fff3dc" stroke-width="2"/><path d="M${x - 5} ${y - 25}l10-10M${x + 5} ${y - 25}l-10-10" stroke="#fff" stroke-width="3" stroke-linecap="round"/>` : '';
+      return `${flag}<text x="${x}" y="${y}" text-anchor="middle" font-size="23" font-weight="700" fill="${st === 'conquered' || st === 'open' ? '#fff8e6' : '#d9dfdf'}" stroke="#1b2119" stroke-width="4.500" stroke-linejoin="round" paint-order="stroke" class="font-display">${p?.name ?? 'Your valley'}</text>`;
     }).join('');
     const tabs = [['land', 'Continent'], ['sea', 'Across the sea']].map(([id, label]) => `<button class="tab" role="tab" data-act="page" data-arg="${id}" aria-selected="${(id === 'sea') === this.sea}">${label}</button>`).join('');
     this.paint(`
       <div class="mb-3 flex" role="tablist">${tabs}</div>
       <div class="grid items-start gap-4 md:grid-cols-[1.75fr_1fr] short:grid-cols-[1.3fr_1fr]">
-        <svg viewBox="60 35 710 445" class="w-full rounded-lg" style="background:#4aa3bd">
-          <path d="${shown.map(([id]) => this.paths[id]).join('')}" fill="#e9d6a2" stroke="#8fd6d8" stroke-width="22" stroke-linejoin="round"/>
+        <svg viewBox="${VIEW.x} ${VIEW.y} ${VIEW.w} ${VIEW.h}" class="atlas w-full rounded-lg">
           ${regions}
-          <path d="${this.paths[this.selected]}" fill="none" stroke="#fff" stroke-width="6" stroke-linejoin="round" pointer-events="none"/>
-          <g pointer-events="none">${this.sea ? SEA_GLYPHS : GLYPHS}${labels}</g>
+          <path d="${this.paths[this.selected]}" fill="none" stroke="#1b2119" stroke-opacity=".5" stroke-width="9" stroke-linejoin="round" pointer-events="none"/>
+          <path d="${this.paths[this.selected]}" fill="none" stroke="#fff" stroke-width="4.500" stroke-linejoin="round" pointer-events="none"/>
+          <g pointer-events="none">${this.sea ? SHIP : ''}${labels}</g>
         </svg>
         <div>${this.details(this.game.campaign.province(this.selected)!)}</div>
       </div>`);
@@ -164,7 +156,7 @@ export class CampaignModal extends Modal {
   private details(p: ProvinceDef): string {
     const g = this.game;
     const st = g.campaign.status(p);
-    const foes = UNIT_IDS.filter((u) => p.army[u]).map((u) => `<span class="flex items-center gap-1"><img src="${unitThumb(u, 'enemy')}" alt="" class="h-11 w-11" />${p.army[u]} ${UNITS[u].name}</span>`).join('');
+    const foes = UNIT_IDS.filter((u) => p.army[u]).map((u) => `<span class="flex items-center gap-1"><img src="${unitThumb(u, 'enemy')}" alt="" class="niche h-11 w-11" />${p.army[u]} ${UNITS[u].name}</span>`).join('');
     const have = UNIT_IDS.reduce((n, u) => n + g.state.army[u], 0);
     let action = '';
     if (st === 'conquered') action = `<p class="flex items-center gap-2 font-semibold text-gilt">${icons.flag} This sector flies your banner.</p>`;
@@ -174,8 +166,8 @@ export class CampaignModal extends Modal {
       action = `
         <p class="mb-2 text-sm">Choose up to ${ARMY_LIMIT} units (${this.size()} selected)</p>
         ${UNIT_IDS.filter((u) => g.state.army[u]).map((u) => `
-          <div class="mb-1.5 flex items-center gap-2 rounded-lg bg-abyss/50 pl-1 pr-1.5">
-            <img src="${unitThumb(u)}" alt="" class="h-12 w-12" />
+          <div class="mb-1.5 flex items-center gap-2 rounded-lg bg-abyss/45 pl-1 pr-1.5">
+            <img src="${unitThumb(u)}" alt="" class="niche h-12 w-12" />
             <span class="grow text-sm leading-tight"><b>${UNITS[u].name}</b><span class="block text-mist">Beats ${UNITS[UNITS[u].strongAgainst].name}</span></span>
             <button class="btn btn-icon" data-act="less" data-arg="${u}" aria-label="Fewer ${UNITS[u].name}">−</button>
             <span class="w-11 text-center tabular-nums">${this.pick[u]}/${g.state.army[u]}</span>

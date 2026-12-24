@@ -14,21 +14,21 @@ export class Hud {
 
   constructor(parent: HTMLElement, private game: Game, act: (a: HudAction) => void) {
     const stat = (key: string, icon: IconName, title: string) =>
-      `<div class="flex items-center gap-1.5" title="${title}"><span class="text-[1.05rem]">${icons[icon]}</span><span class="font-semibold tabular-nums" data-n="${key}" aria-label="${title}"></span></div>`;
+      `<div class="flex items-center gap-1.5 lg:well" title="${title}"><span class="text-[1.05rem]">${icons[icon]}</span><span class="font-semibold tabular-nums" data-n="${key}" aria-label="${title}"></span></div>`;
     this.top = el(`
-      <div class="absolute inset-x-0 top-0 z-10 pointer-events-auto bg-lagoon safe-top" style="box-shadow:0 2px 0 #0e262d,0 6px 16px rgb(8 26 32 / .3)">
-        <div class="safe-x flex flex-wrap items-center gap-x-3 gap-y-0 text-[0.95rem] sm:gap-x-6 sm:flex-nowrap short:flex-nowrap">
+      <div class="absolute inset-x-0 top-0 z-10 pointer-events-auto lintel safe-top">
+        <div class="safe-x flex flex-wrap items-center gap-x-3 gap-y-0 text-[0.95rem] sm:gap-x-6 lg:gap-x-3 sm:flex-nowrap short:flex-nowrap">
           <button class="hidden min-h-11 font-display text-lg md:block text-gilt whitespace-nowrap" data-act="hall" data-n="era"></button>
           ${stat('coins', 'coins', 'Gold')}
           ${stat('supplies', 'supplies', 'Supplies')}
-          <button class="flex min-h-11 items-center gap-1.5" data-act="diamonds" title="Diamonds" aria-label="Get diamonds">
-            <span class="text-[1.05rem]">${icons.diamonds}</span><span class="font-semibold tabular-nums" data-n="diamonds"></span>
-            <span class="grid h-5 w-5 place-items-center rounded bg-gilt text-sm font-bold leading-none text-abyss">+</span>
+          <button class="flex min-h-11 items-center" data-act="diamonds" title="Diamonds" aria-label="Get diamonds">
+            <span class="flex items-center gap-1.5 lg:well"><span class="text-[1.05rem]">${icons.diamonds}</span><span class="font-semibold tabular-nums" data-n="diamonds"></span>
+            <span class="btn-gold grid h-5 w-5 place-items-center rounded text-sm font-bold leading-none">+</span></span>
           </button>
-          <div class="order-last flex basis-full items-center gap-x-5 pb-1.5 sm:order-none sm:basis-auto sm:pb-0 sm:gap-x-6">
+          <div class="order-last flex basis-full items-center gap-x-5 pb-1.5 sm:order-none sm:basis-auto sm:pb-0 sm:gap-x-6 lg:gap-x-3">
             ${stat('pop', 'population', 'Free workers of total population')}
             ${stat('happy', 'happy', 'Happiness. 120% or more earns 20% extra gold and supplies')}
-            <div class="flex items-center gap-1.5" title="Research points">
+            <div class="flex items-center gap-1.5 lg:well" title="Research points">
               <span class="text-[1.05rem]">${icons.rp}</span>
               <span class="hidden gap-[3px] lg:flex" data-pips>${'<i class="h-3.5 w-1.5 rounded-sm"></i>'.repeat(RP_CAP)}</span>
               <span class="font-semibold tabular-nums" data-n="rp"></span>
@@ -40,7 +40,7 @@ export class Hud {
             <button class="btn btn-quiet btn-icon max-sm:w-9" data-act="account" aria-label="Account">${icons.user}</button>
           </div>
         </div>
-        <div class="h-[9px] bg-abyss" style="background:var(--frieze) repeat-x center / auto 7px #0e262d"></div>
+        <div class="h-[9px] bg-abyss" style="background:var(--frieze) repeat-x center / auto 7px var(--color-abyss)"></div>
       </div>`);
 
     const tool = (act: HudAction, icon: IconName, label: string, extra = '') => `
@@ -112,7 +112,7 @@ export class Hud {
     this.set('rp', `${state.rp}/${RP_CAP}`);
     const next = resources.nextRpMs(now);
     this.set('rpnext', next === null ? '' : fmtTime(next));
-    this.top.querySelectorAll<HTMLElement>('[data-pips] i').forEach((p, i) => (p.style.background = i < state.rp ? '#b48be6' : '#0e262d'));
+    this.top.querySelectorAll<HTMLElement>('[data-pips] i').forEach((p, i) => (p.style.background = i < state.rp ? '#b48be6' : 'var(--color-abyss)'));
   }
 
   private set(key: string, v: string): void {

@@ -6,6 +6,14 @@
 - `src/assets/` builds every mesh and texture in code. Menu pictures are renders of the same models.
 - Rules publish events on `EventBus`; views and UI subscribe.
 
+## How the look is made
+- **Surfaces:** `surfaces.ts` paints 20 materials (thatch, tile, slate, masonry, plaster, bark, grass and so on) into one texture array at start-up. Each vertex names its layer, so a whole building is still one to three draw calls. `registerSurfaces` maps a palette colour to its material: pick a colour from the palette in `parts.ts` and the material follows.
+- **Buildings:** `MeshKit` cuts large faces up and bakes soft contact shading into the vertices. Homes come in three variants, chosen by building number.
+- **Ground:** grass, dirt, sand, rock and roads are blended in the shader. A small plan of the city tells it where people walk, so the grass wears away around buildings and roads.
+- **People** on the roads are decoration. They never touch the rules or the saved city, and stay away when the device asks for reduced motion.
+- **Interface:** `theme.ts` builds panels and buttons from the same surfaces, one material per age: timber, painted plaster, ironstone. Text on all three was checked for contrast.
+- **Campaign maps** are painted once, when a map is first opened (`atlas.ts`).
+
 ## Assumptions
 - **Era unlocks:** entering an era unlocks its house, workshop, barracks and first unit at once. The rest of that era's buildings are unlocked by technologies.
 - **Production repeats** the chosen timer until changed. Each building banks up to 20 finished cycles, online or offline, then waits to be harvested. This is what caps offline income.
@@ -48,7 +56,8 @@ Sending to any address needs the Workers Paid plan. Links use the address the pl
 
 ## Performance
 - Terrain tiles, roads, trees, rocks, signs, hexes and particles are instanced. Each building is one to three draw calls with shared materials.
-- The shadow map only re-renders on frames where something moved. Pixel ratio is capped at 2.
+- The shadow map only re-renders on frames where something moved. Villagers use a painted spot instead, so they never trigger it.
+- Pixel ratio is capped at 2. If frames stay above 24 ms, `Engine` lowers the drawing resolution in steps, and undoes a step that did not help.
 
 ## Deploying to Cloudflare
 - Connect the repository under Workers & Pages. The Worker name must be `age-empires`, the build command `npm run build` and the deploy command `npx wrangler deploy`. No secrets are needed.

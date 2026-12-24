@@ -16,6 +16,9 @@ export class Engine {
   private stage: Stage | null = null;
   private last = 0;
   private afterFrame: (() => void)[] = [];
+  /** Share of the full resolution that is drawn. Drops only when that makes a slow device faster. */
+  private detail = 1;
+  private pace = { frames: -60, ms: 0, before: 0, settled: false };
 
   constructor(readonly canvas: HTMLCanvasElement) {
     this.renderer = new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance' });
@@ -34,6 +37,7 @@ export class Engine {
   setStage(stage: Stage): void {
     this.stage = stage;
     stage.resize(this.width, this.height);
+    this.pace.frames = -60;
     this.invalidateShadows();
   }
 
@@ -46,6 +50,7 @@ export class Engine {
   start(): void {
     this.renderer.setAnimationLoop((ms) => {
       const dt = Math.min(0.05, (ms - this.last) / 1000);
+      this.keepPace(ms - this.last);
       this.last = ms;
       if (!this.stage) return;
       this.stage.update(dt, ms / 1000);
@@ -54,10 +59,23 @@ export class Engine {
     });
   }
 
+  /** Judges speed over 45 frames at a time. A step down that gains nothing is undone, because the limit is then not the drawing. */
+  private keepPace(ms: number): void {
+    const p = this.pace;
+    if (p.settled || ms > 500 || p.frames++ < 0) { if (p.frames <= 0) p.ms = 0; return; }
+    p.ms += ms;
+    if (p.frames < 45) return;
+    const mean = p.ms / p.frames;
+    p.frames = p.ms = 0;
+    if (p.before && mean > p.before * 0.92) { this.detail /= 0.8; p.settled = true; this.resize(); }
+    else if (mean > 24 && this.detail > 0.55) { p.before = mean; this.detail *= 0.8; this.resize(); }
+    else p.before = 0;
+  }
+
   resize(): void {
     this.width = window.innerWidth;
     this.height = window.innerHeight;
-    this.renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+    this.renderer.setPixelRatio(Math.max(0.75, Math.min(window.devicePixelRatio, 2) * this.detail));
     this.renderer.setSize(this.width, this.height, false);
     this.stage?.resize(this.width, this.height);
   }
@@ -65,17 +83,17 @@ export class Engine {
   /** Golden-hour light rig shared by the city and battle scenes. */
   addLights(scene: THREE.Scene, radius: number): THREE.DirectionalLight {
     scene.environment = this.environment;
-    scene.environmentIntensity = 0.32;
-    scene.add(new THREE.HemisphereLight(0xd6ebff, 0xc79a63, 1.0));
-    const sun = new THREE.DirectionalLight(0xffdca6, 3.1);
-    sun.position.set(-20, 27, 13);
+    scene.environmentIntensity = 0.3;
+    scene.add(new THREE.HemisphereLight(0xb9d3ec, 0x9c8a62, 0.95));
+    const sun = new THREE.DirectionalLight(0xffd296, 4.1);
+    sun.position.set(-22, 24, 12);
     sun.castShadow = true;
     const size = Math.min(this.width, this.height) < 700 ? 1536 : 2048;
     sun.shadow.mapSize.set(size, size);
     Object.assign(sun.shadow.camera, { left: -radius, right: radius, top: radius, bottom: -radius, near: 1, far: 80 });
     sun.shadow.bias = -0.0006;
     sun.shadow.normalBias = 0.03;
-    sun.shadow.radius = 3;
+    sun.shadow.radius = 2.4;
     scene.add(sun, sun.target);
     return sun;
   }

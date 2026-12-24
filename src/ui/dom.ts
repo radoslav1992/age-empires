@@ -31,7 +31,7 @@ export function fmtTime(ms: number): string {
 export function costHtml(cost: Cost, state?: GameState): string {
   const out = (['coins', 'supplies', 'diamonds'] as const)
     .filter((k) => cost[k])
-    .map((k) => `<span class="amount ${state && state[k] < cost[k]! ? 'text-[#ff9a8a]' : ''}">${icons[k]}${fmt(cost[k]!)}</span>`);
+    .map((k) => `<span class="amount ${state && state[k] < cost[k]! ? 'text-[#ffb3a6]' : ''}">${icons[k]}${fmt(cost[k]!)}</span>`);
   return out.join('') || '<span class="amount">Free</span>';
 }
 
