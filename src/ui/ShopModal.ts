@@ -1,0 +1,100 @@
+import { buildingThumb, packThumb } from '../assets/thumbnails';
+import type { AudioEngine } from '../audio/AudioEngine';
+import { BUILDING_LIST, PREMIUM_PLOT_COST, THEMES } from '../game/data';
+import type { Game } from '../game/Game';
+import { PACKS, type DiamondPack, type StoreService } from '../services/StoreService';
+import { costHtml, fmt, onAct } from './dom';
+import { icons } from './icons';
+import { Modal } from './Modal';
+
+const TABS = [['diamonds', 'Diamonds'], ['buildings', 'Golden buildings'], ['themes', 'Themes'], ['land', 'Land']];
+
+export class ShopModal extends Modal {
+  private tab = 'diamonds';
+  private checkout: { pack: DiamondPack; step: 'review' | 'paying' | 'done' } | null = null;
+
+  constructor(parent: HTMLElement, private game: Game, private store: StoreService, private audio: AudioEngine, hooks: { build(id: string): void; land(): void }) {
+    super(parent, 'Shop', 'max-w-3xl');
+    onAct(this.body, (act, arg) => {
+      if (act === 'tab') { this.tab = arg; audio.play('click'); }
+      else if (act === 'pack') { this.checkout = { pack: PACKS.find((p) => p.id === arg)!, step: 'review' }; audio.play('click'); }
+      else if (act === 'pay') return void this.pay();
+      else if (act === 'cancel') this.checkout = null;
+      else if (act === 'build') { this.close(); hooks.build(arg); return; }
+      else if (act === 'land') { this.close(); hooks.land(); return; }
+      else if (act === 'theme') audio.play(store.applyTheme(arg) ? 'done' : 'error');
+      this.render();
+    });
+  }
+
+  override open(tab?: string): void {
+    super.open();
+    if (tab) this.tab = tab;
+    if (this.checkout?.step !== 'paying') this.checkout = null;
+    this.render();
+  }
+
+  private async pay(): Promise<void> {
+    if (this.checkout?.step !== 'review') return;
+    const c = this.checkout;
+    c.step = 'paying';
+    this.render();
+    const ok = await this.store.purchase(c.pack);
+    this.audio.play(ok ? 'shower' : 'error');
+    c.step = ok ? 'done' : 'review';
+    this.render();
+  }
+
+  render(): void {
+    if (!this.isOpen) return;
+    if (this.checkout) { this.body.innerHTML = this.checkoutHtml(); return; }
+    const s = this.game.state;
+    const tabs = TABS.map(([id, label]) => `<button class="tab" role="tab" data-act="tab" data-arg="${id}" aria-selected="${id === this.tab}">${label}</button>`).join('');
+    let body = '';
+    if (this.tab === 'diamonds') {
+      body = `<div class="grid gap-3 sm:grid-cols-3 short:grid-cols-3">${PACKS.map((p, i) => `
+        <button class="btn flex-row gap-4 p-3 text-left sm:flex-col sm:gap-1 sm:text-center" data-act="pack" data-arg="${p.id}">
+          <img src="${packThumb(i)}" alt="" class="h-20 w-20 sm:h-28 sm:w-28 short:h-16 short:w-16" />
+          <span class="grow"><span class="block font-display text-lg">${p.name}</span><span class="amount text-xl">${icons.diamonds}${fmt(p.diamonds)}</span><span class="block text-sm font-normal text-mist">${p.note}</span></span>
+          <span class="rounded-md bg-gilt px-4 py-1.5 text-abyss">${p.price}</span>
+        </button>`).join('')}</div>
+        <p class="mt-3 text-sm text-mist">Diamonds finish work instantly, harvest the whole city, claim land and buy everything else in this shop.</p>`;
+    } else if (this.tab === 'buildings') {
+      body = `<div class="grid gap-3 sm:grid-cols-2">${BUILDING_LIST.filter((d) => d.premium).map((d) => `
+        <div class="flex gap-3 rounded-lg bg-tile p-3"><img src="${buildingThumb(d.id, s.era)}" alt="" class="h-24 w-24 shrink-0" />
+          <div class="flex grow flex-col"><h3 class="font-display text-lg">${d.name}</h3><p class="text-sm text-mist">${d.blurb}</p>
+          <p class="my-1.5 flex gap-3 text-sm">${d.population ? `<span class="amount">${icons.population}+${d.population}</span>` : ''}${d.coins ? `<span class="amount">${icons.coins}${d.coins.amount * (1 + s.era)} / 1m</span>` : ''}${d.happiness ? `<span class="amount">${icons.happy}+${d.happiness}</span>` : ''}</p>
+          <button class="btn btn-gem mt-auto" data-act="build" data-arg="${d.id}" ${s.diamonds >= d.cost.diamonds! ? '' : 'disabled'}>Place ${costHtml(d.cost, s)}</button></div></div>`).join('')}</div>`;
+    } else if (this.tab === 'themes') {
+      body = `<div class="grid gap-3 sm:grid-cols-2">${THEMES.map((t) => {
+        const owned = s.themes.owned.includes(t.id);
+        const on = s.themes[t.slot] === t.id;
+        const art = t.slot === 'townhall' ? `<img src="${buildingThumb('townhall', s.era, t.id)}" alt="" class="h-20 w-20 shrink-0" />`
+          : `<svg viewBox="0 0 80 80" class="h-20 w-20 shrink-0" aria-hidden="true"><path d="M4 52l36-18 36 18-36 20z" fill="${t.id === 'autumn' ? '#d3b85a' : '#9ccb58'}"/><g fill="${t.id === 'autumn' ? '#d9772f' : '#5d9a3f'}"><circle cx="28" cy="38" r="12"/><circle cx="52" cy="44" r="10"/></g><circle cx="42" cy="26" r="11" fill="${t.id === 'autumn' ? '#e39a35' : '#7fb246'}"/></svg>`;
+        return `<div class="flex items-center gap-3 rounded-lg bg-tile p-3">${art}<div class="grow"><h3 class="font-display text-lg leading-tight">${t.name}</h3><p class="mb-2 text-sm text-mist">${t.blurb}</p>
+          <button class="btn w-full ${owned ? '' : 'btn-gem'}" data-act="theme" data-arg="${t.id}" ${on || (!owned && s.diamonds < t.diamonds) ? 'disabled' : ''}>${on ? 'In use' : owned ? 'Use' : `Unlock ${costHtml({ diamonds: t.diamonds }, s)}`}</button></div></div>`;
+      }).join('')}</div>`;
+    } else {
+      const left = this.game.grid.expandable().length;
+      body = `<div class="flex items-center gap-4 rounded-lg bg-tile p-4"><span class="text-6xl">${icons.land}</span><div class="grow"><h3 class="font-display text-lg">Premium land expansion</h3>
+        <p class="mb-3 text-sm text-mist">Clears a 4×4 plot at once, with no gold or supplies. Pick any signposted plot next to your city.</p>
+        <button class="btn btn-gem" data-act="land" ${left ? '' : 'disabled'}>${left ? `Choose a plot ${costHtml({ diamonds: PREMIUM_PLOT_COST })}` : 'You own the whole valley'}</button></div></div>`;
+    }
+    this.body.innerHTML = `<div class="scroll mb-4 flex overflow-x-auto" role="tablist" style="scrollbar-width:none">${tabs}</div>${body}`;
+  }
+
+  private checkoutHtml(): string {
+    const { pack, step } = this.checkout!;
+    const i = PACKS.indexOf(pack);
+    if (step === 'done') return `
+      <div class="mx-auto max-w-sm py-4 text-center"><img src="${packThumb(i)}" alt="" class="mx-auto h-32 w-32" /><h3 class="font-display text-2xl">${fmt(pack.diamonds)} diamonds added</h3>
+      <button class="btn btn-gold mt-5 w-full" data-act="cancel">Back to shop</button></div>`;
+    return `
+      <div class="mx-auto max-w-sm">
+        <div class="flex items-center gap-3 border-b border-seam pb-3"><img src="${packThumb(i)}" alt="" class="h-20 w-20" /><div class="grow"><h3 class="font-display text-lg">${pack.name}</h3><span class="amount">${icons.diamonds}${fmt(pack.diamonds)}</span></div><b class="text-lg">${pack.price}</b></div>
+        ${this.store.simulated ? '<p class="my-3 rounded-lg bg-abyss px-3 py-2.5 text-sm">Test checkout. No card is needed and nothing is charged.</p>' : ''}
+        <button class="btn btn-gold w-full" data-act="pay" ${step === 'paying' ? 'disabled' : ''}>${step === 'paying' ? 'Processing payment…' : `Pay ${pack.price}`}</button>
+        <button class="btn btn-quiet mt-1 w-full" data-act="cancel" ${step === 'paying' ? 'disabled' : ''}>Cancel</button>
+      </div>`;
+  }
+}

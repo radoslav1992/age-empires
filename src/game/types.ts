@@ -1,0 +1,123 @@
+export type Era = 0 | 1 | 2;
+export type Category = 'residential' | 'production' | 'culture' | 'military' | 'road' | 'wonder' | 'townhall';
+export type UnitId = 'club' | 'spear' | 'archer' | 'heavy';
+export type Army = Record<UnitId, number>;
+
+export interface Cost {
+  coins?: number;
+  supplies?: number;
+  diamonds?: number;
+}
+
+export interface Reward extends Cost {
+  rp?: number;
+  expansion?: number;
+}
+
+export interface BuildingDef {
+  id: string;
+  name: string;
+  blurb: string;
+  category: Category;
+  era: Era;
+  w: number;
+  h: number;
+  cost: Cost;
+  buildMs: number;
+  /** Positive = provides residents, negative = needs workers. */
+  population?: number;
+  coins?: { amount: number; ms: number };
+  /** Multiplier applied to SUPPLY_RECIPES amounts. */
+  supplyMult?: number;
+  happiness?: number;
+  trains?: UnitId[];
+  needsRoad: boolean;
+  /** Tech that must be researched in addition to reaching the era. */
+  tech?: string;
+  premium?: boolean;
+  unique?: boolean;
+}
+
+export interface QueuedUnit {
+  unit: UnitId;
+  finishAt: number;
+}
+
+export interface PlacedBuilding {
+  id: number;
+  def: string;
+  x: number;
+  y: number;
+  startedAt: number;
+  finishAt: number;
+  built: boolean;
+  /** Milliseconds of production banked before `anchor`. */
+  progress: number;
+  /** Timestamp production has been running since, or null while paused/idle. */
+  anchor: number | null;
+  recipe: number | null;
+  level: number;
+  queue: QueuedUnit[];
+}
+
+export interface TechDef {
+  id: string;
+  name: string;
+  era: Era;
+  row: number;
+  col: number;
+  rp: number;
+  cost: Cost;
+  requires: string[];
+  effect: string;
+  building?: string;
+  unit?: UnitId;
+  expansion?: number;
+  advanceTo?: Era;
+  bonus?: { coins?: number; supplies?: number; attack?: number };
+}
+
+export interface ProvinceDef {
+  id: string;
+  name: string;
+  era: Era;
+  lore: string;
+  army: Partial<Army>;
+  negotiate: Cost;
+  reward: Reward;
+  requires: string[];
+}
+
+export type StatKey =
+  | 'huts' | 'roads' | 'collected' | 'workshops' | 'productions'
+  | 'culture' | 'techs' | 'trained' | 'conquered' | 'bronze';
+
+export interface QuestDef {
+  title: string;
+  hint: string;
+  stat: StatKey;
+  target: number;
+  reward: Reward;
+}
+
+export interface GameState {
+  version: number;
+  coins: number;
+  supplies: number;
+  diamonds: number;
+  rp: number;
+  rpAnchor: number;
+  era: Era;
+  techs: Record<string, { rp: number; done: boolean }>;
+  plots: string[];
+  expansionTokens: number;
+  coinExpansions: number;
+  buildings: PlacedBuilding[];
+  nextId: number;
+  army: Army;
+  conquered: string[];
+  quest: number;
+  stats: Record<StatKey, number>;
+  themes: { owned: string[]; townhall: string; biome: string };
+  lastSeen: number;
+}
