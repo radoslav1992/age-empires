@@ -31,7 +31,7 @@ import { WorldOverlay } from './WorldOverlay';
 
 export interface UIDeps {
   root: HTMLElement; game: Game; engine: Engine; view: CityView; input: InputController; controller: CityController;
-  placement: Placement; audio: AudioEngine; link: CityLink; store: StoreService; user: User; account: AccountHooks;
+  placement: Placement; audio: AudioEngine; link: CityLink; store: StoreService; user: User; mail: boolean; account: AccountHooks;
 }
 
 /** Composes all panels and routes events between them, the 3D views and the rules. */
@@ -65,7 +65,7 @@ export class UI {
     this.tech = new TechTreeModal(root, game, audio);
     this.campaign = new CampaignModal(root, game, audio, (p, army) => void this.startBattle(p, army));
     this.shop = new ShopModal(root, game, store, audio, { build: (id) => this.beginPlacement(id), land: () => this.showLand() });
-    this.account = new AccountModal(root, game, d.user, d.account);
+    this.account = new AccountModal(root, game, d.user, d.mail, d.account);
     this.notice = new Modal(root, 'Notice', 'max-w-md');
     root.append(this.toasts);
 
@@ -90,6 +90,12 @@ export class UI {
     // The page was closed during a battle.
     if (game.state.battle) game.dispatch({ t: 'battle', moves: null });
     else if (game.offline) this.welcomeBack();
+  }
+
+  /** Opens the form behind a password reset link. */
+  chooseNewPassword(token: string): void {
+    this.notice.close();
+    this.account.openReset(token);
   }
 
   // --- Event wiring ---------------------------------------------------------------------
@@ -213,14 +219,18 @@ export class UI {
     const { game, engine, audio, input, root, link } = this.d;
     this.select(null);
     try {
-      await link.startBattle(p.id, army);
+      // A battle is already open if the reply to an earlier attempt was lost. Asking again would forfeit it.
+      if (!game.state.battle) await link.startBattle(p.id, army);
     } catch (err) {
-      audio.play('error');
-      this.toast(err instanceof ApiError ? err.message : 'That battle cannot start right now', 'bad');
-      return;
+      if (!game.state.battle) {
+        audio.play('error');
+        this.toast(err instanceof ApiError ? err.message : 'That battle cannot start right now', 'bad');
+        return;
+      }
     }
-    if (!game.state.battle || this.battle) return;
-    const rules = createBattle(game.state.battle);
+    const open = game.state.battle;
+    if (!open || this.battle) return;
+    const rules = createBattle(open);
     const view = new BattleView(rules, engine, audio, game.state.themes.biome);
     const end = () => {
       if (this.battle?.view !== view) return;
@@ -234,7 +244,7 @@ export class UI {
       this.layout();
       if (!game.dispatch({ t: 'battle', moves: rules.log })) this.toast('This battle was already decided on another device', 'info');
     };
-    this.battle = { view, ui: new BattleUI(root, p.name, view, end) };
+    this.battle = { view, ui: new BattleUI(root, PROVINCES.find((x) => x.id === open.province)!.name, view, end) };
     view.onFinish = () => window.setTimeout(end, 650);
     this.hud.setVisible(false);
     this.overlay.setVisible(false);

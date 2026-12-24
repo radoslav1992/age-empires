@@ -6,6 +6,7 @@ export class Modal {
   readonly root: HTMLElement;
   readonly body: HTMLElement;
   private opener: Element | null = null;
+  private painted = '';
   onClose: () => void = () => {};
 
   constructor(parent: HTMLElement, title: string, size = 'max-w-3xl', private closable = true) {
@@ -36,6 +37,17 @@ export class Modal {
   get isOpen(): boolean { return !this.root.classList.contains('hidden'); }
   get canDismiss(): boolean { return this.closable; }
   setTitle(t: string): void { this.root.querySelector('[data-title]')!.textContent = t; }
+
+  /** Replaces the content only when it changed, and keeps keyboard focus on the same control. */
+  protected paint(html: string): void {
+    if (html === this.painted) return;
+    const at = this.body.contains(document.activeElement) ? (document.activeElement as HTMLElement).dataset : null;
+    this.painted = html;
+    this.body.innerHTML = html;
+    if (!at) return;
+    const same = [...this.body.querySelectorAll<HTMLElement>('[data-act]')].find((n) => n.dataset.act === at.act && n.dataset.arg === at.arg && !n.hasAttribute('disabled'));
+    (same ?? this.root.querySelector<HTMLElement>('.modal')!).focus({ preventScroll: true });
+  }
 
   open(): void {
     this.opener = document.activeElement;

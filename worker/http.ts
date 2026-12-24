@@ -2,7 +2,9 @@ export interface Env {
   DB: D1Database;
   AUTH_LIMIT: RateLimit;
   GUEST_LIMIT: RateLimit;
+  EMAIL: SendEmail;
   CHECKOUT: string;
+  EMAIL_FROM: string;
 }
 
 /** The message is shown to the player. */

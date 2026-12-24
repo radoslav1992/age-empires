@@ -51,7 +51,7 @@ export class CityLink {
     await this.exclusive(() => this.sendAll());
     this.stopped = true;
   }
-  reopen(): void { this.stopped = false; }
+  reopen(): void { this.stopped = false; this.flush(); }
 
   flush(): void {
     window.clearTimeout(this.timer);

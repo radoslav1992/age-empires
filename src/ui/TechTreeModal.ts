@@ -41,14 +41,14 @@ export class TechTreeModal extends Modal {
       return `<path d="M${x1} ${y1}C${mx} ${y1} ${mx} ${y2} ${x2} ${y2}" fill="none" stroke="${on ? '#f4b73b' : '#35666a'}" stroke-width="4"/>`;
     })).join('');
     const bands = ERAS.map((e, i) => `<div class="absolute top-0 bottom-0 ${i % 2 ? '' : 'bg-abyss/40'} rounded-lg px-4 pt-1.5 font-display text-lg ${i <= this.game.state.era ? 'text-gilt' : 'text-mist'}" style="left:${i * 3 * CW}px;width:${3 * CW}px">${e.name}</div>`).join('');
-    this.body.innerHTML = `
+    this.paint(`
       <p class="mb-3 flex flex-wrap items-center gap-x-4 text-sm text-mist"><span class="amount text-lg text-lime">${icons.rp}${this.game.state.rp}/${RP_CAP} points</span>Invest points, then pay gold and supplies to unlock.</p>
       <div class="scroll overflow-x-auto pb-2" data-scroll>
         <div class="relative" style="width:${cols * CW}px;height:${TOP + 2 * CH + 4}px">
           ${bands}<svg class="absolute inset-0 h-full w-full" aria-hidden="true">${lines}</svg>
           ${TECHS.map((t) => this.card(t, pos(t))).join('')}
         </div>
-      </div>`;
+      </div>`);
     this.body.querySelector('[data-scroll]')!.scrollLeft = left;
   }
 

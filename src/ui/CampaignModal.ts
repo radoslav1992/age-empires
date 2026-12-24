@@ -115,7 +115,7 @@ export class CampaignModal extends Modal {
       return `${flag}<text x="${x}" y="${y}" text-anchor="middle" font-size="23" font-weight="700" fill="#17363f" stroke="#f7ead0" stroke-width="4" paint-order="stroke" class="font-display">${p?.name ?? 'Your valley'}</text>`;
     }).join('');
     const sel = REGIONS[this.selected];
-    this.body.innerHTML = `
+    this.paint(`
       <div class="grid items-start gap-4 md:grid-cols-[1.75fr_1fr] short:grid-cols-[1.3fr_1fr]">
         <svg viewBox="60 35 710 445" class="w-full rounded-lg" style="background:#4aa3bd">
           <path d="${Object.values(this.paths).join('')}" fill="#e9d6a2" stroke="#8fd6d8" stroke-width="22" stroke-linejoin="round"/>
@@ -124,7 +124,7 @@ export class CampaignModal extends Modal {
           <g pointer-events="none">${GLYPHS}${labels}</g>
         </svg>
         <div>${sel ? this.details(PROVINCES.find((p) => p.id === this.selected)!) : ''}</div>
-      </div>`;
+      </div>`);
   }
 
   private details(p: ProvinceDef): string {

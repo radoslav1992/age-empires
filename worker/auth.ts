@@ -1,6 +1,8 @@
 import { createNewState } from '../src/game/GameState';
 import type { User } from '../src/services/user';
+import { enc, hex, random, sha256 } from './crypto';
 import { HttpError, ipOf, json, limit, type Env } from './http';
+import { mailEnabled, redeemLink, sendLink } from './mail';
 
 /** Two cookies, so signing out of an account returns to the guest city on this browser. */
 const ACCOUNT = '__Host-aoe_account';
@@ -11,11 +13,6 @@ type CookieName = keyof typeof LIFETIME;
 
 /** 100,000 is the most PBKDF2 iterations Workers allow. Stored with each hash so it can be raised later. */
 const ITERATIONS = 100_000;
-
-const enc = new TextEncoder();
-const hex = (b: ArrayBuffer | Uint8Array) => [...new Uint8Array(b)].map((x) => x.toString(16).padStart(2, '0')).join('');
-const random = (bytes: number) => hex(crypto.getRandomValues(new Uint8Array(bytes)));
-const sha256 = async (s: string) => hex(await crypto.subtle.digest('SHA-256', enc.encode(s)));
 
 async function derive(password: string, salt: string, iterations: number): Promise<string> {
   const key = await crypto.subtle.importKey('raw', enc.encode(password), 'PBKDF2', false, ['deriveBits']);
@@ -55,8 +52,8 @@ async function newSession(env: Env, userId: string, name: CookieName): Promise<{
   return { insert, cookie: cookie(name, token, LIFETIME[name]) };
 }
 
-interface UserRow { id: string; name: string; email: string | null; expires_at: number }
-const toUser = (r: { id: string; name: string; email: string | null }): User => ({ id: r.id, name: r.name, email: r.email, guest: r.email === null });
+interface UserRow { id: string; name: string; email: string | null; email_verified_at: number | null; expires_at: number }
+const toUser = (r: UserRow): User => ({ id: r.id, name: r.name, email: r.email, guest: r.email === null, verified: r.email_verified_at !== null });
 
 /** The signed-in player, or this browser's guest, or null for a first visit. */
 export async function currentUser(req: Request, env: Env, renewed?: string[]): Promise<User | null> {
@@ -65,7 +62,7 @@ export async function currentUser(req: Request, env: Env, renewed?: string[]): P
     if (!token) continue;
     const hash = await sha256(token);
     const now = Date.now();
-    const row = await env.DB.prepare('SELECT u.id, u.name, u.email, s.expires_at FROM sessions s JOIN users u ON u.id = s.user_id WHERE s.token_hash = ? AND s.expires_at > ?')
+    const row = await env.DB.prepare('SELECT u.id, u.name, u.email, u.email_verified_at, s.expires_at FROM sessions s JOIN users u ON u.id = s.user_id WHERE s.token_hash = ? AND s.expires_at > ?')
       .bind(hash, now).first<UserRow>();
     if (!row) { renewed?.push(cookie(name, '', 0)); continue; }
     // People who keep playing stay signed in.
@@ -89,46 +86,56 @@ export async function createGuest(req: Request, env: Env, cookies: string[]): Pr
     session.insert,
   ]);
   cookies.push(session.cookie);
-  return { id, name: 'Guest', email: null, guest: true };
+  return { id, name: 'Guest', email: null, guest: true, verified: false };
 }
 
 // --- Accounts -------------------------------------------------------------------
 
-function credentials(body: Record<string, unknown>): { email: string; password: string } {
+function readEmail(body: Record<string, unknown>): string {
   const email = String(body.email ?? '').trim().toLowerCase();
+  if (email.length > 254 || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) throw new HttpError(400, 'Enter a valid email address.');
+  return email;
+}
+
+function readNewPassword(body: Record<string, unknown>): string {
   const password = String(body.password ?? '');
-  if (email.length > 254 || !/^\S+@\S+\.\S+$/.test(email)) throw new HttpError(400, 'Enter a valid email address.');
+  if (password.length < 8) throw new HttpError(400, 'Use a password with at least 8 characters.');
   if (password.length > 200) throw new HttpError(400, 'Use a password with at most 200 characters.');
-  return { email, password };
+  return password;
 }
 
 /** Turns the current guest into an account, so the city comes along. */
-export async function register(req: Request, env: Env, body: Record<string, unknown>): Promise<Response> {
+export async function register(req: Request, env: Env, ctx: ExecutionContext, body: Record<string, unknown>): Promise<Response> {
   await limit(env.AUTH_LIMIT, ipOf(req));
   const name = String(body.name ?? '').trim();
   if (name.length < 2 || name.length > 30) throw new HttpError(400, 'Enter a ruler name with 2 to 30 characters.');
-  const { email, password } = credentials(body);
-  if (password.length < 8) throw new HttpError(400, 'Use a password with at least 8 characters.');
+  const email = readEmail(body);
+  const password = readNewPassword(body);
   const user = await currentUser(req, env);
   if (!user) throw new HttpError(401, 'Your session has ended. Reload the page.');
   if (!user.guest) throw new HttpError(409, 'You are already signed in.');
   const hash = await hashPassword(password);
-  const session = await newSession(env, user.id, ACCOUNT);
+  let claimed: D1Result;
   try {
-    await env.DB.batch([
-      env.DB.prepare('UPDATE users SET name = ?, email = ?, password_hash = ? WHERE id = ? AND email IS NULL').bind(name, email, hash, user.id),
-      env.DB.prepare('DELETE FROM sessions WHERE user_id = ?').bind(user.id),
-      session.insert,
-    ]);
+    claimed = await env.DB.prepare('UPDATE users SET name = ?, email = ?, password_hash = ? WHERE id = ? AND email IS NULL').bind(name, email, hash, user.id).run();
   } catch (err) {
     if (String(err).includes('UNIQUE')) throw new HttpError(409, 'That email already has an account. Sign in instead.');
     throw err;
   }
+  // Another request may have registered this guest a moment ago.
+  if (!claimed.meta.changes) throw new HttpError(409, 'You are already signed in. Reload the page.');
+  const session = await newSession(env, user.id, ACCOUNT);
+  await env.DB.batch([
+    env.DB.prepare('DELETE FROM sessions WHERE user_id = ?').bind(user.id),
+    session.insert,
+  ]);
+  if (mailEnabled(env)) ctx.waitUntil(sendLink(env, new URL(req.url).origin, { id: user.id, email }, 'verify').catch((err) => console.error('Confirmation email failed', err)));
   return json({ ok: true }, 200, [session.cookie, cookie(GUEST, '', 0)]);
 }
 
 export async function signIn(req: Request, env: Env, body: Record<string, unknown>): Promise<Response> {
-  const { email, password } = credentials(body);
+  const email = readEmail(body);
+  const password = String(body.password ?? '').slice(0, 201);
   await limit(env.AUTH_LIMIT, ipOf(req));
   await limit(env.AUTH_LIMIT, email);
   const row = await env.DB.prepare('SELECT id, password_hash FROM users WHERE email = ?').bind(email).first<{ id: string; password_hash: string }>();
@@ -145,4 +152,64 @@ export async function signOut(req: Request, env: Env): Promise<Response> {
   const token = readCookie(req, ACCOUNT);
   if (token) await env.DB.prepare('DELETE FROM sessions WHERE token_hash = ?').bind(await sha256(token)).run();
   return json({ ok: true }, 200, [cookie(ACCOUNT, '', 0)]);
+}
+
+// --- Email links ----------------------------------------------------------------
+
+const requireMail = (env: Env) => { if (!mailEnabled(env)) throw new HttpError(503, 'Email is not set up for this game yet.'); };
+
+/** Sends the confirmation link again. */
+export async function resendVerification(req: Request, env: Env): Promise<Response> {
+  requireMail(env);
+  const user = await currentUser(req, env);
+  if (!user?.email) throw new HttpError(401, 'Sign in first.');
+  if (user.verified) return json({ ok: true });
+  let sent: boolean;
+  try {
+    sent = await sendLink(env, new URL(req.url).origin, { id: user.id, email: user.email }, 'verify');
+  } catch (err) {
+    console.error('Confirmation email failed', err);
+    throw new HttpError(502, 'The email could not be sent. Try again later.');
+  }
+  if (!sent) throw new HttpError(429, 'An email was sent recently. Check your spam folder, or try again later.');
+  return json({ ok: true });
+}
+
+export async function verifyEmail(req: Request, env: Env, body: Record<string, unknown>): Promise<Response> {
+  await limit(env.AUTH_LIMIT, ipOf(req));
+  const userId = await redeemLink(env, body.token, 'verify');
+  if (!userId) throw new HttpError(400, 'That confirmation link has expired or was already used.');
+  await env.DB.prepare('UPDATE users SET email_verified_at = ? WHERE id = ? AND email_verified_at IS NULL').bind(Date.now(), userId).run();
+  return json({ ok: true });
+}
+
+/** Always gives the same answer at the same speed, so it does not reveal which emails have an account. */
+export async function forgotPassword(req: Request, env: Env, ctx: ExecutionContext, body: Record<string, unknown>): Promise<Response> {
+  requireMail(env);
+  const email = readEmail(body);
+  await limit(env.AUTH_LIMIT, ipOf(req));
+  const origin = new URL(req.url).origin;
+  ctx.waitUntil((async () => {
+    const row = await env.DB.prepare('SELECT id FROM users WHERE email = ?').bind(email).first<{ id: string }>();
+    if (row) await sendLink(env, origin, { id: row.id, email }, 'reset');
+  })().catch((err) => console.error('Password email failed', err)));
+  return json({ ok: true });
+}
+
+/** Sets the password, signs out every other device and signs in this one. */
+export async function resetPassword(req: Request, env: Env, body: Record<string, unknown>): Promise<Response> {
+  await limit(env.AUTH_LIMIT, ipOf(req));
+  const password = readNewPassword(body);
+  const userId = await redeemLink(env, body.token, 'reset');
+  if (!userId) throw new HttpError(400, 'That link has expired or was already used. Ask for a new one.');
+  const now = Date.now();
+  const hash = await hashPassword(password);
+  const session = await newSession(env, userId, ACCOUNT);
+  await env.DB.batch([
+    env.DB.prepare('UPDATE users SET password_hash = ?, email_verified_at = coalesce(email_verified_at, ?) WHERE id = ?').bind(hash, now, userId),
+    env.DB.prepare("UPDATE email_tokens SET expires_at = 0 WHERE user_id = ? AND purpose = 'reset'").bind(userId),
+    env.DB.prepare('DELETE FROM sessions WHERE user_id = ?').bind(userId),
+    session.insert,
+  ]);
+  return json({ ok: true }, 200, [session.cookie]);
 }

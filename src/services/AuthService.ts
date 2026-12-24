@@ -7,7 +7,12 @@ export class AuthService {
 
   register(name: string, email: string, password: string): Promise<void> { return this.switchCity('register', { name, email, password }); }
   signIn(email: string, password: string): Promise<void> { return this.switchCity('signin', { email, password }); }
+  /** Uses the link from a password email. */
+  reset(token: string, password: string): Promise<void> { return this.switchCity('reset', { token, password }); }
   signOut(): Promise<void> { return this.switchCity('signout', {}); }
+
+  async forgot(email: string): Promise<void> { await api('forgot', { email }); }
+  async resend(): Promise<void> { await api('resend'); }
 
   private async switchCity(path: string, body: object): Promise<void> {
     await this.link.close();

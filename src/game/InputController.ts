@@ -99,6 +99,7 @@ export class InputController {
       this.samples = [];
       return;
     }
+    if (this.pointers.size === 2) this.pinch = this.spread();
     if (this.pointers.size) return;
     if (!this.moved && e.type === 'pointerup') this.target.tap(e.clientX, e.clientY, e.pointerType !== 'mouse');
     else if (this.gesture === 'pan' && this.samples.length > 1) {

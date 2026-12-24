@@ -55,7 +55,7 @@ export class ShopModal extends Modal {
 
   render(): void {
     if (!this.isOpen) return;
-    if (this.checkout) { this.body.innerHTML = this.checkoutHtml(); return; }
+    if (this.checkout) { this.paint(this.checkoutHtml()); return; }
     const s = this.game.state;
     const tabs = TABS.map(([id, label]) => `<button class="tab" role="tab" data-act="tab" data-arg="${id}" aria-selected="${id === this.tab}">${label}</button>`).join('');
     let body = '';
@@ -88,7 +88,7 @@ export class ShopModal extends Modal {
         <p class="mb-3 text-sm text-mist">Clears a 4×4 plot at once, with no gold or supplies. Pick any signposted plot next to your city.</p>
         <button class="btn btn-gem" data-act="land" ${left ? '' : 'disabled'}>${left ? `Choose a plot ${costHtml({ diamonds: PREMIUM_PLOT_COST })}` : 'You own the whole valley'}</button></div></div>`;
     }
-    this.body.innerHTML = `<div class="scroll mb-4 flex overflow-x-auto" role="tablist" style="scrollbar-width:none">${tabs}</div>${body}`;
+    this.paint(`<div class="scroll mb-4 flex overflow-x-auto" role="tablist" style="scrollbar-width:none">${tabs}</div>${body}`);
   }
 
   private checkoutHtml(): string {

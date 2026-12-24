@@ -34,7 +34,7 @@ export class BuildDrawer {
     this.list.addEventListener('wheel', (e) => { if (!e.deltaX) this.list.scrollLeft += e.deltaY; }, { passive: true });
     onAct(this.root, (act, arg) => {
       if (act === 'close') this.close();
-      if (act === 'tab') { this.tab = arg; this.render(); }
+      if (act === 'tab') { this.tab = arg; this.render(); this.list.scrollLeft = 0; }
       if (act === 'pick') { this.close(); this.onPick(arg); }
     });
     parent.append(this.root);
