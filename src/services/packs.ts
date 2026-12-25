@@ -1,3 +1,6 @@
+/** The server's CHECKOUT setting. `test` credits packs without charging. */
+export type CheckoutMode = 'test' | 'stripe' | 'off';
+
 export interface DiamondPack { id: string; name: string; diamonds: number; cents: number; price: string; note: string }
 
 /** Shared by the shop and the server, which decides what an order is worth. */

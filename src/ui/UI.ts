@@ -8,6 +8,7 @@ import { clock } from '../game/clock';
 import { BUILDING_LIST, ERAS, PLOT, RAIDERS, UNITS, UNIT_IDS } from '../game/data';
 import type { Engine } from '../game/Engine';
 import type { Game } from '../game/Game';
+import { Guide, type Screen } from '../game/Guide';
 import type { InputController } from '../game/InputController';
 import type { Placement } from '../game/Placement';
 import type { Army, Era, PlacedBuilding, ProvinceDef } from '../game/types';
@@ -15,15 +16,18 @@ import { ApiError } from '../services/api';
 import type { User } from '../services/user';
 import type { CityLink } from '../services/CityLink';
 import type { StoreService } from '../services/StoreService';
+import { INVITE_DIAMONDS } from '../services/share';
 import { AccountModal, type AccountHooks } from './AccountModal';
 import { BattleUI } from './BattleUI';
 import { BuildDrawer } from './BuildDrawer';
 import { CampaignModal } from './CampaignModal';
-import { costHtml, el, fmtTime, rewardHtml } from './dom';
+import { costHtml, el, fmtTime, onAct, onScreen, rewardHtml } from './dom';
 import { Hud, type HudAction } from './Hud';
 import { InfoSheet } from './InfoSheet';
 import { Modal } from './Modal';
+import { Pointer } from './Pointer';
 import { QuestAdvisor } from './QuestAdvisor';
+import { ShareModal } from './ShareModal';
 import { ShopModal } from './ShopModal';
 import { TechTreeModal } from './TechTreeModal';
 import { WorldOverlay } from './WorldOverlay';
@@ -32,7 +36,11 @@ import { applyTheme } from './theme';
 export interface UIDeps {
   root: HTMLElement; game: Game; engine: Engine; view: CityView; input: InputController; controller: CityController;
   placement: Placement; audio: AudioEngine; link: CityLink; store: StoreService; user: User; mail: boolean; account: AccountHooks;
+  /** Diamonds from invited friends, already in the city. */
+  gift: number;
 }
+
+const TIPS = 'aoe.tips';
 
 /** Composes all panels and routes events between them, the 3D views and the rules. */
 export class UI {
@@ -45,17 +53,24 @@ export class UI {
   private campaign: CampaignModal;
   private shop: ShopModal;
   private account: AccountModal;
+  private share: ShareModal;
   private notice: Modal;
+  /** Notices waiting for the one on screen to be closed. */
+  private waiting: (() => void)[] = [];
   private toasts = el('<div class="pointer-events-none absolute inset-x-0 top-28 z-50 flex flex-col items-center gap-2 px-4 short:top-16" role="status" aria-live="polite"></div>');
   private battle: { view: BattleView; ui: BattleUI } | null = null;
   private collecting = false;
   private dirty = true;
+  private guide: Guide;
+  private pointer: Pointer;
+  private guidedAt = 0;
+  private tips = { on: localStorage.getItem(TIPS) !== 'off', toggle: () => this.setTips(!this.tips.on) };
 
   constructor(private d: UIDeps) {
     const { root, game, view, placement, audio, store } = d;
     this.overlay = new WorldOverlay(root, game, view);
     this.hud = new Hud(root, game, (a) => this.action(a));
-    this.quests = new QuestAdvisor(root, game, () => audio.play('coin'));
+    this.quests = new QuestAdvisor(root, game, () => audio.play('coin'), this.tips);
     this.drawer = new BuildDrawer(root, game, (id) => this.beginPlacement(id), () => this.layout());
     this.sheet = new InfoSheet(root, game, placement, {
       close: () => this.select(null),
@@ -64,9 +79,19 @@ export class UI {
     });
     this.tech = new TechTreeModal(root, game, audio);
     this.campaign = new CampaignModal(root, game, audio, (p, army) => void this.startBattle(p, army));
-    this.shop = new ShopModal(root, game, store, audio, { build: (id) => this.beginPlacement(id), land: () => this.showLand() });
+    this.shop = new ShopModal(root, game, store, audio, d.user.guest, {
+      build: (id) => this.beginPlacement(id), land: () => this.showLand(), account: () => this.account.open(),
+    });
     this.account = new AccountModal(root, game, d.user, d.mail, d.account);
+    this.share = new ShareModal(root, game, d.engine, d.user);
     this.notice = new Modal(root, 'Notice', 'max-w-md');
+    this.notice.onClose = () => this.waiting.shift()?.();
+    onAct(this.notice.body, (act) => {
+      if (act === 'daily' && game.dispatch({ t: 'daily' })) audio.play('shower');
+      if (act === 'alone') this.setTips(false);
+    });
+    this.guide = new Guide(game);
+    this.pointer = new Pointer(root, view, () => (onScreen(this.quests.root) ? this.quests.root : this.hud.top).getBoundingClientRect(), (b) => this.overlay.has(b));
     root.append(this.toasts);
 
     d.controller.iconAt = this.overlay.hit;
@@ -84,18 +109,39 @@ export class UI {
     d.engine.onFrame(() => {
       this.hud.frame();
       if (this.battle) this.battle.ui.frame(); else this.overlay.frame();
+      this.lead();
     });
     this.refresh(clock.now());
     this.layout();
+    if (game.state.quest === 0 && !game.state.stats.collected && this.tips.on) this.waiting.push(() => this.welcome());
     // The page was closed during a battle.
     if (game.state.battle) game.dispatch({ t: 'battle', moves: null });
-    else if (game.offline) this.welcomeBack();
+    else if (game.offline) this.waiting.push(() => this.welcomeBack());
+    if (d.gift) this.waiting.push(() => this.friendNotice(d.gift));
+    if (game.daily.isReady()) this.waiting.push(() => this.dailyNotice());
+    if (!this.notice.isOpen) this.waiting.shift()?.();
   }
 
   /** Opens the form behind a password reset link. */
   chooseNewPassword(token: string): void {
+    this.waiting = [];
     this.notice.close();
     this.account.openReset(token);
+  }
+
+  /** The player is back from the payment page. */
+  async awaitPayment(order: string): Promise<void> {
+    const { game, store, audio } = this.d;
+    game.bus.emit('toast', { text: 'Payment received. Fetching your diamonds', tone: 'info' });
+    try {
+      const diamonds = await store.arrived(order);
+      if (!diamonds) { game.bus.emit('toast', { text: 'Your bank is still working on the payment. The diamonds will arrive on their own', tone: 'info' }); return; }
+      audio.play('shower');
+      const show = () => this.showNotice('Thank you', `<p>Your diamonds have arrived:</p><div class="mt-3 text-xl">${costHtml({ diamonds })}</div>`, 'Return to city');
+      if (this.notice.isOpen) this.waiting.push(show); else show();
+    } catch (err) {
+      game.bus.emit('toast', { text: (err as Error).message, tone: 'bad' });
+    }
   }
 
   // --- Event wiring ---------------------------------------------------------------------
@@ -130,6 +176,7 @@ export class UI {
   /** Runs four times a second, and rebuilds heavier panels only after a change. */
   private refresh(now: number): void {
     this.hud.tick(now);
+    this.hud.giftReady(this.d.game.daily.isReady(now));
     if (this.battle) return;
     this.overlay.sync(now);
     this.quests.render();
@@ -143,7 +190,37 @@ export class UI {
     const { game } = this.d;
     this.hud.badge('research', game.tech.hasActionable());
     this.hud.badge('map', game.campaign.hasOpenSector() && Object.values(game.state.army).some((n) => n > 0));
-    this.hud.hint(this.quests.hint());
+    this.hud.hint(this.tips.on && game.quests.isIntro() ? null : this.quests.hint());
+  }
+
+  // --- Showing new players around ----------------------------------------------------------
+
+  private setTips(on: boolean): void {
+    this.tips.on = on;
+    localStorage.setItem(TIPS, on ? 'on' : 'off');
+    this.dirty = true;
+  }
+
+  private lead(): void {
+    const on = this.tips.on && this.d.game.quests.isIntro();
+    if (this.battle) { this.pointer.at(on ? this.battle.view.tip() : null); return; }
+    const t = performance.now();
+    if (t - this.guidedAt > 100) {
+      this.guidedAt = t;
+      this.pointer.show(on ? this.guide.step(this.screen()) : null);
+    }
+    this.pointer.frame();
+  }
+
+  private screen(): Screen {
+    const { placement } = this.d;
+    const other = [this.notice, this.account, this.share, this.shop].some((m) => m.isOpen);
+    return {
+      dialog: other ? 'other' : this.campaign.isOpen ? 'map' : this.tech.isOpen ? 'research' : null,
+      sector: this.campaign.isOpen ? this.campaign.sector : null,
+      menu: this.drawer.openTab, placing: placement.state, building: this.sheet.building, land: this.sheet.showsLand,
+      small: window.innerHeight < 640,
+    };
   }
 
   private action(a: HudAction): void {
@@ -155,6 +232,8 @@ export class UI {
     else if (a === 'shop') this.shop.open();
     else if (a === 'diamonds') this.shop.open('diamonds');
     else if (a === 'account') this.account.open();
+    else if (a === 'share') this.share.open();
+    else if (a === 'gift') this.dailyNotice();
     else if (a === 'sound') this.hud.setMuted(audio.toggleMute());
     else if (a === 'hall') this.select(game.state.buildings.find((b) => b.def === 'townhall')!);
     else if (a === 'harvest') {
@@ -167,7 +246,7 @@ export class UI {
 
   private key(e: KeyboardEvent): void {
     if (e.key !== 'Escape') return;
-    const open = [this.notice, this.account, this.shop, this.campaign, this.tech].find((m) => m.isOpen);
+    const open = [this.notice, this.account, this.share, this.shop, this.campaign, this.tech].find((m) => m.isOpen);
     if (open) { if (open.canDismiss) open.close(); } else if (this.d.placement.state) this.d.placement.cancel();
     else if (this.drawer.isOpen) this.drawer.close();
     else this.select(null);
@@ -277,10 +356,19 @@ export class UI {
     window.setTimeout(() => n.remove(), 2600);
   }
 
-  private showNotice(title: string, html: string, button: string): void {
+  private showNotice(title: string, html: string, button: string, act = '', after = ''): void {
     this.notice.setTitle(title);
-    this.notice.body.innerHTML = `${html}<button class="btn btn-gold mt-5 w-full" data-close>${button}</button>`;
+    this.notice.body.innerHTML = `${html}<button class="btn btn-gold mt-5 w-full" data-close ${act && `data-act="${act}"`}>${button}</button>${after}`;
     this.notice.open();
+  }
+
+  private welcome(): void {
+    const { themes } = this.d.game.state;
+    this.showNotice('Welcome to your valley', `
+      <p>A few families have settled here, and they need someone to lead them. Build them a city, learn new crafts and win the lands around it.</p>
+      <ol class="mt-4 grid grid-cols-3 gap-2 text-center text-sm">${ERAS.map((e, i) => `
+        <li><img src="${buildingThumb('townhall', i as Era, themes.townhall)}" alt="" class="niche mx-auto h-24 w-24 short:h-16 short:w-16" />${e.name}</li>`).join('')}</ol>`,
+    'Show me around', '', '<button class="btn btn-quiet mt-1 w-full" data-close data-act="alone">I’ll find my own way</button>');
   }
 
   private eraNotice(era: Era): void {
@@ -301,4 +389,21 @@ export class UI {
       <p class="mt-3 text-sm text-mist">Drag across the floating icons to harvest it.</p>`, 'Enter the city');
   }
 
+  private friendNotice(diamonds: number): void {
+    const friends = diamonds / INVITE_DIAMONDS;
+    this.d.audio.play('quest');
+    this.showNotice('Your friends are growing', `
+      <p>${friends === 1 ? 'A friend you invited has' : `${friends} friends you invited have`} reached the Bronze Age. Their thanks are in your treasury:</p>
+      <div class="mt-3 text-xl">${costHtml({ diamonds })}</div>`, 'Thank them');
+  }
+
+  private dailyNotice(): void {
+    const { daily } = this.d.game;
+    const today = daily.step();
+    this.showNotice('Daily gift', `
+      <p class="text-sm text-mist">Come back every day to fill the week. Missing a day starts it again.</p>
+      <ol class="mt-3 grid grid-cols-4 gap-2 text-center text-sm">${daily.gifts().map((g, i) => `
+        <li class="rounded-lg px-1 py-2.5 ${i === 6 ? 'col-span-2' : ''} ${i === today ? 'bg-gilt text-[#2a1b06] font-bold' : `bg-tile ${i < today ? 'opacity-55' : ''}`}" ${i === today ? 'aria-current="date"' : ''}>
+          <span class="block">Day ${i + 1}</span><span class="mt-1 flex justify-center">${rewardHtml(g)}</span></li>`).join('')}</ol>`, 'Collect today’s gift', 'daily');
+  }
 }

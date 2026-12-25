@@ -1,7 +1,7 @@
 # Design notes and assumptions
 
 ## Layout of the code
-- `src/game/` rules (no DOM or WebGL in `Game`, `CityGrid`, `RoadGraph`, `BuildingManager`, `ResourceManager`, `EraManager`, `TechTree`, `CampaignMap`, `HexBattleEngine`, `QuestManager`) plus the 3D runtime (`Engine`, `IsoCamera`, `CityView`, `BattleView`, `Particles`, input).
+- `src/game/` rules (no DOM or WebGL in `Game`, `CityGrid`, `RoadGraph`, `BuildingManager`, `ResourceManager`, `EraManager`, `TechTree`, `CampaignMap`, `HexBattleEngine`, `QuestManager`, `Guide`) plus the 3D runtime (`Engine`, `IsoCamera`, `CityView`, `BattleView`, `Particles`, input).
 - All balance numbers live in `src/game/data.ts`.
 - `src/assets/` builds every mesh and texture in code. Menu pictures are renders of the same models.
 - Rules publish events on `EventBus`; views and UI subscribe.
@@ -23,11 +23,22 @@
 - **Land:** the 20x20 valley is 25 plots of 4x4, nine unlocked at the start. Expansions need to border the city and cost a free token, gold and supplies (rising), or 60 diamonds.
 - **Unit counters** form a cycle: Clubmen > Archers > Spearmen > Heavy Infantry > Clubmen. Lost units are gone, survivors heal. A battle past 40 rounds goes to the defender.
 - **After the continent:** six harder provinces across the sea open once High Citadel falls. Taking Crown Isle opens the Raider Isles, which are never conquered: raiders come back with one of three armies, growing for the first twelve wins.
-- **Quests** run from the first hut to Crown Isle, 31 in all. Then royal decrees repeat without end: harvest, train, beat the raiders. Quests that ask for something the city already has can be claimed at once; decrees always count from when they start.
+- **Quests** run from the first harvest to Crown Isle, 32 in all. The first 11 introduce the game. Then royal decrees repeat without end: harvest, train, beat the raiders. Quests that ask for something the city already has can be claimed at once; decrees always count from when they start.
 - **The suggested army** favours the strongest units and weighs counters against the share of defenders they work on.
 - **Fonts** are system fonts, in keeping with zero external assets.
 - **Starting diamonds:** 60, so the diamond features can be tried without the store.
+- **Daily gift:** one a day, seven steps, then the week begins again. A missed day starts it over. Days change at midnight UTC, and the first gift is ready the day after the city is founded. Amounts grow with the age.
+- **Invitations:** a new player who starts from a friend's link gets 25 diamonds at once. The friend gets 25 when that player reaches the Bronze Age, for at most ten players. Waiting for the Bronze Age makes it slow work to farm with throwaway guests.
 - Registering moves the guest city into the new account. Signing in keeps the guest city for when the player signs out.
+
+## Showing new players around
+
+- **The guide** (`src/game/Guide.ts`) works out the next tap during the first 11 quests; `src/ui/Pointer.ts` rings it and says why. It looks at the city and the open panels afresh every time and keeps no script, so players can wander off, spend their gold on something else or build where no road leads. It never blocks a tap.
+- It covers what a quest needs but does not mention: gold and supplies that run out, missing technologies, roads that lead nowhere, a panel in the way. In the first battle it points at the move the built-in tactics would make.
+- A new city opens with a short welcome that offers to show the player around or leave them alone. "Hide tips" in the quest panel does the same later. The browser remembers the choice; it is not part of the city.
+- When a starter quest is done, its panel says in one sentence what the player has learned.
+- The first quest is now collecting gold, because it shows a reward after one tap. "Claim new land" follows the Bronze Age, as nothing explained the signposts before. Saved cities are moved to the matching quest when they load (save version 2).
+- At one tap a second the way through all 11 quests takes about a minute and a half, of which half a minute goes by while Clubmen train. People who read will need longer.
 
 ## Server
 - `worker/` is the API, `migrations/` the D1 schema. Both sides run the same rules from `src/game/`.
@@ -43,6 +54,19 @@
 - **Cleanup:** every day at 03:17 UTC a cron trigger deletes guests whose city has not changed for 90 days, plus expired sessions and email links. Every visit counts as a change. Accounts, and guests with an order that was not a test, are never deleted.
 - **Playing needs a connection.** Short dropouts are bridged by retrying.
 
+- **Changing the email address and deleting the account** both ask for the password. The new address counts as unconfirmed until its link is opened, and the old one gets a notice when email is on. Deleting removes the user, city, sessions, orders and email links at once.
+- **Limits:** passwords and visits are limited by IP address, everything a player does in their city by player: 300 requests a minute. The game sends its actions in batches at least 0.3 seconds apart, so it stays below 200.
+
+## Sharing and growth
+- **A shared city** lives at `/c/<code>`. Visitors get buildings, land, themes, conquered sectors and the ruler's name, and nothing else (`publicCity`). Looking does not create a city. Switching the link off deletes its code for good.
+- **Link previews:** `/` and `/c/*` run through `worker/share.ts`, which fills in full addresses and the city's title. Shared cities are kept out of search engines.
+- **The pictures** in `public/preview` and `public/icons` are renders of this game and its own icon, not outside assets. Render them again if the look changes much.
+- **Installing:** the manifest and icons let phones add the game to the home screen. There is no offline mode, because playing needs the server.
+- **Security headers** are in `public/_headers`. The content security policy only allows this site's own files. If you switch on Cloudflare Web Analytics, add `https://static.cloudflareinsights.com` to `script-src` and `https://cloudflareinsights.com` to `connect-src`, and mention it on the privacy page.
+
+## Privacy and terms
+`privacy.html` and `terms.html` describe what the code does today, so change them together with it. They were not written by a lawyer: have them checked before taking money. Set `OPERATOR_NAME` and `OPERATOR_EMAIL` as build variables in Cloudflare (Settings > Build) to show who runs the game. Without them the pages say that is still missing, and the build prints a warning.
+
 ## Switching email on
 Until `EMAIL_FROM` is set, no email is sent and the game hides everything that needs it. Once the domain uses Cloudflare DNS:
 1. In the dashboard, open Compute > Email Service > Email Sending, choose Onboard Domain and wait until the domain is ready.
@@ -52,14 +76,25 @@ Until `EMAIL_FROM` is set, no email is sent and the game hides everything that n
 Sending to any address needs the Workers Paid plan. Links use the address the player has open, so add the domain to the Worker first if players should see it in emails. Locally, `npx wrangler dev --var EMAIL_FROM:noreply@example.com` writes emails to files in `.wrangler/tmp/email` instead of sending them.
 
 ## Taking real payments
-`CHECKOUT` in `wrangler.jsonc` is `test`: packs are credited without charging. `off` closes the store. For Stripe or Lemon Squeezy, have `checkout` in `worker/store.ts` create a pending order and return the provider's checkout URL, then call `fulfil(orderId)` from a webhook route after verifying its signature. That route must skip the `Origin` check in `worker/index.ts`. `fulfil` credits an order once, however often it is called.
+`CHECKOUT` in `wrangler.jsonc` is `test`: packs are credited without charging. `off` closes the diamond store. `stripe` and `stripe-managed` open Stripe's payment page. The code was tested against a stand-in for Stripe, never the real one, so go through these steps in a Stripe sandbox first:
+1. Create a restricted key that may only write Checkout Sessions, and run `npx wrangler secret put STRIPE_SECRET_KEY`.
+2. Under Webhooks, add `https://<your domain>/api/stripe` with the events `checkout.session.completed` and `checkout.session.async_payment_succeeded`. Store its signing secret with `npx wrangler secret put STRIPE_WEBHOOK_SECRET`.
+3. Set `CHECKOUT` and deploy. While either secret is missing the store stays closed.
+
+- **`stripe-managed`** uses Managed Payments: Stripe sells in its own name and handles VAT and sales tax. It has to be activated in the Stripe dashboard. Ask Stripe whether in-game currency qualifies, and check the tax code in `worker/store.ts`. With plain `stripe` that tax is yours to register, collect and pay.
+- Diamonds are credited by the webhook, or when the player returns if that comes first. An order is credited once, however often either happens.
+- Only accounts can buy, because a guest city is lost with the browser's cookies.
+- A refund in Stripe does not take the diamonds back.
 
 ## Performance
 - Terrain tiles, roads, trees, rocks, signs, hexes and particles are instanced. Each building is one to three draw calls with shared materials.
 - The shadow map only re-renders on frames where something moved. Villagers use a painted spot instead, so they never trigger it.
 - Pixel ratio is capped at 2. If frames stay above 24 ms, `Engine` lowers the drawing resolution in steps, and undoes a step that did not help.
 
+## Tests
+`npm test` builds the game and then runs `tests/`: the rules on their own, a newcomer who only does what the guide says, also after 60 random starts, and the real Worker against an empty local database with a stand-in for Stripe. GitHub runs it for pull requests and for `main`.
+
 ## Deploying to Cloudflare
 - Connect the repository under Workers & Pages. The Worker name must be `age-empires`, the build command `npm run build` and the deploy command `npx wrangler deploy`. No secrets are needed.
-- `0001_init.sql` and `0002_email.sql` are already applied to the `age-empires` database. The API token Cloudflare creates for builds has no D1 permission, so run `npm run db:remote` yourself for later migrations, before deploying code that needs them.
-- Branch previews use the same database as production.
+- Apply migrations before deploying code that needs them: `npm run db:remote` for the live database and `npm run db:preview` for the preview one. The API token Cloudflare creates for builds has no D1 permission, so this is a step you run yourself. 0001 to 0003 are applied to both.
+- Branch previews use the `previews` part of `wrangler.jsonc` and a database of their own, `age-empires-preview`. Settings are not inherited, so a new binding has to be added in both places.

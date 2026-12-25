@@ -9,7 +9,7 @@ import type { PlacedBuilding } from './types';
 export class CityController implements InputTarget {
   onSelect: (b: PlacedBuilding | null) => void = () => {};
   onPlot: (px: number, py: number) => void = () => {};
-  /** Ready building whose floating icon is under a screen point. */
+  /** The building whose floating icon is under a screen point. */
   iconAt: (x: number, y: number) => PlacedBuilding | null = () => null;
   private lastCell: { x: number; y: number } | null = null;
   private harvested = false;
@@ -57,7 +57,7 @@ export class CityController implements InputTarget {
       return;
     }
     if (this.harvested) return;
-    const b = this.view.pick(x, y);
+    const b = this.iconAt(x, y) ?? this.view.pick(x, y);
     if (b) return this.onSelect(b);
     const px = Math.floor(cell.x / PLOT), py = Math.floor(cell.y / PLOT);
     if (this.game.grid.canExpand(px, py)) this.onPlot(px, py);

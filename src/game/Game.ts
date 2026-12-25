@@ -4,6 +4,7 @@ import { BuildingManager, type Yield } from './BuildingManager';
 import { CampaignMap } from './CampaignMap';
 import { CityGrid } from './CityGrid';
 import { COLLECT_ALL_COST, PREMIUM_PLOT_COST, THEMES } from './data';
+import { DailyGift } from './DailyGift';
 import { EraManager } from './EraManager';
 import { EventBus } from './EventBus';
 import { plotKey } from './GameState';
@@ -26,6 +27,7 @@ export class Game {
   readonly tech: TechTree;
   readonly campaign: CampaignMap;
   readonly quests: QuestManager;
+  readonly daily: DailyGift;
   readonly offline: OfflineReport | null;
 
   constructor(readonly state: GameState) {
@@ -37,6 +39,7 @@ export class Game {
     this.tech = new TechTree(state, this.bus, this.resources, this.eras);
     this.campaign = new CampaignMap(state, this.bus, this.resources);
     this.quests = new QuestManager(state, this.bus, this.resources);
+    this.daily = new DailyGift(state, this.bus, this.resources);
     this.offline = this.catchUp();
   }
 

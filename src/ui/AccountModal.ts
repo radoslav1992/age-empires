@@ -1,6 +1,7 @@
 import { ERAS, PROVINCES, TECHS } from '../game/data';
 import type { Game } from '../game/Game';
 import { ApiError } from '../services/api';
+import { canInstall, install } from '../services/install';
 import type { User } from '../services/user';
 import { esc, onAct } from './dom';
 import { Modal } from './Modal';
@@ -12,9 +13,11 @@ export interface AccountHooks {
   forgot(email: string): Promise<void>;
   resend(): Promise<void>;
   reset(token: string, password: string): Promise<void>;
+  changeEmail(email: string, password: string): Promise<void>;
+  deleteAccount(password: string): Promise<void>;
 }
 
-type Mode = 'register' | 'signin' | 'forgot' | 'sent' | 'reset';
+type Mode = 'register' | 'signin' | 'forgot' | 'sent' | 'reset' | 'email' | 'delete';
 
 export class AccountModal extends Modal {
   private mode: Mode = 'register';
@@ -32,13 +35,14 @@ export class AccountModal extends Modal {
       }
       if (act === 'signout') this.hooks.signOut().catch(() => game.bus.emit('toast', { text: 'You are still signed in. Check your connection and try again', tone: 'bad' }));
       if (act === 'resend') void this.resend();
+      if (act === 'install') void install().then(() => this.render());
     });
     this.body.addEventListener('submit', (e) => { e.preventDefault(); void this.submit(e.target as HTMLFormElement); });
   }
 
   override open(): void {
     super.open();
-    if (this.mode === 'sent' || this.mode === 'forgot') this.mode = 'signin';
+    if (this.mode !== 'register' && this.mode !== 'reset') this.mode = 'signin';
     this.render();
   }
 
@@ -63,13 +67,15 @@ export class AccountModal extends Modal {
   private async submit(form: HTMLFormElement): Promise<void> {
     const f = new FormData(form);
     const get = (k: string) => String(f.get(k) ?? '');
-    const button = form.querySelector<HTMLButtonElement>('.btn-gold')!;
+    const button = form.querySelector<HTMLButtonElement>('[data-submit]')!;
     const error = form.querySelector<HTMLElement>('[data-error]')!;
     error.textContent = '';
     button.disabled = true;
     try {
       if (this.mode === 'register') await this.hooks.register(get('name'), get('email'), get('password'));
       else if (this.mode === 'signin') await this.hooks.signIn(get('email'), get('password'));
+      else if (this.mode === 'email') await this.hooks.changeEmail(get('email'), get('password'));
+      else if (this.mode === 'delete') await this.hooks.deleteAccount(get('password'));
       else if (this.mode === 'reset') await this.hooks.reset(this.resetToken, get('password'));
       else {
         this.email = get('email');
@@ -90,17 +96,31 @@ export class AccountModal extends Modal {
       <dt class="text-mist">Technologies</dt><dd>${Object.values(s.techs).filter((t) => t.done).length} of ${TECHS.length}</dd>
       <dt class="text-mist">Sectors</dt><dd>${s.conquered.length} of ${PROVINCES.length}</dd></dl>`;
     const field = (id: string, label: string, type: string, auto: string, value = '') => `<label class="mt-3 block text-sm"><span class="mb-1 block">${label}</span><input class="field" name="${id}" type="${type}" autocomplete="${auto}" value="${esc(value)}" required /></label>`;
-    const send = (label: string) => `<p class="mt-2 min-h-5 text-sm text-[#ffb3a6]" data-error role="alert"></p><button class="btn btn-gold mt-1 w-full">${label}</button>`;
+    const send = (label: string, look = 'btn-gold') => `<p class="mt-2 min-h-5 text-sm text-[#ffb3a6]" data-error role="alert"></p><button class="btn ${look} mt-1 w-full" data-submit>${label}</button>`;
+    const link = (path: string, text: string) => `<a class="underline" href="/${path}" target="_blank">${text}</a>`;
+    const foot = `${canInstall() ? '<button type="button" class="btn mt-4 w-full" data-act="install">Install the game on this device</button>' : ''}<p class="mt-4 text-sm text-mist">${link('privacy', 'Privacy')} and ${link('terms', 'terms')}</p>`;
     const back = '<button type="button" class="btn btn-quiet mt-2 w-full" data-act="mode" data-arg="signin">Back to sign in</button>';
     if (this.mode === 'reset') {
       this.body.innerHTML = `<h3 class="font-display text-xl">Choose a new password</h3><p class="mt-1 text-sm text-mist">This signs out your other devices and opens your city here.</p>
         <form novalidate>${field('password', 'New password', 'password', 'new-password')}${send('Save password')}${this.user.guest ? back : '<button type="button" class="btn btn-quiet mt-2 w-full" data-act="mode" data-arg="signin">Keep my password</button>'}</form>`;
       return;
     }
+    const cancel = '<button type="button" class="btn btn-quiet mt-2 w-full" data-act="mode" data-arg="signin">Cancel</button>';
+    if (!this.user.guest && this.mode === 'email') {
+      this.body.innerHTML = `<h3 class="font-display text-xl">Change your email</h3><p class="mt-1 text-sm text-mist">You sign in with this address. It is now ${esc(this.user.email ?? '')}.</p>
+        <form novalidate>${field('email', 'New email', 'email', 'email')}${field('password', 'Current password', 'password', 'current-password')}${send('Change email')}${cancel}</form>`;
+      return;
+    }
+    if (!this.user.guest && this.mode === 'delete') {
+      this.body.innerHTML = `<h3 class="font-display text-xl">Delete your account</h3><p class="mt-1 text-sm">This removes your account, your city and any diamonds in it, on every device. It cannot be undone.</p>
+        <form novalidate>${field('password', 'Current password', 'password', 'current-password')}${send('Delete account and city', 'btn-red')}${cancel}</form>`;
+      return;
+    }
     if (!this.user.guest) {
       this.body.innerHTML = `<p class="font-display text-xl">${esc(this.user.name)}</p><p class="text-sm text-mist">${esc(this.user.email ?? '')}</p>
         ${this.mail && !this.user.verified ? '<div class="mt-3 rounded-lg bg-abyss px-3 py-2.5 text-sm"><p>This email is not confirmed yet. Open the link in the confirmation email, or send a new one.</p><button class="btn mt-2 w-full" data-act="resend">Send confirmation email</button></div>' : ''}${city}
-        <p class="mt-4 text-sm text-mist">Your city saves automatically. Sign in on any device to continue.</p><button class="btn mt-4 w-full" data-act="signout">Sign out</button>`;
+        <p class="mt-4 text-sm text-mist">Your city saves automatically. Sign in on any device to continue.</p><button class="btn mt-4 w-full" data-act="signout">Sign out</button>
+        <div class="mt-2 flex gap-2"><button class="btn btn-quiet grow px-2 text-sm" data-act="mode" data-arg="email">Change email</button><button class="btn btn-quiet grow px-2 text-sm" data-act="mode" data-arg="delete">Delete account</button></div>${foot}`;
       return;
     }
     if (this.mode === 'forgot') {
@@ -123,7 +143,7 @@ export class AccountModal extends Modal {
         ${reg ? field('name', 'Ruler name', 'text', 'nickname') : ''}${field('email', 'Email', 'email', 'email', this.email)}${field('password', 'Password', 'password', reg ? 'new-password' : 'current-password')}
         ${send(reg ? 'Create account' : 'Sign in')}
         ${!reg && this.mail ? '<button type="button" class="btn btn-quiet mt-1 w-full" data-act="mode" data-arg="forgot">Forgot your password?</button>' : ''}
-        <p class="mt-3 text-sm text-mist">${reg ? 'This city moves to your new account.' : 'Signing in opens that account’s city. Your guest city stays in this browser for when you sign out.'} Guest cities are removed after 90 days without a visit.</p>
-      </form>`;
+        <p class="mt-3 text-sm text-mist">${reg ? 'This city moves to your new account.' : 'Signing in opens that account’s city. Your guest city stays in this browser for when you sign out.'} Guest cities are removed after 90 days without a visit.${reg ? ` By creating an account you accept the ${link('terms', 'terms')}.` : ''}</p>
+      </form>${foot}`;
   }
 }

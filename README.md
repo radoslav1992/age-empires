@@ -7,6 +7,7 @@ npm install
 npm run build      # type-check and build to dist/
 npm run dev:api    # the API and a local database, on port 8787
 npm run dev        # the game with live reload, in a second terminal
+npm test           # build, then test the rules and the server
 npm run db:remote  # apply new migrations to the real database
 npm run deploy     # build and publish to Cloudflare
 ```

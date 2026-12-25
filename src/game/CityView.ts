@@ -42,6 +42,8 @@ export class CityView implements Stage {
   private entities = new Map<number, Entity>();
   private env = new THREE.Group();
   private scatterGroup = new THREE.Group();
+  /** Marks land for sale, which only means something to the city's owner. */
+  private signs = new THREE.Group();
   private tiles!: THREE.InstancedMesh;
   private ground = new GroundMap();
   private roads: THREE.InstancedMesh;
@@ -77,7 +79,7 @@ export class CityView implements Stage {
     this.gridLines.position.y = 0.02;
     this.gridLines.frustumCulled = false;
 
-    this.scene.add(this.env, this.scatterGroup, this.roads, this.cellMarks, this.gridLines, this.particles.mesh, this.folk.group);
+    this.scene.add(this.env, this.scatterGroup, this.signs, this.roads, this.cellMarks, this.gridLines, this.particles.mesh, this.folk.group);
     this.rebuildEnvironment();
     for (const b of game.state.buildings) this.addEntity(b, false);
     this.listen();
@@ -86,6 +88,11 @@ export class CityView implements Stage {
   // --- Stage -------------------------------------------------------------------
 
   resize(w: number, h: number): void { this.iso.resize(w, h); }
+
+  pose(on: boolean): void {
+    this.signs.visible = !on;
+    this.engine.invalidateShadows();
+  }
 
   update(dt: number, time: number): void {
     this.iso.update(dt);
@@ -427,7 +434,7 @@ export class CityView implements Stage {
     this.disposeGroup(this.scatterGroup);
     const models = [...treeModels(p), rockModel(p)];
     const visible = this.scatter.filter((s) => !s.plot || !this.game.state.plots.includes(s.plot));
-    const place = (model: Model, spots: Scatter[]): void => {
+    const place = (model: Model, spots: Scatter[], parent: THREE.Group): void => {
       for (const [slot, geo] of Object.entries(model) as [Slot, THREE.BufferGeometry][]) {
         const mesh = new THREE.InstancedMesh(geo, materials[slot], spots.length);
         mesh.castShadow = mesh.receiveShadow = true;
@@ -435,15 +442,16 @@ export class CityView implements Stage {
         const up = new THREE.Vector3(0, 1, 0);
         spots.forEach((s, i) => mesh.setMatrixAt(i, m.compose(new THREE.Vector3(s.x, s.y, s.z), q.setFromAxisAngle(up, s.r), new THREE.Vector3(s.s, s.s, s.s))));
         mesh.computeBoundingSphere();
-        this.scatterGroup.add(mesh);
+        parent.add(mesh);
       }
     };
     models.forEach((model, kind) => {
       const spots = visible.filter((s) => s.kind === kind);
-      if (spots.length) place(model, spots);
+      if (spots.length) place(model, spots, this.scatterGroup);
     });
     const signs = this.game.grid.expandable().map(([px, py]) => ({ x: (px + 0.5) * PLOT - HALF, z: (py + 0.5) * PLOT - HALF, y: 0, s: 1.15, r: Math.PI / 4, kind: 0, plot: null }));
-    if (signs.length) place(signModel(), signs);
+    this.disposeGroup(this.signs);
+    if (signs.length) place(signModel(), signs, this.signs);
 
     this.tufts = new THREE.InstancedMesh(tuftModel(p).leaf!, materials.leaf, TUFTS);
     this.tufts.receiveShadow = true;

@@ -1,7 +1,13 @@
 import { BUILDINGS, PLOTS } from './data';
 import type { GameState, PlacedBuilding } from './types';
 
-export const SAVE_VERSION = 1;
+export const SAVE_VERSION = 2;
+
+/** The city starts with three by three plots. */
+export const START_PLOTS = 9;
+
+/** Days since 1970, in UTC, so the browser and the server agree on when a day starts. */
+export const dayOf = (t: number) => Math.floor(t / 86_400_000);
 
 export const plotKey = (px: number, py: number) => `${px},${py}`;
 
@@ -29,9 +35,14 @@ export function createNewState(now: number): GameState {
     conquered: [], battle: null, quest: 0, questFrom: 0,
     stats: { huts: 0, roads: 0, collected: 0, workshops: 0, productions: 0, culture: 0, techs: 0, trained: 0, conquered: 0, bronze: 0, raids: 0 },
     themes: { owned: ['classic', 'valley'], townhall: 'classic', biome: 'valley' },
+    // The first gift waits for the second day, so it is a reason to come back.
+    daily: { day: dayOf(now), streak: 0 },
     lastSeen: now,
   };
 }
+
+/** Version 1 asked for huts and a road before the first harvest, and had no quest about land. */
+const questFromV1 = (n: number) => [1, 2, 3][n] ?? (n < 10 ? n : n + 1);
 
 /** Fills in fields added since the city was stored and drops buildings that no longer exist. */
 export function upgradeState(data: GameState): GameState {
@@ -40,9 +51,11 @@ export function upgradeState(data: GameState): GameState {
   return {
     ...base, ...data,
     version: SAVE_VERSION,
+    quest: data.version < 2 ? questFromV1(data.quest) : data.quest,
     buildings: data.buildings.filter((b) => BUILDINGS[b.def]),
     army: { ...base.army, ...data.army },
     stats: { ...base.stats, ...data.stats },
     themes: { ...base.themes, ...data.themes },
+    daily: { ...base.daily, ...data.daily },
   };
 }

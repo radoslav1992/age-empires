@@ -1,4 +1,4 @@
-import type { BuildingDef, Era, ProvinceDef, QuestDef, TechDef, UnitId } from './types';
+import type { BuildingDef, Era, ProvinceDef, QuestDef, Reward, TechDef, UnitId } from './types';
 
 export const GRID = 20;
 export const PLOT = 4;
@@ -20,6 +20,10 @@ export const ERAS: { name: string; townHall: string; population: number; happine
   { name: 'Bronze Age', townHall: 'Forum', population: 45, happiness: 70, coins: 120 },
   { name: 'Iron Age', townHall: 'Fortified Keep', population: 80, happiness: 120, coins: 300 },
 ];
+
+/** A week of daily gifts. Gold and supplies grow with the age. */
+export const DAILY_GIFTS: Reward[] = [{ coins: 150 }, { supplies: 80 }, { rp: 3 }, { coins: 300 }, { supplies: 160 }, { rp: 5 }, { diamonds: 15 }];
+export const DAILY_SCALE = [1, 5, 20];
 
 export const TOWNHALL_CYCLE_MS = 60_000;
 
@@ -140,17 +144,21 @@ export function raiders(wins: number): ProvinceDef {
   };
 }
 
+/** How many of the first quests introduce the game. `Guide` leads the way through them. */
+export const FIRST_STEPS = 11;
+
 export const QUESTS: QuestDef[] = [
-  { title: 'Build 2 Huts', hint: 'Open Build, pick the Thatch Hut and place it beside the path.', stat: 'huts', target: 2, reward: { coins: 100 }, help: 'build' },
-  { title: 'Connect a road', hint: 'Lay 2 road tiles so your buildings reach the Town Hall.', stat: 'roads', target: 2, reward: { coins: 80, supplies: 20 }, help: 'build' },
-  { title: 'Harvest 2 buildings', hint: 'Tap a floating coin, or drag across several at once.', stat: 'collected', target: 2, reward: { coins: 80, rp: 1 } },
-  { title: 'Build a Flint Workshop', hint: 'You will find it under Production.', stat: 'workshops', target: 1, reward: { supplies: 40 }, help: 'build' },
-  { title: 'Start a production', hint: 'Tap the finished workshop and choose a timer.', stat: 'productions', target: 1, reward: { supplies: 30, diamonds: 5 } },
-  { title: 'Raise a Totem', hint: 'Culture lifts happiness. At 120% the city earns 20% more.', stat: 'culture', target: 1, reward: { coins: 150, rp: 1 }, help: 'build' },
-  { title: 'Research a technology', hint: 'Open Research and invest points in Tribal Warfare.', stat: 'techs', target: 1, reward: { coins: 200, supplies: 60, rp: 2 }, help: 'research' },
-  { title: 'Train 3 Clubmen', hint: 'Build a War Camp, then tap it to train.', stat: 'trained', target: 3, reward: { coins: 150, supplies: 60, rp: 2 }, help: 'build' },
-  { title: 'Conquer your first sector', hint: 'Open the Map and take Reed Marsh by treaty or battle.', stat: 'conquered', target: 1, reward: { coins: 250, supplies: 100, rp: 3 }, help: 'map' },
-  { title: 'Reach the Bronze Age', hint: 'Research Bronze Working to raise a new Town Hall.', stat: 'bronze', target: 1, reward: { coins: 500, supplies: 300, diamonds: 40 }, help: 'research' },
+  { title: 'Collect your first gold', hint: 'Tap a floating coin, or drag across several at once.', lesson: 'Your buildings fill up again on their own, even while you are away.', stat: 'collected', target: 2, reward: { coins: 80, rp: 1 } },
+  { title: 'Build 2 Huts', hint: 'Open Build, pick the Thatch Hut and place it beside the path.', lesson: 'More people pay more gold, and some of them can go to work.', stat: 'huts', target: 2, reward: { coins: 100 }, help: 'build' },
+  { title: 'Connect a road', hint: 'Homes and workshops only work beside a road to the Town Hall. Lay 2 tiles.', lesson: 'You now have room for more buildings along the road.', stat: 'roads', target: 2, reward: { coins: 80, supplies: 20 }, help: 'build' },
+  { title: 'Build a Flint Workshop', hint: 'You will find it under Production.', lesson: 'It keeps 10 of your people busy. Homes bring more.', stat: 'workshops', target: 1, reward: { supplies: 40 }, help: 'build' },
+  { title: 'Start a production', hint: 'Tap the finished workshop and choose a timer.', lesson: 'Supplies pay for better buildings. Work repeats until you change it.', stat: 'productions', target: 1, reward: { supplies: 30, diamonds: 5 } },
+  { title: 'Raise a Totem', hint: 'You will find it under Culture. It makes people happy.', lesson: `At ${HAPPY_THRESHOLD}% happiness the whole city earns 20% more.`, stat: 'culture', target: 1, reward: { coins: 150, rp: 1 }, help: 'build' },
+  { title: 'Research a technology', hint: 'Open Research and invest points in Tribal Warfare.', lesson: 'One research point arrives every minute, up to 10.', stat: 'techs', target: 1, reward: { coins: 200, supplies: 60, rp: 2 }, help: 'research' },
+  { title: 'Train 3 Clubmen', hint: 'Build a War Camp, then tap it to train.', lesson: 'Units you lose in battle are gone. Those that survive heal.', stat: 'trained', target: 3, reward: { coins: 150, supplies: 60, rp: 2 }, help: 'build' },
+  { title: 'Conquer your first sector', hint: 'Open the Map and take Reed Marsh by treaty or battle.', lesson: 'Every sector pays a reward and opens the way to the next.', stat: 'conquered', target: 1, reward: { coins: 250, supplies: 100, rp: 3 }, help: 'map' },
+  { title: 'Reach the Bronze Age', hint: 'Research Bronze Working to raise a new Town Hall.', lesson: 'Each age brings new homes, workshops and units.', stat: 'bronze', target: 1, reward: { coins: 500, supplies: 300, diamonds: 40 }, help: 'research' },
+  { title: 'Claim new land', hint: 'Tap a signpost at the edge of your city.', lesson: 'Some technologies and sectors give you land for free.', stat: 'land', target: 1, reward: { coins: 300, supplies: 150, rp: 2 } },
 
   { title: 'Build 2 Terracotta Villas', hint: 'Bronze Age homes hold more people and pay far more than huts.', stat: 'built', of: 'villa', target: 2, reward: { coins: 300, supplies: 100 }, help: 'build' },
   { title: 'Open a Bronze Smithy', hint: 'It needs 22 free workers. Pick a timer once it stands.', stat: 'built', of: 'smithy', target: 1, reward: { supplies: 250, rp: 2 }, help: 'build' },

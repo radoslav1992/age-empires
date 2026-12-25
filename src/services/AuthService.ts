@@ -11,6 +11,10 @@ export class AuthService {
   reset(token: string, password: string): Promise<void> { return this.switchCity('reset', { token, password }); }
   signOut(): Promise<void> { return this.switchCity('signout', {}); }
 
+  /** Reloads too, so the page never shows the old address. */
+  changeEmail(email: string, password: string): Promise<void> { return this.switchCity('email', { email, password }); }
+  deleteAccount(password: string): Promise<void> { return this.switchCity('delete', { password }); }
+
   async forgot(email: string): Promise<void> { await api('forgot', { email }); }
   async resend(): Promise<void> { await api('resend'); }
 

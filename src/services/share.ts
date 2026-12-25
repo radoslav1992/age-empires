@@ -1,0 +1,32 @@
+import { createNewState } from '../game/GameState';
+import type { GameState, PlacedBuilding } from '../game/types';
+
+/** What each side of an invitation gets: the newcomer at once, the friend when the newcomer reaches the Bronze Age. */
+export const INVITE_DIAMONDS = 25;
+/** Friends a player is rewarded for. */
+export const INVITE_LIMIT = 10;
+
+export const SHARE_CODE = /^[0-9a-f]{12}$/;
+
+type PublicBuilding = Pick<PlacedBuilding, 'id' | 'def' | 'x' | 'y' | 'startedAt' | 'finishAt' | 'built' | 'level'>;
+
+/** The part of a city that visitors can see. Leaves out gold, armies, research and purchases. */
+export interface PublicCity {
+  era: GameState['era']; plots: string[]; conquered: string[]; buildings: PublicBuilding[];
+  themes: { townhall: string; biome: string };
+}
+
+export interface ShareReply { code: string | null; friends: number }
+/** `name` is null for guests, who have not chosen one. */
+export interface VisitReply { name: string | null; city: PublicCity; now: number; mine: boolean; hasCity: boolean }
+
+export const publicCity = (s: GameState): PublicCity => ({
+  era: s.era, plots: s.plots, conquered: s.conquered, themes: { townhall: s.themes.townhall, biome: s.themes.biome },
+  buildings: s.buildings.map(({ id, def, x, y, startedAt, finishAt, built, level }) => ({ id, def, x, y, startedAt, finishAt, built, level })),
+});
+
+/** A whole city around the public part, so the usual 3D view can show it. */
+export const visitorState = (c: PublicCity, now: number): GameState => ({
+  ...createNewState(now), ...c, themes: { owned: [], ...c.themes },
+  buildings: c.buildings.map((b) => ({ ...b, progress: 0, anchor: null, recipe: null, queue: [] })),
+});

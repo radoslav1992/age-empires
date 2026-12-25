@@ -1,28 +1,29 @@
-import { createGuest, currentUser, forgotPassword, register, resendVerification, resetPassword, signIn, signOut, verifyEmail } from './auth';
+import { changeEmail, createGuest, currentUser, deleteAccount, forgotPassword, register, resendVerification, resetPassword, signIn, signOut, verifyEmail } from './auth';
 import { cleanup } from './cleanup';
 import { loadCity, runActions, startBattle } from './city';
-import { HttpError, json, readBody, type Env } from './http';
+import { HttpError, json, limit, readBody, type Env } from './http';
 import { mailEnabled } from './mail';
-import { checkout } from './store';
+import { collectGift, page, share, visit } from './share';
+import { checkout, checkoutMode, orderStatus, stripeWebhook } from './store';
 
 async function route(req: Request, env: Env, ctx: ExecutionContext): Promise<Response> {
   const url = new URL(req.url);
-  if (!url.pathname.startsWith('/api/')) return new Response('Not found', { status: 404 });
+  if (!url.pathname.startsWith('/api/')) return page(req, env);
   if (req.method !== 'POST') throw new HttpError(405, 'Method not allowed.');
+  // Comes from Stripe's servers and proves itself with a signature instead.
+  if (url.pathname === '/api/stripe') return stripeWebhook(req, env);
   // Browsers always send Origin with a POST, so other sites cannot act for a signed-in player.
   if (req.headers.get('Origin') !== url.origin) throw new HttpError(403, 'Requests must come from the game itself.');
   const body = await readBody(req);
 
   switch (url.pathname) {
-    case '/api/session': {
-      const cookies: string[] = [];
-      const user = (await currentUser(req, env, cookies)) ?? (await createGuest(req, env, cookies));
-      const city = await loadCity(env, user.id);
-      return json({ user, ...city, now: Date.now(), checkout: env.CHECKOUT, mail: mailEnabled(env) }, 200, cookies);
-    }
+    case '/api/session': return session(req, env, body);
+    case '/api/visit': return visit(req, env, body);
     case '/api/register': return register(req, env, ctx, body);
     case '/api/signin': return signIn(req, env, body);
     case '/api/signout': return signOut(req, env);
+    case '/api/email': return changeEmail(req, env, ctx, body);
+    case '/api/delete': return deleteAccount(req, env, body);
     case '/api/resend': return resendVerification(req, env);
     case '/api/verify': return verifyEmail(req, env, body);
     case '/api/forgot': return forgotPassword(req, env, ctx, body);
@@ -31,12 +32,26 @@ async function route(req: Request, env: Env, ctx: ExecutionContext): Promise<Res
 
   const user = await currentUser(req, env);
   if (!user) throw new HttpError(401, 'Your session has ended. Reload the page.');
+  await limit(env.PLAY_LIMIT, user.id);
   switch (url.pathname) {
     case '/api/actions': return runActions(env, user, body);
     case '/api/battle': return startBattle(env, user, body);
-    case '/api/checkout': return checkout(env, user, body);
+    case '/api/share': return share(env, user, body);
+    case '/api/checkout': return checkout(req, env, user, body);
+    case '/api/order': return orderStatus(env, user, body);
     default: throw new HttpError(404, 'Not found.');
   }
+}
+
+/** Opens the game: finds the player's city, or founds one on a first visit. */
+async function session(req: Request, env: Env, body: Record<string, unknown>): Promise<Response> {
+  const cookies: string[] = [];
+  const known = await currentUser(req, env, cookies);
+  if (known) await limit(env.PLAY_LIMIT, known.id);
+  const { user, invited } = known ? { user: known, invited: false } : await createGuest(req, env, cookies, body.from);
+  const gift = await collectGift(env, user.id);
+  const city = await loadCity(env, user.id);
+  return json({ user, ...city, now: Date.now(), checkout: checkoutMode(env), mail: mailEnabled(env), gift, invited }, 200, cookies);
 }
 
 export default {

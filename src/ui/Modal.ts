@@ -15,7 +15,7 @@ export class Modal {
         <section class="panel modal outline-none ${size}" tabindex="-1">
           <header class="flex items-center gap-3 px-4 pt-3 pb-2 sm:px-5">
             <h2 class="font-display text-xl sm:text-2xl grow" data-title>${title}</h2>
-            ${closable ? `<button class="btn btn-quiet btn-icon" data-close aria-label="Close">${icons.close}</button>` : ''}
+            ${closable ? `<button class="btn btn-quiet btn-icon" data-close data-act="close" aria-label="Close">${icons.close}</button>` : ''}
           </header>
           <div class="modal-body scroll" data-body></div>
         </section>
@@ -27,7 +27,7 @@ export class Modal {
     });
     this.root.addEventListener('keydown', (e) => {
       if (e.key !== 'Tab') return;
-      const f = [...this.root.querySelectorAll<HTMLElement>('button:not([disabled]),input,[tabindex="0"]')].filter((n) => n.offsetParent);
+      const f = [...this.root.querySelectorAll<HTMLElement>('button:not([disabled]),a[href],input,[tabindex="0"]')].filter((n) => n.offsetParent);
       const edge = e.shiftKey ? f[0] : f[f.length - 1];
       if (document.activeElement === edge) { e.preventDefault(); (e.shiftKey ? f[f.length - 1] : f[0])?.focus(); }
     });

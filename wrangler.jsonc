@@ -4,21 +4,38 @@
   "main": "worker/index.ts",
   "compatibility_date": "2026-12-01",
   "observability": { "enabled": true },
-  // Vite's output is served from the edge. Only /api/* runs the Worker.
-  "assets": { "directory": "./dist", "not_found_handling": "single-page-application", "run_worker_first": ["/api/*"] },
+  // Vite's output is served from the edge. The Worker answers /api/*, and fills in link previews on the pages people share.
+  "assets": { "directory": "./dist", "binding": "ASSETS", "not_found_handling": "single-page-application", "run_worker_first": ["/", "/c/*", "/api/*"] },
   "d1_databases": [
     { "binding": "DB", "database_name": "age-empires", "database_id": "5d9f6b98-8960-426f-95b8-e6c0ceb1a8cf", "migrations_dir": "migrations" }
   ],
-  // Per IP address and Cloudflare location. AUTH covers passwords, GUEST covers new guest cities.
+  // Counted per Cloudflare location. AUTH covers passwords and GUEST new cities, both by IP address. PLAY is per player.
   "ratelimits": [
     { "name": "AUTH_LIMIT", "namespace_id": "196301", "simple": { "limit": 10, "period": 60 } },
-    { "name": "GUEST_LIMIT", "namespace_id": "196302", "simple": { "limit": 30, "period": 60 } }
+    { "name": "GUEST_LIMIT", "namespace_id": "196302", "simple": { "limit": 30, "period": 60 } },
+    { "name": "PLAY_LIMIT", "namespace_id": "196303", "simple": { "limit": 300, "period": 60 } }
   ],
   // Works once the sending domain is set up under Email Service. See NOTES.md.
   "send_email": [{ "name": "EMAIL" }],
   // Daily removal of guest cities nobody has visited for 90 days.
   "triggers": { "crons": ["17 3 * * *"] },
-  // "test" gives diamonds away without charging. "off" closes the diamond store.
+  // CHECKOUT: "test" gives diamonds away without charging, "off" closes the diamond store, "stripe" and
+  // "stripe-managed" take real payments. See NOTES.md.
   // EMAIL_FROM is the sender, such as noreply@yourdomain.com. Email features stay hidden while it is empty.
-  "vars": { "CHECKOUT": "test", "EMAIL_FROM": "" }
+  "vars": { "CHECKOUT": "test", "EMAIL_FROM": "" },
+
+  // Builds of other branches. They inherit nothing from above, and use their own database so they never touch real cities.
+  "previews": {
+    "observability": { "enabled": true },
+    "d1_databases": [
+      { "binding": "DB", "database_name": "age-empires-preview", "database_id": "3a1aa2ef-e19b-4c9c-8973-9a053f8ff64d" }
+    ],
+    "ratelimits": [
+      { "name": "AUTH_LIMIT", "namespace_id": "196311", "simple": { "limit": 10, "period": 60 } },
+      { "name": "GUEST_LIMIT", "namespace_id": "196312", "simple": { "limit": 30, "period": 60 } },
+      { "name": "PLAY_LIMIT", "namespace_id": "196313", "simple": { "limit": 300, "period": 60 } }
+    ],
+    "send_email": [{ "name": "EMAIL" }],
+    "vars": { "CHECKOUT": "test", "EMAIL_FROM": "" }
+  }
 }

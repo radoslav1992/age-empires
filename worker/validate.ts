@@ -24,7 +24,7 @@ function parseAction(raw: unknown): Action | null {
     case 'battle':
       if (a.moves === null) return { t: 'battle', moves: null };
       return Array.isArray(a.moves) && a.moves.length <= MAX_MOVES && a.moves.every((m) => typeof m === 'string' && MOVE.test(m)) ? { t: 'battle', moves: a.moves as string[] } : null;
-    case 'claim': case 'harvest': case 'seen': return { t: a.t };
+    case 'claim': case 'daily': case 'harvest': case 'seen': return { t: a.t };
     default: return null;
   }
 }

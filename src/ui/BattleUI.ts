@@ -2,7 +2,7 @@ import { unitThumb } from '../assets/thumbnails';
 import type { BattleView } from '../game/BattleView';
 import { COUNTER_BONUS, FOREST_COVER, HILL_BONUS } from '../game/HexBattleEngine';
 import { UNITS } from '../game/data';
-import { el, LiveView, onAct } from './dom';
+import { el, LiveView, onAct, TAP } from './dom';
 import { icons } from './icons';
 
 /** HUD drawn over an active hex battle. */
@@ -45,8 +45,8 @@ export class BattleUI {
     const mine = u.side === 'player';
     const status = this.view.auto ? 'Your captains are in command'
       : !mine ? 'The enemy is moving'
-      : b.hasMoved ? 'Tap a red enemy to strike, or end the turn'
-      : 'Tap a blue hex to move or a red enemy to attack';
+      : b.hasMoved ? `${TAP} a red enemy to strike, or end the turn`
+      : `${TAP} a blue hex to move or a red enemy to attack`;
     this.top.render(`
       <div class="flex items-center gap-3">
         <img src="${unitThumb(u.type, u.side)}" alt="" class="h-12 w-12 -my-1" />

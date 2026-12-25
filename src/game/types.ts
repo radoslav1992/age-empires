@@ -93,7 +93,7 @@ export type StatKey =
   | 'culture' | 'techs' | 'trained' | 'conquered' | 'bronze' | 'raids';
 
 /** A running total from `stats`, or something the city has right now. `of` names what is counted. */
-export type QuestGoal = StatKey | 'built' | 'army' | 'tech' | 'province' | 'wonder' | 'population' | 'happiness';
+export type QuestGoal = StatKey | 'built' | 'army' | 'tech' | 'province' | 'wonder' | 'population' | 'happiness' | 'land';
 
 export interface QuestDef {
   title: string;
@@ -104,6 +104,8 @@ export interface QuestDef {
   reward: Reward;
   /** The action-bar button that leads there. */
   help?: 'build' | 'research' | 'map';
+  /** Shown with the reward: what the player has just learned. */
+  lesson?: string;
   /** Counts from the moment the quest starts. */
   fresh?: boolean;
 }
@@ -133,5 +135,7 @@ export interface GameState {
   questFrom: number;
   stats: Record<StatKey, number>;
   themes: { owned: string[]; townhall: string; biome: string };
+  /** The day the last daily gift was collected, and how many days in a row that makes. */
+  daily: { day: number; streak: number };
   lastSeen: number;
 }
