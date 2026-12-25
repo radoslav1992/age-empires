@@ -98,6 +98,11 @@
 
 .quest { top: calc(env(safe-area-inset-top) + 5.6rem); }
 @media (min-width: 640px), (max-height: 480px) { .quest { top: calc(env(safe-area-inset-top) + 4.4rem); } }
+.side { top: calc(env(safe-area-inset-top) + 5.6rem); right: max(0.5rem, env(safe-area-inset-right)); }
+@media (min-width: 640px), (max-height: 480px) { .side { top: calc(env(safe-area-inset-top) + 4.4rem); } }
+@media (min-width: 640px) { .side { right: max(1rem, env(safe-area-inset-right)); } }
+/* On the narrowest phones the resources take a third row. */
+@media (max-width: 359px) { .side, .quest { top: calc(env(safe-area-inset-top) + 7.4rem); } }
 .safe-top { padding-top: env(safe-area-inset-top); }
 .safe-x { padding-left: max(0.5rem, env(safe-area-inset-left)); padding-right: max(0.5rem, env(safe-area-inset-right)); }
 .safe-bottom { padding-bottom: max(0.6rem, env(safe-area-inset-bottom)); }

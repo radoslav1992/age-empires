@@ -3,12 +3,13 @@ import type { Game } from '../game/Game';
 import { el, fmt, fmtTime, onAct } from './dom';
 import { icons, type IconName } from './icons';
 
-export type HudAction = 'build' | 'research' | 'map' | 'harvest' | 'shop' | 'account' | 'sound' | 'diamonds' | 'hall';
+export type HudAction = 'build' | 'research' | 'map' | 'harvest' | 'shop' | 'account' | 'sound' | 'diamonds' | 'hall' | 'share' | 'gift';
 
 /** Resource lintel along the top and the action bar along the bottom. */
 export class Hud {
   readonly top: HTMLElement;
   readonly bottom: HTMLElement;
+  private side: HTMLElement;
   private shown: Record<string, number> = {};
   private nodes = new Map<string, HTMLElement>();
 
@@ -61,9 +62,15 @@ export class Hud {
     harvest.setAttribute('aria-label', 'Collect all for 5 diamonds');
     harvest.append(el(`<span class="absolute -top-2 right-0 flex items-center gap-0.5 rounded bg-abyss px-1.5 py-0.5 text-xs font-bold">5${icons.diamonds}</span>`));
 
-    for (const root of [this.top, this.bottom]) onAct(root, (a) => act(a as HudAction));
+    this.side = el(`
+      <div class="side absolute z-10 flex flex-col gap-3 pointer-events-auto">
+        <button class="btn btn-icon text-2xl" data-act="share" title="Share your city" aria-label="Share your city">${icons.share}</button>
+        <button class="btn btn-gold btn-icon pulse-hint hidden text-2xl" data-act="gift" title="Daily gift" aria-label="Collect the daily gift">${icons.gift}</button>
+      </div>`);
+
+    for (const root of [this.top, this.bottom, this.side]) onAct(root, (a) => act(a as HudAction));
     this.top.querySelectorAll<HTMLElement>('[data-n]').forEach((n) => this.nodes.set(n.dataset.n!, n));
-    parent.append(this.top, this.bottom);
+    parent.append(this.top, this.bottom, this.side);
   }
 
   setMuted(m: boolean): void {
@@ -75,9 +82,15 @@ export class Hud {
   setVisible(v: boolean): void {
     this.top.classList.toggle('hidden', !v);
     this.bottom.classList.toggle('hidden', !v);
+    this.side.classList.toggle('hidden', !v);
   }
 
-  setBottomVisible(v: boolean): void { this.bottom.classList.toggle('hidden', !v); }
+  setBottomVisible(v: boolean): void {
+    this.bottom.classList.toggle('hidden', !v);
+    this.side.classList.toggle('hidden', !v);
+  }
+
+  giftReady(v: boolean): void { this.side.querySelector('[data-act=gift]')!.classList.toggle('hidden', !v); }
 
   badge(act: HudAction, on: boolean): void {
     const b = this.bottom.querySelector(`[data-act=${act}]`)!;

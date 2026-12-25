@@ -5,6 +5,7 @@ import { upgradeState } from '../src/game/GameState';
 import type { GameState } from '../src/game/types';
 import type { User } from '../src/services/user';
 import { HttpError, json, type Env } from './http';
+import { rewardInviter } from './share';
 import { parseArmy, parseTimed } from './validate';
 
 /** How far back an action may be dated, which covers slow networks and short dropouts. */
@@ -40,10 +41,12 @@ async function mutate(env: Env, user: User, body: Record<string, unknown>, chang
 }
 
 /** Replays the player's actions. The state is sent back only if the browser arrived at a different one. */
-export function runActions(env: Env, user: User, body: Record<string, unknown>): Promise<Response> {
+export async function runActions(env: Env, user: User, body: Record<string, unknown>): Promise<Response> {
   const list = body.actions;
   if (!Array.isArray(list) || !list.length || list.length > MAX_ACTIONS) throw new HttpError(400, 'That request could not be read.');
-  return mutate(env, user, body, ({ state }) => {
+  let grewUp = false;
+  const reply = await mutate(env, user, body, ({ state }) => {
+    const { era } = state;
     const now = Math.max(Date.now(), state.lastSeen);
     // Time only moves forward and never past the server's clock, whatever the browser claims.
     const timeOf = (at: number) => Math.min(now, Math.max(at, now - MAX_DELAY, state.lastSeen));
@@ -55,8 +58,11 @@ export function runActions(env: Env, user: User, body: Record<string, unknown>):
       game ??= clock.at(at, () => new Game(state));
       game.dispatch(timed.action, at);
     }
+    grewUp = era === 0 && state.era > 0;
     return digest(state) === body.digest ? {} : { state };
   });
+  if (grewUp && reply.ok) await rewardInviter(env, user.id);
+  return reply;
 }
 
 export function startBattle(env: Env, user: User, body: Record<string, unknown>): Promise<Response> {

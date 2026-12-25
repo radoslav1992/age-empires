@@ -1,0 +1,9 @@
+{
+  // Only used by `npm run db:preview`, which applies migrations to the database behind branch previews.
+  "$schema": "./node_modules/wrangler/config-schema.json",
+  "name": "age-empires-preview-db",
+  "compatibility_date": "2026-12-01",
+  "d1_databases": [
+    { "binding": "DB", "database_name": "age-empires-preview", "database_id": "3a1aa2ef-e19b-4c9c-8973-9a053f8ff64d", "migrations_dir": "migrations" }
+  ]
+}

@@ -5,6 +5,8 @@ export interface Stage {
   camera: THREE.OrthographicCamera;
   update(dt: number, time: number): void;
   resize(width: number, height: number): void;
+  /** Hides what is only there for the player while a picture is taken. */
+  pose?(on: boolean): void;
 }
 
 /** Owns the WebGL renderer and the frame loop; draws whichever stage is active. */
@@ -57,6 +59,17 @@ export class Engine {
       this.renderer.render(this.stage.scene, this.stage.camera);
       for (const fn of this.afterFrame) fn();
     });
+  }
+
+  /** Draws the scene once more and copies it, without the interface on top. */
+  snapshot(): HTMLCanvasElement {
+    const c = document.createElement('canvas');
+    c.width = this.canvas.width; c.height = this.canvas.height;
+    this.stage?.pose?.(true);
+    if (this.stage) this.renderer.render(this.stage.scene, this.stage.camera);
+    c.getContext('2d')!.drawImage(this.canvas, 0, 0);
+    this.stage?.pose?.(false);
+    return c;
   }
 
   /** Judges speed over 45 frames at a time. A step down that gains nothing is undone, because the limit is then not the drawing. */

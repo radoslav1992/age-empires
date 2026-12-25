@@ -1,4 +1,4 @@
-import type { BuildingDef, Era, ProvinceDef, QuestDef, TechDef, UnitId } from './types';
+import type { BuildingDef, Era, ProvinceDef, QuestDef, Reward, TechDef, UnitId } from './types';
 
 export const GRID = 20;
 export const PLOT = 4;
@@ -20,6 +20,10 @@ export const ERAS: { name: string; townHall: string; population: number; happine
   { name: 'Bronze Age', townHall: 'Forum', population: 45, happiness: 70, coins: 120 },
   { name: 'Iron Age', townHall: 'Fortified Keep', population: 80, happiness: 120, coins: 300 },
 ];
+
+/** A week of daily gifts. Gold and supplies grow with the age. */
+export const DAILY_GIFTS: Reward[] = [{ coins: 150 }, { supplies: 80 }, { rp: 3 }, { coins: 300 }, { supplies: 160 }, { rp: 5 }, { diamonds: 15 }];
+export const DAILY_SCALE = [1, 5, 20];
 
 export const TOWNHALL_CYCLE_MS = 60_000;
 

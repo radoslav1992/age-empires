@@ -12,38 +12,81 @@ import { Placement } from './game/Placement';
 import { api, ApiError } from './services/api';
 import { AuthService } from './services/AuthService';
 import { CityLink } from './services/CityLink';
-import { StoreService, type CheckoutMode } from './services/StoreService';
+import { watchInstall } from './services/install';
+import type { CheckoutMode } from './services/packs';
+import { INVITE_DIAMONDS, visitorState, type VisitReply } from './services/share';
+import { StoreService } from './services/StoreService';
 import type { User } from './services/user';
+import { el } from './ui/dom';
 import { UI } from './ui/UI';
+import { showVisit } from './ui/VisitUI';
 
-interface Session { user: User; state: GameState; rev: number; now: number; checkout: CheckoutMode; mail: boolean }
+interface Session { user: User; state: GameState; rev: number; now: number; checkout: CheckoutMode; mail: boolean; gift: number; invited: boolean }
 
-/** Links in emails end in #verify=token or #reset=token. Taken out of the address bar so they are not shared by accident. */
-const EMAIL_LINK = /^#(verify|reset)=([0-9a-f]{64})$/;
-function takeEmailLink(): { purpose: string; token: string } | null {
-  const m = EMAIL_LINK.exec(location.hash);
+const canvas = document.querySelector<HTMLCanvasElement>('#scene')!;
+const uiRoot = document.querySelector<HTMLElement>('#ui')!;
+const splash = document.querySelector<HTMLElement>('#boot')!;
+
+/**
+ * Links that ask for something end in #word=code: those in emails, an invitation, and the way back from a payment.
+ * Taken out of the address bar so they are not shared by accident.
+ */
+const LINK = /^#(verify|reset|from|paid)=(\w+)$/;
+function takeLink(): { purpose: string; code: string } | null {
+  const m = LINK.exec(location.hash);
   if (!m) return null;
   history.replaceState(null, '', location.pathname);
-  return { purpose: m[1], token: m[2] };
+  return { purpose: m[1], code: m[2] };
 }
 
-async function boot(): Promise<void> {
+function reveal(then?: () => void): void {
+  requestAnimationFrame(() => requestAnimationFrame(() => {
+    splash.classList.add('opacity-0', 'pointer-events-none');
+    then?.();
+    window.setTimeout(() => splash.remove(), 600);
+  }));
+}
+
+/** Someone else's city, opened from their link. Nothing here reaches the visitor's own city. */
+async function visit(code: string): Promise<void> {
+  const reply = await api<VisitReply>('visit', { code });
+  clock.sync(reply.now);
+  const game = new Game(visitorState(reply.city, reply.now));
+  const engine = new Engine(canvas);
+  const view = new CityView(game, engine);
+  new InputController(canvas, {
+    begin: () => 'pan', drag() {}, tap() {}, hover() {}, cancel() {},
+    pan: (dx, dy) => view.iso.pan(dx, dy),
+    fling: (vx, vy) => { if (vx || vy) view.iso.fling(vx, vy); else view.iso.halt(); },
+    zoom: (f, x, y, instant) => view.iso.zoomBy(f, x, y, instant),
+  });
+  view.pose(true);
+  showVisit(uiRoot, game, reply, code);
+  engine.setStage(view);
+  engine.start();
+  window.setInterval(() => game.tick(), 250);
+  if (import.meta.env.DEV) Object.assign(window, { __game: game, __engine: engine, __view: view });
+  reveal();
+}
+
+async function play(): Promise<void> {
   if (!navigator.cookieEnabled) throw new ApiError(0, 'Turn on cookies for this site. Your city cannot be saved without them.');
-  const link = takeEmailLink();
+  watchInstall();
+  const link = takeLink();
   let notice: GameEvents['toast'] | null = null;
   if (link?.purpose === 'verify') {
-    notice = await api('verify', { token: link.token }).then(
+    notice = await api('verify', { token: link.code }).then(
       () => ({ text: 'Your email is confirmed', tone: 'good' as const }),
       (err: Error) => ({ text: err.message, tone: 'bad' as const }));
   }
-  const { user, state, rev, now, checkout, mail } = await api<Session>('session');
+  const { user, state, rev, now, checkout, mail, gift, invited } = await api<Session>('session', link?.purpose === 'from' ? { from: link.code } : {});
+  if (invited) notice = { text: `Welcome! Your invitation added ${INVITE_DIAMONDS} diamonds`, tone: 'good' };
   clock.sync(now);
   const game = new Game(state);
   const city = new CityLink(game, user.id, rev);
   const auth = new AuthService(city);
   const store = new StoreService(city, checkout);
 
-  const canvas = document.querySelector<HTMLCanvasElement>('#scene')!;
   const engine = new Engine(canvas);
   const audio = new AudioEngine();
   const view = new CityView(game, engine);
@@ -51,10 +94,11 @@ async function boot(): Promise<void> {
   const controller = new CityController(game, view, placement);
   const input = new InputController(canvas, controller);
 
-  const ui = new UI({ root: document.querySelector<HTMLElement>('#ui')!, game, engine, view, input, controller, placement, audio, link: city, store, user, mail, account: auth });
-  if (link?.purpose === 'reset') ui.chooseNewPassword(link.token);
+  const ui = new UI({ root: uiRoot, game, engine, view, input, controller, placement, audio, link: city, store, user, mail, account: auth, gift });
+  if (link?.purpose === 'reset') ui.chooseNewPassword(link.code);
+  if (link?.purpose === 'paid') void ui.awaitPayment(link.code);
   // A link opened in a tab that already runs the game only changes the hash.
-  window.addEventListener('hashchange', () => { if (EMAIL_LINK.test(location.hash)) location.reload(); });
+  window.addEventListener('hashchange', () => { if (LINK.test(location.hash)) location.reload(); });
 
   engine.setStage(view);
   engine.start();
@@ -65,16 +109,12 @@ async function boot(): Promise<void> {
   document.addEventListener('visibilitychange', () => { if (document.hidden) seen(); });
 
   if (import.meta.env.DEV) Object.assign(window, { __game: game, __engine: engine, __view: view, __link: city });
-
-  const splash = document.querySelector<HTMLElement>('#boot')!;
-  requestAnimationFrame(() => requestAnimationFrame(() => {
-    splash.classList.add('opacity-0', 'pointer-events-none');
-    if (notice) game.bus.emit('toast', notice);
-    window.setTimeout(() => splash.remove(), 600);
-  }));
+  reveal(() => { if (notice) game.bus.emit('toast', notice); });
 }
 
-boot().catch((err: unknown) => {
+const shared = /^\/c\/([^/]*)/.exec(location.pathname);
+(shared ? visit(shared[1]) : play()).catch((err: unknown) => {
   console.error(err);
-  document.querySelector('#boot')!.textContent = err instanceof ApiError ? err.message : 'The 3D view could not start. Turn on WebGL or try another browser.';
+  splash.textContent = err instanceof ApiError ? err.message : 'The 3D view could not start. Turn on WebGL or try another browser.';
+  if (shared) splash.append(el('<a class="btn btn-gold font-sans text-base" href="/">Play Age Empires</a>'));
 });

@@ -1,8 +1,10 @@
 import { createNewState } from '../src/game/GameState';
+import { INVITE_DIAMONDS } from '../src/services/share';
 import type { User } from '../src/services/user';
 import { enc, hex, random, sha256 } from './crypto';
 import { HttpError, ipOf, json, limit, type Env } from './http';
-import { mailEnabled, redeemLink, sendLink } from './mail';
+import { mailEnabled, redeemLink, sendLink, sendNotice } from './mail';
+import { ownerOf } from './share';
 
 /** Two cookies, so signing out of an account returns to the guest city on this browser. */
 const ACCOUNT = '__Host-aoe_account';
@@ -75,18 +77,22 @@ export async function currentUser(req: Request, env: Env, renewed?: string[]): P
   return null;
 }
 
-export async function createGuest(req: Request, env: Env, cookies: string[]): Promise<User> {
+/** `invite` is the code of the shared city this player came from, if any. */
+export async function createGuest(req: Request, env: Env, cookies: string[], invite: unknown): Promise<{ user: User; invited: boolean }> {
   await limit(env.GUEST_LIMIT, ipOf(req));
   const id = `u_${random(12)}`;
   const now = Date.now();
+  const friend = await ownerOf(env, invite);
+  const state = createNewState(now);
+  if (friend) state.diamonds += INVITE_DIAMONDS;
   const session = await newSession(env, id, GUEST);
   await env.DB.batch([
-    env.DB.prepare('INSERT INTO users (id, name, created_at) VALUES (?, ?, ?)').bind(id, 'Guest', now),
-    env.DB.prepare('INSERT INTO cities (user_id, state, updated_at) VALUES (?, ?, ?)').bind(id, JSON.stringify(createNewState(now)), now),
+    env.DB.prepare('INSERT INTO users (id, name, created_at, invited_by) VALUES (?, ?, ?, ?)').bind(id, 'Guest', now, friend?.id ?? null),
+    env.DB.prepare('INSERT INTO cities (user_id, state, updated_at) VALUES (?, ?, ?)').bind(id, JSON.stringify(state), now),
     session.insert,
   ]);
   cookies.push(session.cookie);
-  return { id, name: 'Guest', email: null, guest: true, verified: false };
+  return { user: { id, name: 'Guest', email: null, guest: true, verified: false }, invited: friend !== null };
 }
 
 // --- Accounts -------------------------------------------------------------------
@@ -154,6 +160,46 @@ export async function signOut(req: Request, env: Env): Promise<Response> {
   return json({ ok: true }, 200, [cookie(ACCOUNT, '', 0)]);
 }
 
+/** Asks for the password again before a change that could lock the owner out. */
+async function confirmPassword(req: Request, env: Env, body: Record<string, unknown>): Promise<User & { email: string }> {
+  await limit(env.AUTH_LIMIT, ipOf(req));
+  const user = await currentUser(req, env);
+  if (!user?.email) throw new HttpError(401, 'Sign in first.');
+  await limit(env.AUTH_LIMIT, user.id);
+  const hash = await env.DB.prepare('SELECT password_hash FROM users WHERE id = ?').bind(user.id).first<string>('password_hash');
+  if (!(await verifyPassword(String(body.password ?? '').slice(0, 201), hash))) throw new HttpError(403, 'That is not your current password.');
+  return { ...user, email: user.email };
+}
+
+export async function changeEmail(req: Request, env: Env, ctx: ExecutionContext, body: Record<string, unknown>): Promise<Response> {
+  const email = readEmail(body);
+  const user = await confirmPassword(req, env, body);
+  if (email === user.email) throw new HttpError(400, 'That is already your email.');
+  try {
+    await env.DB.batch([
+      env.DB.prepare('UPDATE users SET email = ?, email_verified_at = NULL WHERE id = ?').bind(email, user.id),
+      // Links already sent went to the old address, which must not confirm the new one or reset the password.
+      env.DB.prepare('UPDATE email_tokens SET expires_at = 0 WHERE user_id = ?').bind(user.id),
+    ]);
+  } catch (err) {
+    if (String(err).includes('UNIQUE')) throw new HttpError(409, 'That email already has an account.');
+    throw err;
+  }
+  if (mailEnabled(env)) {
+    ctx.waitUntil(sendLink(env, new URL(req.url).origin, { id: user.id, email }, 'verify').catch((err) => console.error('Confirmation email failed', err)));
+    // An address that was never confirmed may be a typo that belongs to someone else.
+    if (user.verified) ctx.waitUntil(sendNotice(env, user.email, 'Your email was changed', 'Your Age Empires account now uses a different email address, so this one no longer signs in. If this was not you, someone else knows your password.').catch((err) => console.error('Notice failed', err)));
+  }
+  return json({ ok: true });
+}
+
+/** Removes the player and, through the foreign keys, their city, link, sessions, emails and orders. */
+export async function deleteAccount(req: Request, env: Env, body: Record<string, unknown>): Promise<Response> {
+  const user = await confirmPassword(req, env, body);
+  await env.DB.prepare('DELETE FROM users WHERE id = ?').bind(user.id).run();
+  return json({ ok: true }, 200, [cookie(ACCOUNT, '', 0)]);
+}
+
 // --- Email links ----------------------------------------------------------------
 
 const requireMail = (env: Env) => { if (!mailEnabled(env)) throw new HttpError(503, 'Email is not set up for this game yet.'); };
@@ -177,9 +223,9 @@ export async function resendVerification(req: Request, env: Env): Promise<Respon
 
 export async function verifyEmail(req: Request, env: Env, body: Record<string, unknown>): Promise<Response> {
   await limit(env.AUTH_LIMIT, ipOf(req));
-  const userId = await redeemLink(env, body.token, 'verify');
-  if (!userId) throw new HttpError(400, 'That confirmation link has expired or was already used.');
-  await env.DB.prepare('UPDATE users SET email_verified_at = ? WHERE id = ? AND email_verified_at IS NULL').bind(Date.now(), userId).run();
+  const link = await redeemLink(env, body.token, 'verify');
+  if (!link) throw new HttpError(400, 'That confirmation link has expired or was already used.');
+  await env.DB.prepare('UPDATE users SET email_verified_at = ? WHERE id = ? AND email = ? AND email_verified_at IS NULL').bind(Date.now(), link.userId, link.email).run();
   return json({ ok: true });
 }
 
@@ -200,7 +246,7 @@ export async function forgotPassword(req: Request, env: Env, ctx: ExecutionConte
 export async function resetPassword(req: Request, env: Env, body: Record<string, unknown>): Promise<Response> {
   await limit(env.AUTH_LIMIT, ipOf(req));
   const password = readNewPassword(body);
-  const userId = await redeemLink(env, body.token, 'reset');
+  const userId = (await redeemLink(env, body.token, 'reset'))?.userId;
   if (!userId) throw new HttpError(400, 'That link has expired or was already used. Ask for a new one.');
   const now = Date.now();
   const hash = await hashPassword(password);

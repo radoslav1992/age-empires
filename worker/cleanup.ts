@@ -12,6 +12,8 @@ export async function cleanup(env: Env): Promise<void> {
   await env.DB.batch([
     env.DB.prepare('DELETE FROM sessions WHERE expires_at < ?').bind(now),
     env.DB.prepare('DELETE FROM email_tokens WHERE created_at < ?').bind(now - DAY),
+    // Checkouts nobody finished. Bank payments can take two weeks to arrive.
+    env.DB.prepare("DELETE FROM orders WHERE status = 'pending' AND created_at < ?").bind(now - 30 * DAY),
   ]);
   const guests = env.DB.prepare(`
     DELETE FROM users WHERE email IS NULL AND id IN (

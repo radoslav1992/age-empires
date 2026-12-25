@@ -15,7 +15,7 @@ export class ShopModal extends Modal {
   private tab = 'diamonds';
   private checkout: { pack: DiamondPack; step: 'review' | 'paying' | 'done' } | null = null;
 
-  constructor(parent: HTMLElement, private game: Game, private store: StoreService, private audio: AudioEngine, hooks: { build(id: string): void; land(): void }) {
+  constructor(parent: HTMLElement, private game: Game, private store: StoreService, private audio: AudioEngine, private guest: boolean, hooks: { build(id: string): void; land(): void; account(): void }) {
     super(parent, 'Shop', 'max-w-3xl');
     onAct(this.body, (act, arg) => {
       if (act === 'tab') { this.tab = arg; audio.play('click'); }
@@ -24,6 +24,7 @@ export class ShopModal extends Modal {
       else if (act === 'cancel') this.checkout = null;
       else if (act === 'build') { this.close(); hooks.build(arg); return; }
       else if (act === 'land') { this.close(); hooks.land(); return; }
+      else if (act === 'account') { this.close(); hooks.account(); return; }
       else if (act === 'theme') audio.play(game.dispatch({ t: 'theme', id: arg }) ? 'done' : 'error');
       this.render();
     });
@@ -42,7 +43,7 @@ export class ShopModal extends Modal {
     c.step = 'paying';
     this.render();
     try {
-      await this.store.purchase(c.pack);
+      if (!(await this.store.purchase(c.pack))) return;
       this.audio.play('shower');
       c.step = 'done';
     } catch (err) {
@@ -94,14 +95,18 @@ export class ShopModal extends Modal {
   private checkoutHtml(): string {
     const { pack, step } = this.checkout!;
     const i = PACKS.indexOf(pack);
+    const needsAccount = this.store.mode === 'stripe' && this.guest;
     if (step === 'done') return `
       <div class="mx-auto max-w-sm py-4 text-center"><img src="${packThumb(i)}" alt="" class="mx-auto h-32 w-32" /><h3 class="font-display text-2xl">${fmt(pack.diamonds)} diamonds added</h3>
       <button class="btn btn-gold mt-5 w-full" data-act="cancel">Back to shop</button></div>`;
     return `
       <div class="mx-auto max-w-sm">
         <div class="flex items-center gap-3 border-b border-seam pb-3"><img src="${packThumb(i)}" alt="" class="h-20 w-20" /><div class="grow"><h3 class="font-display text-lg">${pack.name}</h3><span class="amount">${icons.diamonds}${fmt(pack.diamonds)}</span></div><b class="text-lg">${pack.price}</b></div>
-        ${this.store.mode === 'test' ? '<p class="my-3 rounded-lg bg-abyss px-3 py-2.5 text-sm">Test checkout. No card is needed and nothing is charged.</p>' : ''}
-        <button class="btn btn-gold w-full" data-act="pay" ${step === 'paying' ? 'disabled' : ''}>${step === 'paying' ? 'Processing payment…' : `Pay ${pack.price}`}</button>
+        ${this.store.mode === 'test' ? '<p class="my-3 rounded-lg bg-abyss px-3 py-2.5 text-sm">Test checkout. No card is needed and nothing is charged.</p>'
+    : needsAccount ? '<p class="my-3 text-sm">Create an account first. A guest city lives only in this browser, and what you pay for could get lost with it.</p>'
+      : '<p class="my-3 text-sm text-mist">You pay on Stripe’s secure page. The diamonds are added at once, so you give up the 14 days to cancel that apply to some online purchases. See the <a class="underline" href="/terms" target="_blank">terms</a>.</p>'}
+        ${needsAccount ? '<button class="btn btn-gold w-full" data-act="account">Create an account</button>'
+    : `<button class="btn btn-gold w-full" data-act="pay" ${step === 'paying' ? 'disabled' : ''}>${step === 'paying' ? 'Opening payment…' : `Pay ${pack.price}`}</button>`}
         <button class="btn btn-quiet mt-1 w-full" data-act="cancel" ${step === 'paying' ? 'disabled' : ''}>Cancel</button>
       </div>`;
   }

@@ -17,6 +17,7 @@ export type Action =
   /** Ends the open battle. `moves` is the full log, or null to let the captains fight it out. */
   | { t: 'battle'; moves: string[] | null }
   | { t: 'claim' }
+  | { t: 'daily' }
   | { t: 'harvest' }
   /** Only records that the player was here, so idle time is not reported as time away. */
   | { t: 'seen' };
@@ -39,6 +40,7 @@ export function applyAction(game: Game, a: Action): boolean {
     case 'theme': return game.applyTheme(a.id);
     case 'battle': return settleBattle(game, a.moves);
     case 'claim': return game.quests.claim();
+    case 'daily': return game.daily.claim();
     case 'harvest': return game.collectAll();
     case 'seen': return true;
   }

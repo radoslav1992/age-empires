@@ -133,5 +133,7 @@ export interface GameState {
   questFrom: number;
   stats: Record<StatKey, number>;
   themes: { owned: string[]; townhall: string; biome: string };
+  /** The day the last daily gift was collected, and how many days in a row that makes. */
+  daily: { day: number; streak: number };
   lastSeen: number;
 }

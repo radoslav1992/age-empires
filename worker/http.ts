@@ -2,9 +2,16 @@ export interface Env {
   DB: D1Database;
   AUTH_LIMIT: RateLimit;
   GUEST_LIMIT: RateLimit;
+  PLAY_LIMIT: RateLimit;
+  ASSETS: Fetcher;
   EMAIL: SendEmail;
   CHECKOUT: string;
   EMAIL_FROM: string;
+  /** Secrets, set only when Stripe takes the payments. */
+  STRIPE_SECRET_KEY?: string;
+  STRIPE_WEBHOOK_SECRET?: string;
+  /** Replaces Stripe's address in the tests. */
+  STRIPE_API?: string;
 }
 
 /** The message is shown to the player. */

@@ -4,16 +4,30 @@
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, viewport-fit=cover" />
     <meta name="theme-color" content="#17363f" />
+    <title>Age Empires: build a city from the Stone Age to the Iron Age</title>
+    <meta name="description" content="A free city builder in your browser. Lay roads, grow a Stone Age settlement into an Iron Age capital, research new technologies and win turn-based battles across the continent." />
+    <!-- Full addresses are filled in by worker/share.ts. -->
+    <meta property="og:type" content="website" />
+    <meta property="og:site_name" content="Age Empires" />
+    <meta property="og:title" content="Age Empires" />
+    <meta property="og:description" content="Grow a Stone Age settlement into an Iron Age capital in a sunlit miniature valley. Free, in your browser." />
+    <meta property="og:url" content="/" />
+    <meta property="og:image" content="/preview/1.jpg" />
+    <meta property="og:image:width" content="1200" />
+    <meta property="og:image:height" content="630" />
+    <meta name="twitter:card" content="summary_large_image" />
+    <link rel="icon" href="/icon.svg" type="image/svg+xml" />
+    <link rel="apple-touch-icon" href="/icons/apple-180.png" />
+    <link rel="manifest" href="/manifest.webmanifest" />
     <meta name="mobile-web-app-capable" content="yes" />
     <meta name="apple-mobile-web-app-capable" content="yes" />
-    <meta name="description" content="Grow a Stone Age settlement into an Iron Age capital in a sunlit miniature valley." />
-    <title>Age Empires</title>
-    <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='7' fill='%2317363f'/%3E%3Cpath d='M5 13L16 6l11 7zM7 15h3v9H7zM14.500 15h3v9h-3zM22 15h3v9h-3zM5 25h22v3H5z' fill='%23f4b73b'/%3E%3C/svg%3E" />
+    <meta name="apple-mobile-web-app-title" content="Age Empires" />
   </head>
   <body>
     <canvas id="scene" class="fixed inset-0 h-full w-full"></canvas>
     <div id="ui" class="pointer-events-none fixed inset-0 overflow-hidden"></div>
-    <div id="boot" class="fixed inset-0 z-50 grid place-items-center bg-lagoon font-display text-2xl text-lime transition-opacity duration-500">Raising the settlement…</div>
+    <div id="boot" class="fixed inset-0 z-50 grid content-center justify-items-center gap-5 bg-lagoon px-6 text-center font-display text-2xl text-lime transition-opacity duration-500">Raising the settlement…</div>
+    <noscript><p style="position:fixed;inset:0;z-index:60;margin:0;padding:4rem 1.5rem;background:#17363f;text-align:center">Age Empires is a 3D game and needs JavaScript to run.</p></noscript>
     <script type="module" src="/src/main.ts"></script>
   </body>
 </html>

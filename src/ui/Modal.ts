@@ -27,7 +27,7 @@ export class Modal {
     });
     this.root.addEventListener('keydown', (e) => {
       if (e.key !== 'Tab') return;
-      const f = [...this.root.querySelectorAll<HTMLElement>('button:not([disabled]),input,[tabindex="0"]')].filter((n) => n.offsetParent);
+      const f = [...this.root.querySelectorAll<HTMLElement>('button:not([disabled]),a[href],input,[tabindex="0"]')].filter((n) => n.offsetParent);
       const edge = e.shiftKey ? f[0] : f[f.length - 1];
       if (document.activeElement === edge) { e.preventDefault(); (e.shiftKey ? f[f.length - 1] : f[0])?.focus(); }
     });

@@ -63,10 +63,21 @@ export async function sendLink(env: Env, origin: string, user: { id: string; ema
   return true;
 }
 
-/** Uses up a link. Returns the account it belongs to, or null if it is unknown, used or expired. */
-export async function redeemLink(env: Env, token: unknown, purpose: Purpose): Promise<string | null> {
+/** Tells a player about a change to their account. */
+export async function sendNotice(env: Env, to: string, subject: string, text: string): Promise<void> {
+  await env.EMAIL.send({
+    from: { email: env.EMAIL_FROM, name: 'Age Empires' }, to, subject, text: `${text}\n`,
+    html: `<div style="font-family:sans-serif;font-size:16px;line-height:1.5;color:#17363f;max-width:480px"><p>${text}</p></div>`,
+  });
+}
+
+/** Uses up a link. Returns the account and address it was sent to, or null if it is unknown, used or expired. */
+export async function redeemLink(env: Env, token: unknown, purpose: Purpose): Promise<{ userId: string; email: string } | null> {
   if (typeof token !== 'string' || !/^[0-9a-f]{64}$/.test(token)) return null;
-  const row = await env.DB.prepare('UPDATE email_tokens SET expires_at = 0 WHERE token_hash = ? AND purpose = ? AND expires_at > ? RETURNING user_id')
-    .bind(await sha256(token), purpose, Date.now()).first<{ user_id: string }>();
-  return row?.user_id ?? null;
+  const hash = await sha256(token);
+  // The address is read first: changing it cancels the link, so a link that still works was sent to this one.
+  const owner = await env.DB.prepare('SELECT u.id AS userId, u.email FROM email_tokens t JOIN users u ON u.id = t.user_id WHERE t.token_hash = ?')
+    .bind(hash).first<{ userId: string; email: string }>();
+  const used = await env.DB.prepare('UPDATE email_tokens SET expires_at = 0 WHERE token_hash = ? AND purpose = ? AND expires_at > ?').bind(hash, purpose, Date.now()).run();
+  return used.meta.changes ? owner : null;
 }

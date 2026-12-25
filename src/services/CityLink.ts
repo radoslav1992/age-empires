@@ -32,11 +32,14 @@ export class CityLink {
   }
 
   /** Sends everything that is waiting, then makes a request of its own that changes the city. */
-  async call(path: 'battle' | 'checkout', body: object): Promise<void> {
-    await this.exclusive(async () => {
+  async call<T extends CityReply>(path: 'battle' | 'checkout' | 'order', body: object): Promise<T> {
+    return this.exclusive(async () => {
       await this.sendAll();
       try {
-        this.accept(await api<CityReply>(path, { city: this.userId, rev: this.rev, ...body }));
+        const reply = await api<T>(path, { city: this.userId, rev: this.rev, ...body });
+        // Opening a payment page changes nothing in the city.
+        if (reply.rev) this.accept(reply);
+        return reply;
       } catch (err) {
         if (err instanceof ApiError && err.city) this.accept(err.city);
         throw err;
@@ -44,7 +47,7 @@ export class CityLink {
     });
   }
 
-  startBattle(province: string, army: Army): Promise<void> { return this.call('battle', { province, army }); }
+  async startBattle(province: string, army: Army): Promise<void> { await this.call('battle', { province, army }); }
 
   /** Finishes sending and then ignores further actions, before the page reloads into another city. */
   async close(): Promise<void> {

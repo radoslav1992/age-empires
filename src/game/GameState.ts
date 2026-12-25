@@ -3,6 +3,9 @@ import type { GameState, PlacedBuilding } from './types';
 
 export const SAVE_VERSION = 1;
 
+/** Days since 1970, in UTC, so the browser and the server agree on when a day starts. */
+export const dayOf = (t: number) => Math.floor(t / 86_400_000);
+
 export const plotKey = (px: number, py: number) => `${px},${py}`;
 
 export function createNewState(now: number): GameState {
@@ -29,6 +32,8 @@ export function createNewState(now: number): GameState {
     conquered: [], battle: null, quest: 0, questFrom: 0,
     stats: { huts: 0, roads: 0, collected: 0, workshops: 0, productions: 0, culture: 0, techs: 0, trained: 0, conquered: 0, bronze: 0, raids: 0 },
     themes: { owned: ['classic', 'valley'], townhall: 'classic', biome: 'valley' },
+    // The first gift waits for the second day, so it is a reason to come back.
+    daily: { day: dayOf(now), streak: 0 },
     lastSeen: now,
   };
 }
@@ -44,5 +49,6 @@ export function upgradeState(data: GameState): GameState {
     army: { ...base.army, ...data.army },
     stats: { ...base.stats, ...data.stats },
     themes: { ...base.themes, ...data.themes },
+    daily: { ...base.daily, ...data.daily },
   };
 }

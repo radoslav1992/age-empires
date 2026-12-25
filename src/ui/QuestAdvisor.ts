@@ -9,7 +9,7 @@ export class QuestAdvisor {
   private open = window.innerWidth >= 640;
 
   constructor(parent: HTMLElement, private game: Game, private onClaim: () => void) {
-    this.root = el('<aside class="quest panel pointer-events-auto absolute left-2 z-10 w-[min(17.5rem,calc(100vw-1rem))] px-3.5 pt-4 pb-3 sm:left-4" aria-label="Quest advisor"></aside>');
+    this.root = el('<aside class="quest panel pointer-events-auto absolute left-2 z-10 w-[min(17.5rem,calc(100vw-4.75rem))] px-3.5 pt-4 pb-3 sm:left-4" aria-label="Quest advisor"></aside>');
     this.view = new LiveView(this.root);
     onAct(this.root, (act) => {
       if (act === 'toggle') { this.open = !this.open; this.render(); }
