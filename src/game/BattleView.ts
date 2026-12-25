@@ -1,7 +1,8 @@
 import * as THREE from 'three';
-import { materials, modelToGroup } from '../assets/materials';
+import { materials, modelToGroup, time as sharedTime } from '../assets/materials';
 import type { Model, Slot } from '../assets/MeshKit';
-import { BIOMES, rockModel, treeModels } from '../assets/terrain';
+import { GroundMap, groundMaterial, hexMaterial } from '../assets/ground';
+import { BIOMES, rockModel, terrainHash, treeModels, tuftModel } from '../assets/terrain';
 import { unitModel } from '../assets/units';
 import type { AudioEngine } from '../audio/AudioEngine';
 import type { Engine, Stage } from './Engine';
@@ -33,18 +34,28 @@ export class BattleView implements Stage, InputTarget {
   private width = 1;
   private height = 1;
   private ownGeometry: THREE.BufferGeometry[] = [];
+  private ownMaterials: THREE.Material[] = [];
+  private plan = new GroundMap();
 
   constructor(readonly battle: HexBattleEngine, private engine: Engine, private audio: AudioEngine, biome: string) {
     const p = BIOMES[biome] ?? BIOMES.valley;
-    this.scene.background = new THREE.Color('#2b5f66');
+    this.scene.background = new THREE.Color(p.wild);
     engine.addLights(this.scene, 9);
 
-    const hex = this.own(new THREE.CylinderGeometry(R * 0.97, R * 0.9, 0.3, 6));
-    const tiles = new THREE.InstancedMesh(hex, new THREE.MeshStandardMaterial({ roughness: 0.92 }), COLS * ROWS);
+    // `rim` runs from 0 in the middle of a hex to 1 at its edge; the sides are marked 2.
+    const hex = this.own(new THREE.CylinderGeometry(R, R * 1.06, 0.3, 6).toNonIndexed());
+    const at = hex.getAttribute('position'), rim = new Float32Array(at.count);
+    for (let i = 0; i < at.count; i += 3) {
+      const flat = at.getY(i) === at.getY(i + 1) && at.getY(i) === at.getY(i + 2);
+      for (let j = i; j < i + 3; j++) rim[j] = flat ? Math.min(1, Math.hypot(at.getX(j), at.getZ(j)) / R) : 2;
+    }
+    hex.setAttribute('rim', new THREE.BufferAttribute(rim, 1));
+    const tiles = new THREE.InstancedMesh(hex, this.ownMaterial(hexMaterial()), COLS * ROWS);
     tiles.receiveShadow = tiles.castShadow = true;
     const m = new THREE.Matrix4();
     const c = new THREE.Color();
-    const colors = { plain: p.tile[0], forest: p.leaves[2], hill: '#c9b06a', rock: '#8d8b86' };
+    const colors = { plain: p.lawn, forest: p.wild, hill: p.dry, rock: p.dirt };
+    const upright = engine.height > engine.width;
     const trees: THREE.Matrix4[] = [], rocks: THREE.Matrix4[] = [], bumps: THREE.Matrix4[] = [];
     for (let r = 0; r < ROWS; r++) for (let col = 0; col < COLS; col++) {
       const t = battle.terrainAt({ c: col, r });
@@ -52,18 +63,30 @@ export class BattleView implements Stage, InputTarget {
       const i = r * COLS + col;
       tiles.setMatrixAt(i, m.makeTranslation(w.x, w.y - 0.15, w.z));
       tiles.setColorAt(i, c.set(colors[t]).multiplyScalar(0.96 + ((col * 7 + r * 13) % 5) * 0.02));
-      if (t === 'forest') for (const [ox, oz, s] of [[-0.3, -0.24, 0.62], [0.32, -0.2, 0.52], [0.02, -0.42, 0.56]]) trees.push(new THREE.Matrix4().makeScale(s, s, s).setPosition(w.x + ox, w.y, w.z + oz));
+      // Trees stand behind the soldiers. On upright screens the board is seen from its left side, so behind is to the right.
+      if (t === 'forest') for (const [ox, oz, s] of [[-0.3, -0.24, 0.62], [0.32, -0.2, 0.52], [0.02, -0.42, 0.56]]) trees.push(new THREE.Matrix4().makeScale(s, s, s).setPosition(w.x + (upright ? -oz : ox), w.y, w.z + (upright ? ox : oz)));
       if (t === 'rock') for (const [ox, oz, s] of [[-0.12, 0.05, 1.5], [0.2, -0.16, 1.1]]) rocks.push(new THREE.Matrix4().makeScale(s, s * 1.4, s).setPosition(w.x + ox, w.y, w.z + oz));
       if (t === 'hill') bumps.push(new THREE.Matrix4().makeScale(0.5, 0.4, 0.5).setPosition(w.x - 0.34, w.y, w.z - 0.24));
     }
-    // Tray under the board, like a tabletop diorama.
-    const tray = new THREE.Mesh(this.own(new THREE.BoxGeometry(COLS * W + 1.5, 0.3, ROWS * R * 1.5 + 1.3)), new THREE.MeshStandardMaterial({ color: '#7a5232', roughness: 0.8 }));
-    tray.position.y = -0.46;
-    tray.receiveShadow = true;
-    this.scene.add(tiles, tray);
+    // The field runs on past the hexes into open country with woods around it.
+    this.plan.update({ open: () => false, buildings: [], roads: [] });
+    const field = new THREE.Mesh(this.own(new THREE.PlaneGeometry(60, 60).rotateX(-Math.PI / 2)), this.ownMaterial(groundMaterial(p, this.plan.texture)));
+    field.position.y = -0.012;
+    field.receiveShadow = true;
+    this.scene.add(tiles, field);
+    const bx = (COLS * W) / 2, bz = (ROWS * R * 1.5) / 2;
+    const tufts: THREE.Matrix4[] = [];
+    for (let i = 0; i < 420; i++) {
+      const x = (terrainHash(i, 11) - 0.5) * 30, z = (terrainHash(i, 12) - 0.5) * 26;
+      const out = Math.max(Math.abs(x) - bx, Math.abs(z) - bz);
+      const s = 0.8 + terrainHash(i, 13) * 0.6, turn = new THREE.Matrix4().makeRotationY(i);
+      if (out > 0.15) tufts.push(new THREE.Matrix4().makeScale(s, s, s).multiply(turn).setPosition(x, 0, z));
+      // Kept back from the two edges the camera looks over.
+      if (i < 170 && out > 0.9 && z < bz + 0.2 && x > -bx - 0.2) (terrainHash(i, 14) < 0.12 ? rocks : trees).push(new THREE.Matrix4().makeScale(s, s, s).multiply(turn).setPosition(x, 0, z));
+    }
+    this.instanced(tuftModel(p), tufts);
     const treeSet = treeModels(p);
-    this.instanced(treeSet[0], trees.filter((_, i) => i % 2 === 0));
-    this.instanced(treeSet[3], trees.filter((_, i) => i % 2 === 1));
+    treeSet.forEach((tree, kind) => this.instanced(tree, trees.filter((_, i) => i % treeSet.length === kind)));
     this.instanced(rockModel(p), [...rocks, ...bumps]);
 
     const disc = this.own(new THREE.CylinderGeometry(R * 0.86, R * 0.86, 0.02, 6));
@@ -154,7 +177,8 @@ export class BattleView implements Stage, InputTarget {
     this.camera.updateProjectionMatrix();
   }
 
-  update(dt: number): void {
+  update(dt: number, time: number): void {
+    sharedTime.value = time;
     if (this.tweens.active) this.engine.invalidateShadows();
     this.tweens.update(dt * (this.auto ? 2 : 1));
     this.particles.update(dt);
@@ -163,7 +187,9 @@ export class BattleView implements Stage, InputTarget {
 
   dispose(): void {
     this.closed = true;
+    this.plan.texture.dispose();
     this.ownGeometry.forEach((g) => g.dispose());
+    this.ownMaterials.forEach((m) => m.dispose());
     this.scene.traverse((o) => { if (o instanceof THREE.InstancedMesh) o.dispose(); if (o instanceof THREE.DirectionalLight) o.shadow.dispose(); });
   }
 
@@ -269,6 +295,7 @@ export class BattleView implements Stage, InputTarget {
   // --- Helpers -------------------------------------------------------------------------
 
   private own<T extends THREE.BufferGeometry>(g: T): T { this.ownGeometry.push(g); return g; }
+  private ownMaterial<T extends THREE.Material>(m: T): T { this.ownMaterials.push(m); return m; }
 
   private world(h: Hex): THREE.Vector3 {
     const y = this.battle.terrainAt(h) === 'hill' ? 0.2 : 0;
@@ -302,8 +329,8 @@ export class BattleView implements Stage, InputTarget {
     const spots = [[0.2, 0], [-0.17, 0.23], [-0.17, -0.23]];
     const figures = spots.map(([x, z]) => {
       const f = modelToGroup(unitModel(u.type, u.side));
-      f.position.set(x, 0.03, z);
-      f.scale.setScalar(0.82);
+      f.position.set(x, 0, z);
+      f.scale.setScalar(0.94);
       root.add(f);
       return f;
     });

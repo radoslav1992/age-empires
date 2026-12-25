@@ -79,7 +79,7 @@ export class BuildDrawer {
     return `
       <button class="btn w-44 shrink-0 disabled:opacity-75 flex-col items-stretch justify-start gap-1 p-2.5 text-left short:w-60 ${d.premium ? 'btn-gem' : ''}" data-act="pick" data-arg="${d.id}" ${why ? 'disabled' : ''}>
         <span class="flex flex-col short:flex-row short:gap-2">
-          <img src="${buildingThumb(d.id, g.state.era)}" alt="" class="mx-auto h-24 w-24 short:mx-0 short:h-16 short:w-16 ${unlocked ? '' : 'opacity-40 grayscale'}" />
+          <img src="${buildingThumb(d.id, g.state.era)}" alt="" class="niche mx-auto h-24 w-24 short:mx-0 short:h-16 short:w-16 ${unlocked ? '' : 'opacity-40 grayscale'}" />
           <span class="grow">
             <span class="flex justify-between gap-2"><span>${d.name}</span><span class="text-mist font-normal">${d.w}×${d.h}</span></span>
             <span class="mt-1 flex flex-wrap gap-x-2.5 text-sm font-normal">${facts.join('')}</span>

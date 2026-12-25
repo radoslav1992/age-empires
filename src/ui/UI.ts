@@ -1,5 +1,4 @@
 import { buildingThumb, unitThumb } from '../assets/thumbnails';
-import { eraFrieze } from '../assets/textures';
 import type { AudioEngine } from '../audio/AudioEngine';
 import { BattleView } from '../game/BattleView';
 import type { CityController } from '../game/CityController';
@@ -28,6 +27,7 @@ import { QuestAdvisor } from './QuestAdvisor';
 import { ShopModal } from './ShopModal';
 import { TechTreeModal } from './TechTreeModal';
 import { WorldOverlay } from './WorldOverlay';
+import { applyTheme } from './theme';
 
 export interface UIDeps {
   root: HTMLElement; game: Game; engine: Engine; view: CityView; input: InputController; controller: CityController;
@@ -77,7 +77,7 @@ export class UI {
       this.layout();
     };
     this.listen();
-    this.setFrieze(game.state.era);
+    applyTheme(game.state.era);
     this.hud.setMuted(audio.muted);
     window.addEventListener('keydown', (e) => this.key(e));
     root.addEventListener('contextmenu', (e) => e.preventDefault());
@@ -119,7 +119,7 @@ export class UI {
     bus.on('questReady', () => audio.play('quest'));
     bus.on('conquered', (id) => this.campaign.isOpen && this.toast(`${id === 'citadel' ? 'The continent is yours' : id === 'crown' ? 'The far shore is yours' : 'The treaty is signed'}. Reward delivered`, 'good'));
     bus.on('era', (era) => {
-      this.setFrieze(era);
+      applyTheme(era);
       this.tech.close();
       this.select(null);
       audio.play('era');
@@ -270,7 +270,7 @@ export class UI {
   // --- Notices --------------------------------------------------------------------------------
 
   private toast(text: string, tone: 'good' | 'bad' | 'info'): void {
-    const color = tone === 'bad' ? '#842a1d' : tone === 'good' ? '#3f6b22' : '#0e262d';
+    const color = tone === 'bad' ? '#842a1d' : tone === 'good' ? '#3f6b22' : 'var(--color-abyss)';
     const n = el(`<div class="rounded-lg px-4 py-2.5 text-center font-semibold" style="background:${color};box-shadow:0 4px 14px rgb(8 26 32 / .4);animation:rise .18s ease-out">${text}</div>`);
     while (this.toasts.children.length > 1) this.toasts.firstElementChild!.remove();
     this.toasts.append(n);
@@ -301,7 +301,4 @@ export class UI {
       <p class="mt-3 text-sm text-mist">Drag across the floating icons to harvest it.</p>`, 'Enter the city');
   }
 
-  private setFrieze(era: Era): void {
-    document.documentElement.style.setProperty('--frieze', `url(${eraFrieze(era)})`);
-  }
 }

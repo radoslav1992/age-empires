@@ -3,7 +3,6 @@ import type { Era, UnitId } from '../game/types';
 import { buildingModel } from './buildings';
 import { modelToGroup } from './materials';
 import { MeshKit, type Model } from './MeshKit';
-import { roadTexture } from './textures';
 import { unitModel } from './units';
 
 const SIZE = 192;
@@ -17,8 +16,8 @@ function getStudio() {
   renderer.toneMapping = THREE.ACESFilmicToneMapping;
   renderer.toneMappingExposure = 1.2;
   const scene = new THREE.Scene();
-  scene.add(new THREE.HemisphereLight(0xe6f3ff, 0xc79a63, 2.1));
-  const sun = new THREE.DirectionalLight(0xffdfae, 3.2);
+  scene.add(new THREE.HemisphereLight(0xdbe8f5, 0xb09468, 1.7));
+  const sun = new THREE.DirectionalLight(0xffdba6, 3.9);
   sun.position.set(-4, 7, 5);
   scene.add(sun);
   const camera = new THREE.OrthographicCamera(-1, 1, 1, -1, 0.1, 60);
@@ -32,10 +31,19 @@ function snap(key: string, make: () => THREE.Object3D, dir: THREE.Vector3): stri
   const obj = make();
   scene.add(obj);
   const sphere = new THREE.Box3().setFromObject(obj).getBoundingSphere(new THREE.Sphere());
-  const r = sphere.radius * 0.94;
-  Object.assign(camera, { left: -r, right: r, top: r, bottom: -r });
   camera.position.copy(sphere.center).addScaledVector(dir, 20);
   camera.lookAt(sphere.center);
+  camera.updateMatrixWorld();
+  // Frame what is really drawn, so small and tall things both fill their picture.
+  const box = new THREE.Box2(), v = new THREE.Vector3(), p = new THREE.Vector2();
+  obj.updateMatrixWorld(true);
+  obj.traverse((o) => {
+    if (!(o instanceof THREE.Mesh)) return;
+    const at = (o.geometry as THREE.BufferGeometry).getAttribute('position');
+    for (let i = 0; i < at.count; i++) { v.fromBufferAttribute(at, i).applyMatrix4(o.matrixWorld).applyMatrix4(camera.matrixWorldInverse); box.expandByPoint(p.set(v.x, v.y)); }
+  });
+  const mid = box.getCenter(new THREE.Vector2()), size = box.getSize(new THREE.Vector2()), r = Math.max(size.x, size.y) * 0.52;
+  Object.assign(camera, { left: mid.x - r, right: mid.x + r, top: mid.y + r, bottom: mid.y - r });
   camera.updateProjectionMatrix();
   renderer.render(scene, camera);
   const url = renderer.domElement.toDataURL('image/png');
@@ -49,7 +57,7 @@ const ISO = new THREE.Vector3(1, 0.95, 1).normalize();
 /** Renders the real 3D model to an image, so menus always match the city. */
 export function buildingThumb(id: string, era: Era, theme = 'classic', level = 3): string {
   if (id === 'road') {
-    return snap(`road:${era}`, () => new THREE.Mesh(new THREE.BoxGeometry(1, 0.18, 1), new THREE.MeshStandardMaterial({ map: roadTexture(era), roughness: 0.9 })), ISO);
+    return snap(`road:${era}`, () => modelToGroup(new MeshKit().box(1.4, 0.14, 1.4, 0, 0, 0, ['#b08e60', '#b3a68c', '#a3a39f'][era], { tex: (['earth', 'cobble', 'paving'] as const)[era] }).build()), ISO);
   }
   const key = id === 'townhall' ? `${id}:${era}:${theme}` : `${id}:${level}`;
   return snap(key, () => modelToGroup(buildingModel(id, { era, theme, level })), ISO);

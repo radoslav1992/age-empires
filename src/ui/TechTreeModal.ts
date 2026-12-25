@@ -38,7 +38,7 @@ export class TechTreeModal extends Modal {
       const a = pos(TECHS.find((x) => x.id === r)!), b = pos(t);
       const x1 = a.x + W, y1 = a.y + H / 2, x2 = b.x, y2 = b.y + H / 2, mx = (x1 + x2) / 2;
       const on = this.game.state.techs[r]?.done;
-      return `<path d="M${x1} ${y1}C${mx} ${y1} ${mx} ${y2} ${x2} ${y2}" fill="none" stroke="${on ? '#f4b73b' : '#35666a'}" stroke-width="4"/>`;
+      return `<path d="M${x1} ${y1}C${mx} ${y1} ${mx} ${y2} ${x2} ${y2}" fill="none" stroke="${on ? '#f4b73b' : 'var(--color-seam)'}" stroke-width="4"/>`;
     })).join('');
     const bands = ERAS.map((e, i) => `<div class="absolute top-0 bottom-0 ${i % 2 ? '' : 'bg-abyss/40'} rounded-lg px-4 pt-1.5 font-display text-lg ${i <= this.game.state.era ? 'text-gilt' : 'text-mist'}" style="left:${i * 3 * CW}px;width:${3 * CW}px">${e.name}</div>`).join('');
     this.paint(`
@@ -64,10 +64,10 @@ export class TechTreeModal extends Modal {
       : st === 'funded' ? `<button class="btn btn-gold min-h-10 w-full gap-3 px-1 py-1 text-sm" data-act="unlock" data-arg="${t.id}">Unlock ${costHtml(t.cost)}</button>`
       : `<button class="btn min-h-10 w-full px-1 py-1 text-sm" data-act="invest" data-arg="${t.id}" ${g.state.rp ? '' : 'disabled'}>Invest <span class="amount">${icons.rp}${Math.min(g.state.rp, t.rp - got) || t.rp - got}</span></button>`;
     return `
-      <div class="absolute flex flex-col rounded-lg p-2.5 ${st === 'locked' ? 'bg-lagoon opacity-75' : 'bg-tile'}" style="left:${p.x}px;top:${p.y}px;width:${W}px;height:${H}px;box-shadow:0 0 0 2px ${st === 'done' ? '#f4b73b' : st === 'locked' ? '#35666a' : '#a9c6bf'}">
+      <div class="card absolute flex flex-col rounded-lg p-2.5 ${st === 'locked' ? 'bg-lagoon opacity-75' : 'bg-tile'}" style="left:${p.x}px;top:${p.y}px;width:${W}px;height:${H}px;box-shadow:0 0 0 2px ${st === 'done' ? '#f4b73b' : st === 'locked' ? 'var(--color-seam)' : 'var(--color-mist)'}">
         <div class="flex gap-2">
           <div class="min-w-0 grow"><div class="font-semibold leading-tight">${t.name}</div><div class="mt-0.5 text-[0.8rem] leading-tight text-mist">${t.effect}</div></div>
-          ${art ? `<img src="${art}" alt="" class="-mr-1 -mt-1 h-14 w-14 shrink-0" />` : `<span class="text-3xl">${t.expansion ? icons.land : t.bonus?.attack ? icons.sword : t.bonus?.coins ? icons.coins : icons.supplies}</span>`}
+          ${art ? `<img src="${art}" alt="" class="niche -mr-1 -mt-1 h-14 w-14 shrink-0" />` : `<span class="text-3xl">${t.expansion ? icons.land : t.bonus?.attack ? icons.sword : t.bonus?.coins ? icons.coins : icons.supplies}</span>`}
         </div>
         <div class="mt-auto mb-2 flex gap-[3px]" title="${got} of ${t.rp} points">${pips}</div>
         ${foot}
