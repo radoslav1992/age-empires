@@ -1,7 +1,7 @@
-import { BUILDINGS, PLOTS } from './data';
+import { armyOf, BUILDINGS, PLOTS } from './data';
 import type { GameState, PlacedBuilding } from './types';
 
-export const SAVE_VERSION = 3;
+export const SAVE_VERSION = 4;
 
 /** The city starts with three by three plots. */
 export const START_PLOTS = 9;
@@ -31,7 +31,7 @@ export function createNewState(now: number): GameState {
     coins: 500, supplies: 60, diamonds: 60, rp: 4, rpAnchor: now, era: 0,
     techs: {}, plots, expansionTokens: 0, coinExpansions: 0,
     buildings, nextId: id,
-    army: { club: 0, spear: 0, archer: 0, heavy: 0 },
+    army: armyOf(() => 0),
     conquered: [], battle: null, quest: 0, questFrom: 0,
     stats: { huts: 0, roads: 0, collected: 0, workshops: 0, productions: 0, culture: 0, techs: 0, trained: 0, conquered: 0, bronze: 0, raids: 0, hurried: 0 },
     themes: { owned: ['classic', 'valley'], townhall: 'classic', biome: 'valley' },
@@ -54,12 +54,15 @@ export function upgradeState(data: GameState): GameState {
   let { quest } = data;
   if (data.version < 2) quest = questFromV1(quest);
   if (data.version < 3) quest = questFromV2(quest);
+  // Version 3 ended before the Renaissance. Players in the decrees go to its first quest.
+  if (data.version < 4) quest = Math.min(37, quest);
   return {
     ...base, ...data,
     version: SAVE_VERSION,
     quest,
     buildings: data.buildings.filter((b) => BUILDINGS[b.def]).map((b) => ({ ...b, raising: b.raising ?? null, turn: b.turn ?? 0 })),
     army: { ...base.army, ...data.army },
+    battle: data.battle && { ...data.battle, army: { ...base.army, ...data.battle.army } },
     stats: { ...base.stats, ...data.stats },
     themes: { ...base.themes, ...data.themes },
     daily: { ...base.daily, ...data.daily },

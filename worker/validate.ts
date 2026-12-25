@@ -1,5 +1,5 @@
 import type { Action, TimedAction } from '../src/game/actions';
-import { BUILDINGS, THEMES, UNIT_IDS } from '../src/game/data';
+import { armyOf, BUILDINGS, THEMES, UNIT_IDS } from '../src/game/data';
 import type { Army, UnitId } from '../src/game/types';
 
 const int = (v: unknown): v is number => Number.isSafeInteger(v) && (v as number) >= 0;
@@ -39,6 +39,6 @@ export function parseTimed(raw: unknown): TimedAction | null {
 
 export function parseArmy(raw: unknown): Army | null {
   const a = (raw ?? {}) as Record<string, unknown>;
-  const { club, spear, archer, heavy } = a;
-  return int(club) && int(spear) && int(archer) && int(heavy) ? { club, spear, archer, heavy } : null;
+  // A page opened before a unit was added does not mention it.
+  return UNIT_IDS.every((u) => a[u] === undefined || int(a[u])) ? armyOf((u) => (a[u] as number | undefined) ?? 0) : null;
 }

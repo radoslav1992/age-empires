@@ -8,6 +8,8 @@ import { icons } from './icons';
 import { Modal } from './Modal';
 
 const CW = 236, CH = 164, W = 196, H = 144, TOP = 36;
+/** The columns each age covers: the first and one past the last. */
+const BANDS = ERAS.map((_, era) => { const cols = TECHS.filter((t) => t.era === era).map((t) => t.col); return [Math.min(...cols), Math.max(...cols) + 1]; });
 
 export class TechTreeModal extends Modal {
   constructor(parent: HTMLElement, private game: Game, audio: AudioEngine) {
@@ -26,7 +28,7 @@ export class TechTreeModal extends Modal {
     super.open();
     this.render();
     const s = this.body.querySelector('[data-scroll]')!;
-    s.scrollLeft = this.game.state.era * 3 * CW;
+    s.scrollLeft = BANDS[this.game.state.era][0] * CW;
   }
 
   render(): void {
@@ -40,7 +42,7 @@ export class TechTreeModal extends Modal {
       const on = this.game.state.techs[r]?.done;
       return `<path d="M${x1} ${y1}C${mx} ${y1} ${mx} ${y2} ${x2} ${y2}" fill="none" stroke="${on ? '#f4b73b' : 'var(--color-seam)'}" stroke-width="4"/>`;
     })).join('');
-    const bands = ERAS.map((e, i) => `<div class="absolute top-0 bottom-0 ${i % 2 ? '' : 'bg-abyss/40'} rounded-lg px-4 pt-1.5 font-display text-lg ${i <= this.game.state.era ? 'text-gilt' : 'text-mist'}" style="left:${i * 3 * CW}px;width:${3 * CW}px">${e.name}</div>`).join('');
+    const bands = ERAS.map((e, i) => `<div class="absolute top-0 bottom-0 ${i % 2 ? '' : 'bg-abyss/40'} rounded-lg px-4 pt-1.5 font-display text-lg ${i <= this.game.state.era ? 'text-gilt' : 'text-mist'}" style="left:${BANDS[i][0] * CW}px;width:${(BANDS[i][1] - BANDS[i][0]) * CW}px">${e.name}</div>`).join('');
     this.paint(`
       <p class="mb-3 flex flex-wrap items-center gap-x-4 text-sm text-mist"><span class="amount text-lg text-lime">${icons.rp}${this.game.state.rp}/${this.game.resources.rpCap()} points</span>Invest points, then pay gold and supplies to unlock.</p>
       <div class="scroll overflow-x-auto pb-2" data-scroll>

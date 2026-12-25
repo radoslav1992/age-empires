@@ -9,7 +9,7 @@ export class CampaignMap {
   constructor(private state: GameState, private bus: EventBus, private resources: ResourceManager) {}
 
   province(id: string): ProvinceDef | undefined {
-    return id === RAIDERS ? raiders(this.state.stats.raids) : PROVINCES.find((p) => p.id === id);
+    return id === RAIDERS ? raiders(this.state.stats.raids, this.state.era) : PROVINCES.find((p) => p.id === id);
   }
 
   status(p: ProvinceDef): ProvinceStatus {

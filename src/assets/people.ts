@@ -51,6 +51,7 @@ const HOLD = (side: number): [V3, V3] => [[0.02, 0.38, side * 0.13], [0.12, 0.38
 const DRESS: Record<Era, [string, string, string][]> = {
   0: [['#a27c55', '#8f6b48', '#c2965f'], ['#8a6a4a', '#7a5a3e', '#8d4a34'], ['#b8976a', '#9a7850', '#6d5a45'], ['#94704b', '#a58457', '#5f6b52']],
   1: [['#dccfb4', '#c9b893', '#a1573c'], ['#a4553c', '#b8663f', '#e0d4ba'], ['#4a7284', '#3f6476', '#dccfb4'], ['#c9a45c', '#b8924c', '#7c3b2c']],
+  3: [['#8a5a3c', '#5f4433', '#d9c7a2'], ['#7d2f45', '#5d2436', '#efe3cb'], ['#3f6b5c', '#2f5147', '#d8b46a'], ['#3b4f73', '#2c3b57', '#c9a35a']],
   2: [['#6b4a3a', '#54402f', '#c9b48e'], ['#46586b', '#39485a', '#cfc2a8'], ['#7a3a32', '#5e2e29', '#d8c9a8'], ['#5f6b45', '#4c5638', '#b99a6a']],
 };
 export const TOWNSFOLK_KINDS = 4;
@@ -62,7 +63,7 @@ export function townsperson(era: Era, kind: number): Model {
   const skin = ['#d9a47a', '#b57f58', '#e0b38c', '#8f5f42'][kind], hair = ['#3a271b', '#1f1713', '#7a5230', '#a9a39a'][kind];
   k.at(0, 0, 0, 0, () => {
     body(k, {
-      skin, hair, tunic, skirt, legs: era === 2 ? '#4b4038' : skin, long: kind === 1 || kind === 3, beard: kind === 3 || kind === 0, stride: 0,
+      skin, hair, tunic, skirt, legs: era >= 2 ? '#4b4038' : skin, long: kind === 1 || kind === 3, beard: kind === 3 || kind === 0, stride: 0,
       right: kind === 0 ? [[0.03, 0.46, 0.17], [0.03, 0.6, 0.13]] : kind === 3 ? HOLD(1) : HANG(1), left: kind === 1 ? HOLD(-1) : HANG(-1), sleeve: era === 0 ? undefined : tunic,
     });
     k.box(0.13, 0.022, 0.175, 0, 0.345, 0, '#4a3423');

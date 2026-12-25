@@ -57,7 +57,7 @@ const ISO = new THREE.Vector3(1, 0.95, 1).normalize();
 /** Renders the real 3D model to an image, so menus always match the city. */
 export function buildingThumb(id: string, era: Era, theme = 'classic', level = 3): string {
   if (id === 'road') {
-    return snap(`road:${era}`, () => modelToGroup(new MeshKit().box(1.4, 0.14, 1.4, 0, 0, 0, ['#b08e60', '#b3a68c', '#a3a39f'][era], { tex: (['earth', 'cobble', 'paving'] as const)[era] }).build()), ISO);
+    return snap(`road:${era}`, () => modelToGroup(new MeshKit().box(1.4, 0.14, 1.4, 0, 0, 0, ['#b08e60', '#b3a68c', '#a3a39f', '#b28a6c'][era], { tex: (['earth', 'cobble', 'paving', 'brick'] as const)[era] }).build()), ISO);
   }
   const key = id === 'townhall' ? `${id}:${era}:${theme}` : `${id}:${level}`;
   return snap(key, () => modelToGroup(buildingModel(id, { era, theme, level })), ISO);

@@ -31,6 +31,7 @@ const SMOKE: Record<string, [number, number, number][]> = {
   foundry: [[0.88, 2.1, -0.5], [1.22, 1.58, -0.3]],
   townhouse: [[-0.62, 2.55, -0.5]],
   hut: [[-0.2, 1.3, -0.2]],
+  merchant: [[-0.62, 2.36, -0.5], [0.3, 2.04, -0.6]],
 };
 
 const UP = new THREE.Vector3(0, 1, 0);

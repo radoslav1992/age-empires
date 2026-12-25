@@ -154,7 +154,7 @@ export class InfoSheet {
         </button>`).join('')}</div>
         <p class="mt-2 text-sm text-mist">${b.recipe === null ? 'Choose how long each batch takes. Work repeats until you change it.' : '<span data-live="next"></span>'}</p>`;
     } else if (def.trains) {
-      body = `<div class="grid gap-2 sm:grid-cols-${Math.min(def.trains.length, 3)}">${def.trains.map((id) => {
+      body = `<div class="grid gap-2 ${def.trains.length > 2 ? 'min-[28rem]:grid-cols-2' : ''} sm:grid-cols-${def.trains.length === 4 ? 2 : def.trains.length}">${def.trains.map((id) => {
         const u = UNITS[id];
         const open = g.buildings.unitUnlocked(id);
         return `<button class="btn justify-start gap-2 px-2 text-left" data-act="train" data-arg="${id}" ${open && b.queue.length < QUEUE_LIMIT ? '' : 'disabled'}>
@@ -206,7 +206,7 @@ export class InfoSheet {
       sellable ? `<button class="btn ${this.confirmSell ? 'btn-red' : ''}" data-act="sell">${this.confirmSell ? `Confirm sale ${refund.coins || refund.supplies ? costHtml(refund) : '(no refund)'}` : 'Sell'}</button>` : '',
     ].join('');
     const title = def.category === 'townhall' ? ERAS[s.era].townHall : def.name;
-    const sub = def.category === 'townhall' ? `${def.blurb} ${s.era < 2 ? `Research ${TECHS.find((t) => t.advanceTo === s.era + 1)!.name} to enter the ${ERAS[s.era + 1].name}.` : ''}` : def.blurb;
+    const sub = def.category === 'townhall' ? `${def.blurb} ${ERAS[s.era + 1] ? `Research ${TECHS.find((t) => t.advanceTo === s.era + 1)!.name} to enter the ${ERAS[s.era + 1].name}.` : ''}` : def.blurb;
     return [`
       ${this.header(`<img src="${buildingThumb(def.id, s.era, s.themes.townhall, b.level)}" alt="" class="h-16 w-16 short:h-12 short:w-12" />`, title, sub)}
       <div class="mt-2.5">${body}</div>

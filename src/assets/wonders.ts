@@ -2,7 +2,8 @@ import * as THREE from 'three';
 import type { Builder } from './buildings';
 import { bush, cypress } from './foliage';
 import type { MeshKit, Opts } from './MeshKit';
-import { C, barrel, crate, doorAt, onWall, pot, sack, windowAt } from './parts';
+import { archAt, C, barrel, crate, doorAt, onWall, pot, sack, windowAt, type Side } from './parts';
+import { limb } from './people';
 
 const TAU = Math.PI * 2;
 const GOLD: Opts = { slot: 'metal' };
@@ -90,13 +91,14 @@ export const WONDERS: Record<string, Builder> = {
     for (const x of [-0.42, 0.42]) windowAt(k, x, y0 + 0.26, 0.105, 'z', 0.15, 0.32, { lit: true });
     // Tall windows light the desks from the side.
     const bays = level >= 2 ? [-0.95, -0.72] : [-0.95, -0.6, -0.25];
-    for (const z of bays) onWall(k, 1.0, y0 + 0.2, z, 'x', () => { k.box(0.17, 0.42, 0.02, 0, 0, 0.004, C.glass, { rough: 0.1 }).box(0.23, 0.04, 0.05, 0, 0.42, 0.01, C.marble, { tex: 'plain' }).box(0.23, 0.03, 0.06, 0, -0.03, 0.012, C.marble, { tex: 'plain' }); for (const s of [-1, 1]) k.box(0.03, 0.42, 0.035, s * 0.1, 0, 0.01, C.marble, { tex: 'plain' }); });
+    const tall: [number, number, Side][] = [...bays.flatMap((z): [number, number, Side][] => [[1.0, z, 'x'], [-1.0, z, '-x']]), ...[-0.72, -0.36, 0, 0.36, 0.72].map((x): [number, number, Side] => [x, -1.1, '-z'])];
+    for (const [x, z, side] of tall) onWall(k, x, y0 + 0.2, z, side, () => { k.box(0.17, 0.42, 0.02, 0, 0, 0.004, C.glass, { rough: 0.1 }).box(0.23, 0.04, 0.05, 0, 0.42, 0.01, C.marble, { tex: 'plain' }).box(0.23, 0.03, 0.06, 0, -0.03, 0.012, C.marble, { tex: 'plain' }); for (const s of [-1, 1]) k.box(0.03, 0.42, 0.035, s * 0.1, 0, 0.01, C.marble, { tex: 'plain' }); });
     if (level >= 2) for (const s of [-1, 1]) {
       // Wings for the scroll stores.
       k.box(0.56, 0.52, 1.12, s * 0.94, y0, 0.08, C.plaster).box(0.62, 0.05, 1.18, s * 0.94, y0 + 0.52, 0.08, C.marble, { tex: 'plain' });
       k.gable(1.18, 0.27, 0.62, s * 0.94, y0 + 0.57, 0.08, C.terra, C.plaster, { ry: Math.PI / 2, over: 0.05 });
       windowAt(k, s * 0.94, y0 + 0.16, 0.645, 'z', 0.2, 0.24, { lit: true });
-      if (s > 0) for (const z of [-0.24, 0.08, 0.4]) windowAt(k, 1.225, y0 + 0.16, z, 'x', 0.14, 0.22, { lit: z > 0 });
+      for (const z of [-0.24, 0.08, 0.4]) windowAt(k, s * 1.225, y0 + 0.16, z, s > 0 ? 'x' : '-x', 0.14, 0.22, { lit: z > 0 });
     }
     if (level >= 3) {
       // Rotunda over the main reading room.
@@ -265,5 +267,92 @@ export const WONDERS: Record<string, Builder> = {
     k.at(0, 0.23, 0, 0, () => { barrel(k, 0.52, 0.5, 0.9); barrel(k, -1.24, 0.5); pot(k, -1.08, 0.58); });
     for (const x of [-0.3, 0.3, 0.98]) k.cyl(0.03, 0.036, 0.16, x, 0.2, 0.62, C.woodDark, 7);
     if (level >= 4) for (const [x, z] of [[-1.3, 0.62], [1.02, 0.62]]) pennant(k, x, 0.23, z, 0.9, C.blue);
+  },
+  cathedral(k, level) {
+    const g = grow(level), green = '#6f8a77', gilt = level >= 8, cz = -0.4, R = 0.74, y0 = 0.12;
+    const octagon = (r0: number, r1: number, h: number, y: number, color: string, o: Opts = {}) => k.cyl(r0, r1, h, 0, y, cz, color, 8, { flat: true, ry: Math.PI / 8, ...o });
+    const ap = Math.cos(Math.PI / 8);
+    k.box(2.9, 0.07, 2.9, 0, 0, 0, C.limeDark, { tex: 'paving' }).box(1.62, 0.05, 1.72, 0, 0.07, 0.38, C.marble, { tex: 'ashlar' }); k.box(2.14, 0.05, 1.5, 0, 0.07, -0.68, C.marble, { tex: 'ashlar' });
+    for (let i = 0; i < 3; i++) k.box(1.1 - i * 0.08, 0.03, 0.1, 0, 0.07 + i * 0.02, 1.36 - i * 0.05, C.marble, { tex: 'plain' });
+
+    // Nave. White marble with bands of green, a taller middle and an aisle on each side once they are built.
+    const nave = 1.0, aisles = level >= 2, front = 1.12;
+    k.box(0.76, nave, 1.3, 0, y0, 0.46, C.marble, { tex: 'ashlar' }); for (const y of [0.2, 0.5, 0.8]) k.box(0.77, 0.03, 1.31, 0, y0 + y, 0.46, green, { tex: 'plain' });
+    k.gable(1.26, 0.27, 0.8, 0, y0 + nave, 0.44, C.terra, C.marble, { ry: Math.PI / 2, over: 0.03, tex: 'tile' });
+    if (aisles) for (const s of [-1, 1]) {
+      k.box(0.34, 0.58, 1.26, s * 0.55, y0, 0.46, C.marble, { tex: 'ashlar' }).box(0.35, 0.03, 1.27, s * 0.55, y0 + 0.2, 0.46, green, { tex: 'plain' }).box(0.42, 0.035, 1.3, s * 0.54, y0 + 0.6, 0.46, C.terra, { rz: -s * 0.3, tex: 'tile' });
+      for (const z of [0.16, 0.52, 0.88]) { archAt(k, s * 0.722, y0 + 0.14, z, s > 0 ? 'x' : '-x', 0.13, 0.34, { lit: level >= 5 && z === 0.52 }); archAt(k, s * 0.382, y0 + 0.72, z, s > 0 ? 'x' : '-x', 0.1, 0.2); }
+      for (const z of [-0.02, 0.34, 0.7, 1.05]) k.box(0.06, 0.64, 0.05, s * 0.74, y0, z, C.stoneLight, { tex: 'plain' });
+    } else for (const s of [-1, 1]) for (const z of [0.2, 0.56, 0.92]) archAt(k, s * 0.382, y0 + 0.3, z, s > 0 ? 'x' : '-x', 0.13, 0.4);
+
+    // West front: bare at first, then portals, a rose window and coloured panels.
+    k.box(aisles ? 1.5 : 0.84, 0.66, 0.08, 0, y0, front, C.marble, { tex: 'ashlar' }).box(0.86, nave + 0.08, 0.09, 0, y0, front, C.marble, { tex: 'ashlar' });
+    k.add(new THREE.ExtrudeGeometry(new THREE.Shape([[-0.45, 0], [0.45, 0], [0, 0.36]].map(([x, y]) => new THREE.Vector2(x, y))), { depth: 0.09, bevelEnabled: false }), C.marble, 0, y0 + nave + 0.08, front - 0.045, { tex: 'plain' });
+    for (const s of [-1, 1]) k.box(0.5, 0.035, 0.12, s * 0.22, y0 + nave + 0.25, front, level >= 10 ? C.gold : C.stoneLight, { rz: -s * 0.675, ...(level >= 10 ? GOLD : { tex: 'plain' }) });
+    archAt(k, 0, y0, front + 0.047, 'z', 0.27, 0.46, { fill: C.bronze, frame: C.stoneLight });
+    k.cyl(0.18, 0.18, 0.03, 0, y0 + 0.78, front + 0.05, C.stoneLight, 18, { rx: Math.PI / 2, tex: 'plain' }).cyl(0.145, 0.145, 0.034, 0, y0 + 0.778, front + 0.052, level >= 9 ? '#c8503a' : level >= 3 ? '#38608a' : C.glass, 18, { rx: Math.PI / 2, rough: 0.12 });
+    if (level >= 3) for (let i = 0; i < 6; i++) k.box(0.014, 0.29, 0.012, 0, y0 + 0.648, front + 0.075, C.stoneLight, { rz: (i / 6) * Math.PI, tex: 'plain' });
+    if (aisles) for (const s of [-1, 1]) {
+      archAt(k, s * 0.56, y0, front + 0.042, 'z', 0.19, 0.36, { fill: C.bronze, frame: C.stoneLight });
+      k.add(new THREE.ExtrudeGeometry(new THREE.Shape([[0, 0], [0.32, 0], [0, 0.3]].map(([x, y]) => new THREE.Vector2(x * s, y))), { depth: 0.08, bevelEnabled: false }), C.marble, s * 0.43, y0 + 0.66, front - 0.04, { tex: 'plain' });
+    }
+    if (level >= 3) { for (const y of [0.52, 0.56]) k.box(aisles ? 1.52 : 0.88, 0.022, 0.1, 0, y0 + y, front, y > 0.54 ? green : C.rose, { tex: 'plain' }); for (const x of [-0.42, -0.2, 0.2, 0.42]) k.box(0.05, nave + 0.06, 0.11, x, y0, front, C.stoneLight, { tex: 'plain' }).box(0.022, nave - 0.1, 0.115, x, y0 + 0.05, front, green, { tex: 'plain' }); }
+
+    // The crossing: eight walls waiting for a dome, and three chapels that lean on them.
+    const wall = 1.0 + g * 0.03;
+    octagon(R, R, wall, y0, C.marble, { tex: 'ashlar' }); for (const y of [0.2, 0.5, 0.8]) octagon(R + 0.008, R + 0.008, 0.03, y0 + y, green, { tex: 'plain' }); octagon(R + 0.05, R + 0.03, 0.06, y0 + wall, C.stoneLight, { tex: 'plain' });
+    if (aisles) for (const a of [Math.PI / 2, -Math.PI / 2, Math.PI]) k.at(Math.sin(a) * 0.66, y0, cz + Math.cos(a) * 0.62, a, () => {
+      k.cyl(0.38, 0.38, 0.62, 0, 0, 0, C.marble, 14, { tex: 'ashlar' }).cyl(0.41, 0.4, 0.045, 0, 0.62, 0, C.stoneLight, 14, { tex: 'plain' }).dome(0.37, 0, 0.66, 0, C.terra, 14, { tex: 'tile' }).ball(0.03, 0, 1.05, 0, gilt ? C.gold : C.marble, 1, gilt ? GOLD : { tex: 'plain' });
+      for (const b of [-0.75, 0, 0.75]) k.at(0, 0, 0, b, () => archAt(k, 0, 0.14, 0.385, 'z', 0.13, 0.32, { lit: level >= 7 && !b }));
+    });
+    let y = y0 + wall + 0.06;
+    const drum = level >= 3 ? 0.3 + g * 0.02 : 0, r = R - 0.05;
+    if (drum) {
+      octagon(r, r, drum, y, C.marble, { tex: 'ashlar' }); octagon(r + 0.06, r + 0.03, 0.055, y + drum, C.stoneLight, { tex: 'plain' });
+      for (let i = 0; i < 8; i++) k.at(0, 0, cz, (i * Math.PI) / 4, () => k.cyl(0.115, 0.115, 0.03, 0, y + drum / 2 - 0.015, r * ap, green, 14, { rx: Math.PI / 2, tex: 'plain' }).cyl(0.085, 0.085, 0.034, 0, y + drum / 2 - 0.017, r * ap + 0.002, level >= 5 ? C.window : C.glass, 14, { rx: Math.PI / 2, ...(level >= 5 ? { slot: 'glow' as const } : { rough: 0.12 }) }));
+      y += drum + 0.055;
+    }
+    if (level < 4) {
+      // Scaffolding stands where the next courses go.
+      for (let i = 0; i < 8; i++) { const a = (i / 8) * TAU + Math.PI / 8, x = Math.sin(a) * (r + 0.02), z = cz + Math.cos(a) * (r + 0.02); k.cyl(0.018, 0.022, 0.62, x, y - 0.12, z, C.woodLight, 5); k.at(0, 0, cz, (i * Math.PI) / 4, () => { for (const h of [0.12, 0.42]) k.box(r * 0.8, 0.026, 0.05, 0, y + h, r * ap + 0.02, C.woodLight, { tex: 'planks' }); }); }
+      k.cyl(0.03, 0.04, 1.0, 0.1, y - 0.1, cz, C.wood, 6).box(0.8, 0.04, 0.05, 0.22, y + 0.86, cz, C.wood).cyl(0.006, 0.006, 0.42, 0.58, y + 0.45, cz, '#cbb48f', 4).box(0.13, 0.1, 0.13, 0.58, y + 0.36, cz, C.marble, { tex: 'plain' });
+    } else {
+      // The great dome: eight tiled sails between white ribs.
+      const H = 0.78 + g * 0.035, curve = Array.from({ length: 9 }, (_, i) => { const a = (i / 8) * Math.PI * 0.47; return new THREE.Vector2((r + 0.01) * Math.cos(a) ** 0.86, H * Math.sin(a) ** 0.94); });
+      k.add(new THREE.LatheGeometry(curve, 8, Math.PI / 8), C.terra, 0, y, cz, { tex: 'tile' }, 'lathe');
+      for (let i = 0; i < 8; i++) { const a = (i / 8) * TAU + Math.PI / 8; for (let j = 0; j < 8; j++) limb(k, [Math.sin(a) * curve[j].x, y + curve[j].y, cz + Math.cos(a) * curve[j].x], [Math.sin(a) * curve[j + 1].x, y + curve[j + 1].y, cz + Math.cos(a) * curve[j + 1].x], 0.032 - j * 0.0015, 0.0305 - j * 0.0015, gilt ? C.gold : C.marble, gilt ? GOLD : { tex: 'plain' }); }
+      const top = y + curve[8].y - 0.02;
+      k.cyl(0.17, 0.19, 0.07, 0, top, cz, C.marble, 12, { tex: 'plain' });
+      if (level >= 5) {
+        const h = 0.26 + g * 0.012;
+        k.cyl(0.09, 0.09, h, 0, top + 0.07, cz, level >= 10 ? '#ffd88a' : C.marble, 10, level >= 10 ? { slot: 'glow' } : { tex: 'plain' }); for (let i = 0; i < 8; i++) { const a = (i / 8) * TAU; k.box(0.026, h, 0.05, Math.sin(a) * 0.12, top + 0.07, cz + Math.cos(a) * 0.12, C.marble, { ry: a, tex: 'plain' }); }
+        k.cyl(0.16, 0.15, 0.04, 0, top + 0.07 + h, cz, C.marble, 12, { tex: 'plain' }).cone(0.13, 0.26, 0, top + 0.11 + h, cz, gilt ? C.gold : C.copper, 10, gilt ? GOLD : { tex: 'plain' }).ball(0.06, 0, top + 0.41 + h, cz, C.gold, 1, GOLD);
+        if (level >= 10) { for (let i = 0; i < 10; i++) { const a = (i / 10) * TAU; k.cone(0.014, 0.16, Math.sin(a) * 0.13, top + 0.33 + h + Math.cos(a) * 0.13, cz, C.gold, 4, { ...GOLD, rz: -a }); } }
+        else k.box(0.016, 0.18, 0.016, 0, top + 0.46 + h, cz, C.gold, GOLD);
+      } else k.cyl(0.02, 0.03, 0.3, 0, top + 0.07, cz, C.woodLight, 5);
+    }
+
+    // Bell tower at the far corner of the square, so it never hides the dome.
+    if (level >= 6) {
+      const floors = level >= 7 ? 4 : 2, w = 0.36, tx = -1.12, tz = 1.06, f = 0.46;
+      k.box(w + 0.08, 0.08, w + 0.08, tx, 0.07, tz, C.stoneLight, { tex: 'ashlar' });
+      for (let i = 0; i < floors; i++) {
+        const b = 0.15 + i * f;
+        k.box(w, f - 0.03, w, tx, b, tz, C.marble, { tex: 'ashlar' }).box(w + 0.05, 0.035, w + 0.05, tx, b + f - 0.035, tz, i % 2 ? green : C.rose, { tex: 'plain' });
+        for (const [dx, dz, side] of [[0, 1, 'z'], [1, 0, 'x'], [0, -1, '-z'], [-1, 0, '-x']] as [number, number, Side][]) for (const o of i > 1 ? [-0.075, 0.075] : [0]) archAt(k, tx + dx * (w / 2 + 0.003) + dz * o, b + 0.1, tz + dz * (w / 2 + 0.003) + dx * o, side, 0.085, 0.25, { fill: '#1f1b19' });
+        for (const s of [-1, 1]) for (const t of [-1, 1]) k.box(0.05, f - 0.03, 0.05, tx + s * w * 0.48, b, tz + t * w * 0.48, green, { tex: 'plain' });
+      }
+      const cap = 0.15 + floors * f;
+      if (level >= 7) k.box(w + 0.12, 0.05, w + 0.12, tx, cap, tz, C.stoneLight, { tex: 'plain' }).hip(w + 0.06, w + 0.06, 0.3, tx, cap + 0.05, tz, C.terra, 0, { tex: 'tile' }).ball(0.035, tx, cap + 0.37, tz, C.gold, 1, GOLD);
+      else { for (const s of [-1, 1]) for (const t of [-1, 1]) k.cyl(0.014, 0.018, 0.4, tx + s * 0.2, cap - 0.06, tz + t * 0.2, C.woodLight, 5); k.box(0.48, 0.025, 0.48, tx, cap + 0.2, tz, C.woodLight, { tex: 'planks' }); }
+    }
+    if (level >= 9) for (const s of [-1, 1]) { for (const z of [0.16, 0.52, 0.88]) k.hip(0.07, 0.07, 0.2, s * 0.74, y0 + 0.64, z, C.marble, 0.2, { tex: 'plain' }).ball(0.022, s * 0.74, y0 + 0.86, z, C.gold, 1, GOLD); k.hip(0.1, 0.1, 0.3, s * 0.42, y0 + nave + 0.08, front, C.marble, 0.15, { tex: 'plain' }).ball(0.026, s * 0.42, y0 + nave + 0.4, front, C.gold, 1, GOLD); }
+    if (level >= 9) statue(k, 0, y0 + nave + 0.4, front, 0.42, C.gold);
+    if (level >= 10) for (const s of [-1, 1]) k.at(s * 0.56, y0 + 0.46, front + 0.045, 0, () => k.cyl(0.09, 0.09, 0.02, 0, 0, 0, C.gold, 14, { ...GOLD, rx: Math.PI / 2 }));
+    // Square in front of the church.
+    for (const [x, z] of [[1.1, 1.18], [1.28, 0.62]]) cypress(k, x, z, 0.62, 0.07);
+    for (const [x, z, c] of [[0.98, 0.9, C.leaf], [-1.28, 0.5, C.leafDark], [1.26, 0.9, '#a8546a']] as const) bush(k, x, z, 0.1, c, 0.08);
+    if (level < 5) { crate(k, 1.12, 0.3, 0.18, 0.3, 0.07); for (let i = 0; i < 6; i++) k.box(0.2, 0.1, 0.13, -1.12 + (i % 3) * 0.02, 0.07 + Math.floor(i / 2) * 0.1, 0.86 + (i % 2) * 0.15, C.marble, { tex: 'plain' }); }
+    else for (const s of [-1, 1]) brazier(k, s * 0.66, 0.07, 1.34, 0.9);
   },
 };

@@ -24,7 +24,7 @@ export function showVisit(root: HTMLElement, game: Game, visit: VisitReply, code
     el(`<div class="absolute inset-x-0 bottom-0 z-10 safe-x safe-bottom"><section class="panel pointer-events-auto mx-auto max-w-md px-4 pt-5 pb-4 text-center">
       ${visit.mine ? '<p class="mb-3">This is how friends see your city.</p>'
     : visit.hasCity ? '<p class="mb-3">You are visiting. Drag to look around.</p>'
-      : `<p class="mb-3">Found your own settlement and lead it from the Stone Age to the Iron Age. This invitation adds ${INVITE_DIAMONDS} diamonds.</p>`}
+      : `<p class="mb-3">Found your own settlement and lead it from the Stone Age to the Renaissance. This invitation adds ${INVITE_DIAMONDS} diamonds.</p>`}
       <a class="btn btn-gold w-full" href="/${visit.hasCity ? '' : `#from=${code}`}">${visit.hasCity ? 'Back to my city' : 'Start your own city'}</a></section></div>`),
   );
 }

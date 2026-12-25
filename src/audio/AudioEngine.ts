@@ -1,4 +1,4 @@
-export type Sound = 'click' | 'build' | 'done' | 'coin' | 'supplies' | 'clash' | 'hit' | 'arrow' | 'step' | 'era' | 'quest' | 'error' | 'victory' | 'defeat' | 'shower';
+export type Sound = 'click' | 'build' | 'done' | 'coin' | 'supplies' | 'clash' | 'hit' | 'arrow' | 'shot' | 'step' | 'era' | 'quest' | 'error' | 'victory' | 'defeat' | 'shower';
 
 const KEY = 'aoe.muted';
 
@@ -130,6 +130,7 @@ export class AudioEngine {
   }
   private hit(t: number): void { this.tone(t, 170, 0.1, 0.45, 'sine', 70); this.hiss(t, 0.06, 0.25, 1200); }
   private arrow(t: number): void { this.hiss(t, 0.24, 0.3, 3200, 'bandpass', 3, 900); this.tone(t, 260, 0.05, 0.15, 'triangle', 120); }
+  private shot(t: number): void { this.hiss(t, 0.05, 0.9, 2600, 'highpass'); this.hiss(t, 0.42, 0.55, 1500, 'lowpass', 1, 180); this.tone(t, 150, 0.2, 0.7, 'sine', 42); this.hiss(t + 0.09, 0.5, 0.09, 700, 'lowpass'); }
   private step(t: number): void { this.hiss(t, 0.05, 0.12, 420, 'lowpass'); }
   private quest(t: number): void { [659, 784, 988, 1319].forEach((f, i) => this.tone(t + i * 0.08, f, 0.36, 0.13, 'triangle')); }
   private era(t: number): void {

@@ -1,6 +1,6 @@
-export type Era = 0 | 1 | 2;
+export type Era = 0 | 1 | 2 | 3;
 export type Category = 'residential' | 'production' | 'culture' | 'military' | 'road' | 'wonder' | 'townhall';
-export type UnitId = 'club' | 'spear' | 'archer' | 'heavy';
+export type UnitId = 'club' | 'spear' | 'archer' | 'heavy' | 'musket';
 export type Army = Record<UnitId, number>;
 
 export interface Cost {

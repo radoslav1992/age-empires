@@ -29,8 +29,8 @@ export class Hud {
             <span class="flex items-center gap-1.5 lg:well"><span class="text-[1.05rem]">${icons.diamonds}</span><span class="font-semibold tabular-nums" data-n="diamonds"></span>
             <span class="btn-gold grid h-5 w-5 max-[22.4rem]:hidden place-items-center rounded text-sm font-bold leading-none">+</span></span>
           </button>
-          <div class="order-last flex basis-full items-center gap-x-5 pb-1.5 sm:order-none sm:basis-auto sm:pb-0 sm:gap-x-6 lg:gap-x-3">
-            ${stat('pop', 'population', 'Free workers of total population')}
+          <div class="order-last flex basis-full items-center gap-x-5 max-[22.4rem]:gap-x-3 pb-1.5 sm:order-none sm:basis-auto sm:pb-0 sm:gap-x-6 lg:gap-x-3">
+            ${stat('pop', 'population', 'Free workers of all workers')}
             ${stat('happy', 'happy', 'Happiness. 120% or more earns 20% extra gold and supplies')}
             <div class="flex items-center gap-1.5 lg:well" title="Research points">
               <span class="text-[1.05rem]">${icons.rp}</span>
@@ -122,7 +122,7 @@ export class Hud {
     const pop = resources.population();
     const happy = resources.happiness();
     this.set('era', ERAS[state.era].name);
-    this.set('pop', `${pop.free}/${pop.total}`);
+    this.set('pop', `${pop.free}/${pop.workers}`);
     this.set('happy', `${happy}%`);
     this.nodes.get('happy')!.style.color = happy >= HAPPY_THRESHOLD ? '#b7e07a' : '';
     const cap = resources.rpCap();

@@ -1,4 +1,4 @@
-import { UNITS, UNIT_IDS } from './data';
+import { armyOf, UNITS, UNIT_IDS } from './data';
 import type { Army, UnitId } from './types';
 
 export type Terrain = 'plain' | 'forest' | 'hill' | 'rock';
@@ -71,9 +71,8 @@ export class HexBattleEngine {
   }
 
   survivors(side: Side): Army {
-    const army: Army = { club: 0, spear: 0, archer: 0, heavy: 0 };
-    for (const u of this.alive(side)) army[u.type]++;
-    return army;
+    const alive = this.alive(side);
+    return armyOf((t) => alive.filter((u) => u.type === t).length);
   }
 
   static neighbors(h: Hex): Hex[] {
@@ -279,7 +278,7 @@ export class HexBattleEngine {
 
   private deploy(army: Partial<Army>, side: Side): void {
     const list = UNIT_IDS.flatMap((t) => new Array<UnitId>(army[t] ?? 0).fill(t));
-    // Archers start in the back column.
+    // Whoever shoots starts in the back column.
     list.sort((a, b) => UNITS[a].range - UNITS[b].range);
     const rows = [3, 2, 4, 1, 5, 0, 6];
     list.forEach((type, i) => {

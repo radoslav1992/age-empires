@@ -379,8 +379,8 @@ export class UI {
     const { themes } = this.d.game.state;
     this.showNotice('Welcome to your valley', `
       <p>A few families have settled here, and they need someone to lead them. Build them a city, learn new crafts and win the lands around it.</p>
-      <ol class="mt-4 grid grid-cols-3 gap-2 text-center text-sm">${ERAS.map((e, i) => `
-        <li><img data-hall="${i}" alt="" class="niche mx-auto h-24 w-24 short:h-16 short:w-16" />${e.name}</li>`).join('')}</ol>`,
+      <ol class="mt-4 grid grid-cols-4 gap-1 text-center text-xs sm:gap-2 sm:text-sm">${ERAS.map((e, i) => `
+        <li><img data-hall="${i}" alt="" class="niche mx-auto aspect-square w-full max-w-24 short:max-w-16" />${e.name}</li>`).join('')}</ol>`,
     'Show me around', '', '<button class="btn btn-quiet mt-1 w-full" data-close data-act="alone">I’ll find my own way</button>');
     // These are the first pictures drawn, which takes a slow phone a second. One at a time keeps the page alive.
     this.notice.body.querySelectorAll<HTMLImageElement>('[data-hall]').forEach((img, i) => window.setTimeout(() => (img.src = buildingThumb('townhall', i as Era, themes.townhall)), 250 + i * 120));

@@ -62,7 +62,8 @@ export class ResourceManager {
   rpCap(): number { return RP_CAP + this.wonderLevel('library') * WONDER.library.points; }
   private rpMs(): number { return Math.round(RP_REGEN_MS / (1 + this.wonderLevel('library') * WONDER.library.speed)); }
 
-  population(): { total: number; used: number; free: number } {
+  /** `workers` are the residents (`total`) and the travellers the cathedral brings. */
+  population(): { total: number; workers: number; free: number } {
     let total = ERAS[this.state.era].population;
     let used = 0;
     for (const b of this.state.buildings) {
@@ -72,7 +73,8 @@ export class ResourceManager {
       if (p > 0 && b.built) total += p;
       if (p < 0) used -= p;
     }
-    return { total, used, free: total - used };
+    const workers = total + this.wonderLevel('cathedral') * WONDER.cathedral.workers;
+    return { total, workers, free: workers - used };
   }
 
   /** 0 while the wonder is missing, unfinished or without a road. */

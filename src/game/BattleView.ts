@@ -275,7 +275,14 @@ export class BattleView implements Stage, InputTarget {
     const from = a.root.position.clone();
     const dir = b.root.position.clone().sub(from).setY(0).normalize();
     a.root.rotation.y = Math.atan2(-dir.z, dir.x);
-    if (e.ranged) {
+    if (e.ranged && this.battle.units.find((u) => u.id === e.from)!.type === 'musket') {
+      // A flash, a bank of smoke, and the shot is there.
+      this.audio.play('shot');
+      const at = from.clone().addScaledVector(dir, 0.55).setY(from.y + 0.52);
+      this.particles.burst({ x: at.x, y: at.y, z: at.z, count: 8, colors: ['#ffd76a', '#ff9a35'], speed: 0.8, up: 0.3, life: 0.14, size: 0.09 });
+      this.particles.burst({ x: at.x, y: at.y, z: at.z, count: 22, colors: ['#f2efe8', '#d9d5cc', '#bdb9b0'], speed: 0.55, up: 0.45, gravity: -0.5, life: 1.1, size: 0.13, spread: 0.3 });
+      await this.tween(0.16, (k) => a.root.position.copy(from).addScaledVector(dir, -Math.sin(k * Math.PI) * 0.07));
+    } else if (e.ranged) {
       this.audio.play('arrow');
       const start = from.clone().setY(from.y + 0.45);
       const end = b.root.position.clone().setY(b.root.position.y + 0.4);

@@ -1,4 +1,4 @@
-import { UNIT_IDS } from './data';
+import { armyOf, UNIT_IDS } from './data';
 import type { Game } from './Game';
 import { HexBattleEngine } from './HexBattleEngine';
 import type { Army, BattleRecord, Reward } from './types';
@@ -37,11 +37,8 @@ export function settleBattle(game: Game, moves: string[] | null): boolean {
   else while (!fight.winner) fight.play('a');
 
   const left = fight.survivors('player');
-  const lost: Army = { club: 0, spear: 0, archer: 0, heavy: 0 };
-  for (const u of UNIT_IDS) {
-    lost[u] = b.army[u] - left[u];
-    state.army[u] = Math.max(0, state.army[u] - lost[u]);
-  }
+  const lost = armyOf((u) => b.army[u] - left[u]);
+  for (const u of UNIT_IDS) state.army[u] = Math.max(0, state.army[u] - lost[u]);
   state.battle = null;
   const outcome = fight.winner === 'player' ? 'won' : fight.winner ? 'lost' : 'retreat';
   const reward = outcome === 'won' ? game.campaign.conquer(province) : null;

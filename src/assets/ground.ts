@@ -116,9 +116,9 @@ export function groundMaterial(p: BiomePalette, city: THREE.Texture): THREE.Mesh
   });
 }
 
-const PAVED: { layer: Surface; color: string }[] = [{ layer: 'earth', color: '#a58760' }, { layer: 'cobble', color: '#b3a68c' }, { layer: 'paving', color: '#a3a39f' }];
+const PAVED: { layer: Surface; color: string }[] = [{ layer: 'earth', color: '#a58760' }, { layer: 'cobble', color: '#b3a68c' }, { layer: 'paving', color: '#a3a39f' }, { layer: 'brick', color: '#b28a6c' }];
 
-/** Stone: a trodden path. Bronze: cobbles. Iron: dressed paving. The last two are held by a kerb. */
+/** Stone: a trodden path. Bronze: cobbles. Iron: dressed paving. Renaissance: brick. All but the first are held by a kerb. */
 export function roadMaterial(era: Era, city: THREE.Texture): THREE.MeshStandardMaterial {
   const { layer, color } = PAVED[era];
   return finish(new THREE.MeshStandardMaterial({ color, roughness: 0.92, transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 }), {

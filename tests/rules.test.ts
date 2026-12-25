@@ -1,7 +1,7 @@
 import { beforeEach, describe, expect, it } from 'vitest';
 import { digest, type Action } from '../src/game/actions';
 import { clock } from '../src/game/clock';
-import { BUILDING_LIST, BUILDINGS, DAILY_GIFTS, PROVINCES, QUESTS, TECHS, WONDER, wonderStep } from '../src/game/data';
+import { BUILDING_LIST, BUILDINGS, DAILY_GIFTS, ERAS, PROVINCES, QUESTS, raiders, TECHS, UNIT_IDS, UNITS, WONDER, wonderStep } from '../src/game/data';
 import { Game } from '../src/game/Game';
 import { createNewState, upgradeState } from '../src/game/GameState';
 import type { GameState, PlacedBuilding } from '../src/game/types';
@@ -41,10 +41,10 @@ describe('building', () => {
   });
 });
 
-/** A city of the Iron Age that can pay for anything. */
+/** A city of the last age that can pay for anything. */
 function rich(): { state: GameState; game: Game; put(def: string, x: number, y: number, more?: Partial<PlacedBuilding>): PlacedBuilding } {
   const s = createNewState(START);
-  Object.assign(s, { era: 2, coins: 1e8, supplies: 1e8, diamonds: 5000, rp: 10, conquered: PROVINCES.map((p) => p.id), techs: Object.fromEntries(TECHS.map((t) => [t.id, { rp: t.rp, done: true }])) });
+  Object.assign(s, { era: 3, coins: 1e8, supplies: 1e8, diamonds: 5000, rp: 10, conquered: PROVINCES.map((p) => p.id), techs: Object.fromEntries(TECHS.map((t) => [t.id, { rp: t.rp, done: true }])) });
   // One long road through the starting land.
   s.buildings = s.buildings.filter((b) => b.def === 'townhall');
   const hall = s.buildings[0], y = hall.y + BUILDINGS.townhall.h;
@@ -85,7 +85,8 @@ describe('upgrading in place', () => {
   });
 
   it('keeps people in their homes and gold coming meanwhile', () => {
-    const { game: g, put } = rich();
+    const { state: s, game: g, put } = rich();
+    s.era = 2;
     const hut = put('hut', 4, 1), people = g.resources.population().total;
     g.dispatch({ t: 'upgrade', id: hut.id }, START);
     expect(g.resources.population().total).toBe(people);
@@ -97,6 +98,7 @@ describe('upgrading in place', () => {
 
   it('needs workers for the bigger forge from the start', () => {
     const { state: s, game: g, put } = rich();
+    s.era = 2;
     const forge = put('smithy', 4, 1);
     const { free } = g.resources.population();
     g.dispatch({ t: 'upgrade', id: forge.id }, START);
@@ -198,6 +200,16 @@ describe('great wonders', () => {
     expect(g.resources.attackBonus()).toBeCloseTo(before.attack);
   });
 
+  it('bring travellers who work and need no homes', () => {
+    const { state: s, game: g, put } = rich();
+    const before = g.resources.population();
+    put('cathedral', 4, 1, { level: 3 });
+    const more = 3 * WONDER.cathedral.workers;
+    expect(g.resources.population()).toEqual({ total: before.total, workers: before.workers + more, free: before.free + more });
+    for (const r of s.buildings.filter((b) => b.def === 'road')) g.dispatch({ t: 'sell', id: r.id }, START);
+    expect(g.resources.population().free, 'only by road').toBe(before.free);
+  });
+
   it('cannot be raised without enough research points', () => {
     const { state: s, game: g, put } = rich();
     const b = put('arena', 4, 1, { level: 5 });
@@ -292,6 +304,13 @@ describe('saved cities', () => {
     expect(now.stats.hurried).toBe(0);
   });
 
+  it('from before the Renaissance get its quests, not a decree they already had', () => {
+    const old = (quest: number) => upgradeState({ ...state, version: 3, quest, army: { club: 2, spear: 1, archer: 0, heavy: 0 } } as unknown as GameState);
+    expect(old(20).quest).toBe(20);
+    expect(QUESTS[old(60).quest].title).toBe('Enter the Renaissance');
+    expect(old(20).army).toEqual({ club: 2, spear: 1, archer: 0, heavy: 0, musket: 0 });
+  });
+
   it('from before daily gifts still open', () => {
     const { daily: _, ...old } = state;
     expect(upgradeState(old as GameState).daily).toEqual({ day: Math.floor(START / DAY), streak: 0 });
@@ -308,6 +327,21 @@ describe('saved cities', () => {
 });
 
 describe('content', () => {
+  it('gives every age something to build, research and conquer', () => {
+    ERAS.forEach((e, era) => {
+      expect(BUILDING_LIST.filter((b) => b.era === era).length, e.name).toBeGreaterThan(3);
+      expect(PROVINCES.some((p) => p.era === era), e.name).toBe(true);
+      if (era) expect(TECHS.filter((t) => t.advanceTo === era).length, e.name).toBe(1);
+    });
+    for (const u of UNIT_IDS) expect(BUILDING_LIST.some((b) => b.trains?.includes(u)), UNITS[u].name).toBe(true);
+  });
+
+  it('sends raiders worth the age', () => {
+    expect(raiders(0, 2).army.musket ?? 0).toBe(0);
+    expect(raiders(4, 3).army.musket).toBeGreaterThan(0);
+    expect(raiders(0, 3).reward.coins!).toBeGreaterThan(raiders(0, 2).reward.coins!);
+  });
+
   it('refers only to things that exist', () => {
     const techs = new Set(TECHS.map((t) => t.id)), provinces = new Set(PROVINCES.map((p) => p.id)), buildings = new Set(BUILDING_LIST.map((b) => b.id));
     for (const b of BUILDING_LIST) {
