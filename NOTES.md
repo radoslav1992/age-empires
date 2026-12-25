@@ -87,5 +87,5 @@ Sending to any address needs the Workers Paid plan. Links use the address the pl
 
 ## Deploying to Cloudflare
 - Connect the repository under Workers & Pages. The Worker name must be `age-empires`, the build command `npm run build` and the deploy command `npx wrangler deploy`. No secrets are needed.
-- Apply migrations before deploying code that needs them: `npm run db:remote` for the live database and `npm run db:preview` for the preview one. The API token Cloudflare creates for builds has no D1 permission, so this is a step you run yourself. The preview database has 0001 to 0003. The live one has 0001 and 0002: **apply 0003 before merging this into `main`**, or the game stops loading.
+- Apply migrations before deploying code that needs them: `npm run db:remote` for the live database and `npm run db:preview` for the preview one. The API token Cloudflare creates for builds has no D1 permission, so this is a step you run yourself. 0001 to 0003 are applied to both.
 - Branch previews use the `previews` part of `wrangler.jsonc` and a database of their own, `age-empires-preview`. Settings are not inherited, so a new binding has to be added in both places.
