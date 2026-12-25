@@ -1,6 +1,9 @@
+import type { Era } from '../game/types';
+import { Music } from './Music';
+
 export type Sound = 'click' | 'build' | 'done' | 'coin' | 'supplies' | 'clash' | 'hit' | 'arrow' | 'shot' | 'step' | 'era' | 'quest' | 'error' | 'victory' | 'defeat' | 'shower';
 
-const KEY = 'aoe.muted';
+const KEY = 'aoe.muted', MUSIC = 'aoe.music';
 
 /** Every sound is synthesised on demand with the Web Audio API. */
 export class AudioEngine {
@@ -10,12 +13,33 @@ export class AudioEngine {
   private last = new Map<Sound, number>();
   private chimeStep = 0;
   private chimeAt = 0;
+  private music: Music | null = null;
+  private age: Era = 0;
+  private war = false;
   muted = localStorage.getItem(KEY) === '1';
+  /** Whoever had turned the sound off before there was music does not want any. */
+  musicOn = (localStorage.getItem(MUSIC) ?? (this.muted ? '0' : '1')) === '1';
 
   constructor() {
     // Browsers only allow audio after a gesture; iOS may also suspend it later.
     const unlock = () => this.unlock();
     for (const type of ['pointerdown', 'touchend', 'keydown']) window.addEventListener(type, unlock, { capture: true, passive: true });
+    document.addEventListener('visibilitychange', () => void (document.hidden ? this.ctx?.suspend() : this.ctx?.resume()));
+  }
+
+  toggleMusic(): boolean {
+    this.musicOn = !this.musicOn;
+    localStorage.setItem(MUSIC, this.musicOn ? '1' : '0');
+    if (this.musicOn) this.music?.start(0.2);
+    else this.music?.stop();
+    return this.musicOn;
+  }
+
+  /** Picks the music for where the player is. */
+  scene(era: Era, war: boolean): void {
+    this.age = era;
+    this.war = war;
+    this.music?.scene(era, war);
   }
 
   toggleMute(): boolean {
@@ -43,6 +67,10 @@ export class AudioEngine {
       this.noise = this.ctx.createBuffer(1, this.ctx.sampleRate, this.ctx.sampleRate);
       const d = this.noise.getChannelData(0);
       for (let i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1;
+      const music = (this.music = new Music(this.ctx, comp, this.noise));
+      music.scene(this.age, this.war);
+      if (this.musicOn) music.start();
+      setInterval(() => { if (this.ctx!.state === 'running') music.tick(); }, 200);
     }
     if (this.ctx.state !== 'running') void this.ctx.resume();
   }

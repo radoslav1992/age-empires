@@ -104,7 +104,8 @@ export class UI {
     };
     this.listen();
     applyTheme(game.state.era);
-    this.hud.setMuted(audio.muted);
+    this.hud.setSound(!audio.muted, audio.musicOn);
+    audio.scene(game.state.era, false);
     window.addEventListener('keydown', (e) => this.key(e));
     root.addEventListener('contextmenu', (e) => e.preventDefault());
     d.engine.onFrame(() => {
@@ -175,6 +176,7 @@ export class UI {
       this.tech.close();
       this.select(null);
       audio.play('era');
+      audio.scene(era, false);
       window.setTimeout(() => this.eraNotice(era), 2300);
     });
   }
@@ -240,7 +242,11 @@ export class UI {
     else if (a === 'account') this.account.open();
     else if (a === 'share') this.share.open();
     else if (a === 'gift') this.dailyNotice();
-    else if (a === 'sound') this.hud.setMuted(audio.toggleMute());
+    else if (a === 'sound') this.hud.showSounds(!this.hud.soundsOpen);
+    else if (a === 'effects' || a === 'music') {
+      if (a === 'music') audio.toggleMusic(); else audio.toggleMute();
+      this.hud.setSound(!audio.muted, audio.musicOn);
+    }
     else if (a === 'hall') this.select(game.state.buildings.find((b) => b.def === 'townhall')!);
     else if (a === 'harvest') {
       this.collecting = true;
@@ -254,7 +260,8 @@ export class UI {
     if (e.key.toLowerCase() === 'r' && !e.ctrlKey && !e.metaKey && !e.altKey && this.d.placement.state) this.d.placement.turn();
     if (e.key !== 'Escape') return;
     const open = [this.notice, this.account, this.share, this.shop, this.campaign, this.tech].find((m) => m.isOpen);
-    if (open) { if (open.canDismiss) open.close(); } else if (this.d.placement.state) this.d.placement.cancel();
+    if (this.hud.soundsOpen) this.hud.showSounds(false);
+    else if (open) { if (open.canDismiss) open.close(); } else if (this.d.placement.state) this.d.placement.cancel();
     else if (this.drawer.isOpen) this.drawer.close();
     else this.select(null);
   }
@@ -331,6 +338,7 @@ export class UI {
       this.battle = null;
       engine.setStage(this.d.view);
       input.target = this.d.controller;
+      audio.scene(game.state.era, false);
       this.hud.setVisible(true);
       this.overlay.setVisible(true);
       this.layout();
@@ -344,6 +352,7 @@ export class UI {
     engine.setStage(view);
     input.target = view;
     audio.play('clash');
+    audio.scene(game.state.era, true);
     view.start();
   }
 
@@ -352,11 +361,14 @@ export class UI {
     const won = r.outcome === 'won';
     const plans = BUILDING_LIST.find((b) => b.province === p.id);
     const losses = UNIT_IDS.filter((u) => r.lost[u]).map((u) => `${r.lost[u]} ${UNITS[u].name}`).join(', ');
-    const advice = UNIT_IDS.filter((u) => p.army[u]).map((foe) => `${Object.values(UNITS).find((u) => u.strongAgainst === foe)!.name} beat ${UNITS[foe].name}`).join(', ');
+    const advice = UNIT_IDS.filter((u) => p.army[u]).map((foe) => {
+      const counter = Object.values(UNITS).find((u) => u.strongAgainst === foe);
+      return counter ? `${counter.name} beat ${UNITS[foe].name}.` : `Meet ${UNITS[foe].name} from the forest, where shots do less harm.`;
+    }).join(' ');
     this.d.audio.play(won ? 'victory' : 'defeat');
     this.showNotice(won ? (p.id === RAIDERS ? 'The raiders are beaten' : `${p.name} is yours`) : r.outcome === 'retreat' ? 'You withdrew' : 'The battle is lost', `
       <p class="text-mist">${r.unattended ? 'You left during the battle, so your captains finished it. ' : ''}${losses ? `Lost: ${losses}.` : 'Every unit came home.'}</p>
-      ${won ? (r.reward ? `<div class="mt-3 flex flex-wrap gap-4 text-lg">${rewardHtml(r.reward)}</div>${plans ? `<p class="mt-3">The plans for the ${plans.name} are yours. Look under Wonders in the build menu.</p>` : ''}` : '') : r.outcome === 'lost' ? `<p class="mt-2">Try units that counter the defenders: ${advice}.</p>` : ''}`, 'Return to city');
+      ${won ? (r.reward ? `<div class="mt-3 flex flex-wrap gap-4 text-lg">${rewardHtml(r.reward)}</div>${plans ? `<p class="mt-3">The plans for the ${plans.name} are yours. Look under Wonders in the build menu.</p>` : ''}` : '') : r.outcome === 'lost' ? `<p class="mt-2">${advice}</p>` : ''}`, 'Return to city');
   }
 
   // --- Notices --------------------------------------------------------------------------------

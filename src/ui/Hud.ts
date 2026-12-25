@@ -6,13 +6,14 @@ import { icons, type IconName } from './icons';
 /** Bars that show how full the store of research points is. */
 const PIPS = 10;
 
-export type HudAction = 'build' | 'research' | 'map' | 'harvest' | 'shop' | 'account' | 'sound' | 'diamonds' | 'hall' | 'share' | 'gift';
+export type HudAction = 'build' | 'research' | 'map' | 'harvest' | 'shop' | 'account' | 'sound' | 'effects' | 'music' | 'diamonds' | 'hall' | 'share' | 'gift';
 
 /** Resource lintel along the top and the action bar along the bottom. */
 export class Hud {
   readonly top: HTMLElement;
   readonly bottom: HTMLElement;
   private side: HTMLElement;
+  private sounds: HTMLElement;
   private shown: Record<string, number> = {};
   private nodes = new Map<string, HTMLElement>();
 
@@ -40,7 +41,7 @@ export class Hud {
             </div>
           </div>
           <div class="ml-auto flex">
-            <button class="btn btn-quiet btn-icon max-sm:w-9" data-act="sound" aria-label="Toggle sound"></button>
+            <button class="btn btn-quiet btn-icon max-sm:w-9" data-act="sound" aria-label="Sound" title="Sound" aria-expanded="false"></button>
             <button class="btn btn-quiet btn-icon max-sm:w-9" data-act="account" aria-label="Account">${icons.user}</button>
           </div>
         </div>
@@ -71,21 +72,33 @@ export class Hud {
         <button class="btn btn-gold btn-icon pulse-hint hidden text-2xl" data-act="gift" title="Daily gift" aria-label="Collect the daily gift">${icons.gift}</button>
       </div>`);
 
-    for (const root of [this.top, this.bottom, this.side]) onAct(root, (a) => act(a as HudAction));
+    const row = (act: HudAction, label: string) => `<button class="flex min-h-11 w-full items-center justify-between gap-6 font-semibold" role="switch" data-act="${act}">${label}<i class="switch"></i></button>`;
+    this.sounds = el(`<div class="sounds panel hidden px-4 pt-4 pb-2 pointer-events-auto" role="group" aria-label="Sound">${row('effects', 'Sounds')}${row('music', 'Music')}</div>`);
+    window.addEventListener('pointerdown', (e) => { if (!(e.target as Element).closest?.('.sounds, [data-act=sound]')) this.showSounds(false); }, true);
+
+    for (const root of [this.top, this.bottom, this.side, this.sounds]) onAct(root, (a) => act(a as HudAction));
     this.top.querySelectorAll<HTMLElement>('[data-n]').forEach((n) => this.nodes.set(n.dataset.n!, n));
-    parent.append(this.top, this.bottom, this.side);
+    parent.append(this.top, this.bottom, this.side, this.sounds);
   }
 
-  setMuted(m: boolean): void {
-    const b = this.top.querySelector('[data-act=sound]')!;
-    b.innerHTML = m ? icons.muted : icons.sound;
-    b.setAttribute('aria-pressed', String(m));
+  setSound(effects: boolean, music: boolean): void {
+    this.top.querySelector('[data-act=sound]')!.innerHTML = effects || music ? icons.sound : icons.muted;
+    this.sounds.querySelector('[data-act=effects]')!.setAttribute('aria-checked', String(effects));
+    this.sounds.querySelector('[data-act=music]')!.setAttribute('aria-checked', String(music));
+  }
+
+  get soundsOpen(): boolean { return !this.sounds.classList.contains('hidden'); }
+
+  showSounds(v: boolean): void {
+    this.sounds.classList.toggle('hidden', !v);
+    this.top.querySelector('[data-act=sound]')!.setAttribute('aria-expanded', String(v));
   }
 
   setVisible(v: boolean): void {
     this.top.classList.toggle('hidden', !v);
     this.bottom.classList.toggle('hidden', !v);
     this.side.classList.toggle('hidden', !v);
+    if (!v) this.showSounds(false);
   }
 
   setBottomVisible(v: boolean): void {

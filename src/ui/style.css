@@ -64,6 +64,11 @@
   .tab:hover { @apply text-lime; }
   .tab[aria-selected='true'] { @apply text-lime border-gilt; }
 
+  .switch { @apply relative h-6 w-11 shrink-0 rounded-full bg-abyss; box-shadow: inset 0 1px 3px rgb(0 0 0 / 0.6), 0 0 0 1px var(--color-seam); transition: background-color 0.15s; }
+  .switch::after { content: ''; @apply absolute left-1 top-1 h-4 w-4 rounded-full bg-mist; transition: transform 0.15s; }
+  [aria-checked='true'] > .switch { @apply bg-gilt; }
+  [aria-checked='true'] > .switch::after { background: #2a1b06; transform: translateX(1.25rem); }
+
   .bar { @apply h-2.5 rounded-full bg-abyss overflow-hidden; box-shadow: inset 0 1px 3px rgb(0 0 0 / 0.6), 0 1px 0 rgb(255 255 255 / 0.12); }
   .bar > i { @apply block h-full bg-gilt origin-left; background-image: linear-gradient(rgb(255 255 255 / 0.4), transparent 60%); transform: scaleX(0); transition: transform 0.25s linear; }
 
@@ -113,6 +118,7 @@
 @media (min-width: 640px) { .side { right: max(1rem, env(safe-area-inset-right)); } }
 /* On the narrowest phones the resources take a third row. */
 @media (max-width: 359px) { .side, .quest { top: calc(env(safe-area-inset-top) + 7.4rem); } }
+.sounds { position: absolute; z-index: 30; width: 11rem; top: calc(env(safe-area-inset-top) + 3.1rem); right: max(0.5rem, env(safe-area-inset-right)); }
 .safe-top { padding-top: env(safe-area-inset-top); }
 .safe-x { padding-left: max(0.5rem, env(safe-area-inset-left)); padding-right: max(0.5rem, env(safe-area-inset-right)); }
 .safe-bottom { padding-bottom: max(0.6rem, env(safe-area-inset-bottom)); }
