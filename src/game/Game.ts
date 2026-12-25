@@ -14,7 +14,8 @@ import { RoadGraph } from './RoadGraph';
 import { TechTree } from './TechTree';
 import type { Cost, GameState, PlacedBuilding } from './types';
 
-export interface OfflineReport extends Yield { awayMs: number }
+/** `raised` lists the wonders that gained a level. */
+export interface OfflineReport extends Yield { awayMs: number; raised: PlacedBuilding[] }
 
 /** Wires the rule modules together. Contains no rendering or DOM code. */
 export class Game {
@@ -51,6 +52,12 @@ export class Game {
 
   /** Brings timers up to `now`. One long step gives the same city as many short ones. */
   private advance(now: number): void {
+    // The Great Library changes how fast points arrive, so they are counted up to the moment it was done.
+    for (let t = this.buildings.nextWonder(now); t !== null; t = this.buildings.nextWonder(now)) {
+      t = Math.max(t, this.state.lastSeen);
+      this.resources.regenerate(t);
+      this.buildings.tick(t);
+    }
     this.buildings.tick(now);
     this.resources.regenerate(now);
     this.state.lastSeen = now;
@@ -79,8 +86,8 @@ export class Game {
       const b = gone.get(n.id);
       if (!b || b.def !== n.def) { added.push(n); return n; }
       gone.delete(n.id);
-      if (b.x !== n.x || b.y !== n.y) moved.push(b);
-      if (b.built !== n.built || b.level !== n.level) rebuilt.push(b);
+      if (b.x !== n.x || b.y !== n.y || b.turn !== n.turn) moved.push(b);
+      if (b.built !== n.built || b.level !== n.level || b.raising !== n.raising) rebuilt.push(b);
       return Object.assign(b, n);
     });
     Object.assign(s, next, { buildings });
@@ -108,12 +115,12 @@ export class Game {
 
     const before = this.totalPending(clamp(s.lastSeen));
     const awayMs = Math.max(0, now - s.lastSeen);
-    this.buildings.tick(now);
-    this.resources.regenerate(now);
+    const rising = s.buildings.filter((b) => b.raising === b.def);
+    s.lastSeen = clamp(s.lastSeen);
+    this.advance(now);
     const after = this.totalPending(now);
-    s.lastSeen = now;
-    const report = { awayMs, coins: after.coins - before.coins, supplies: after.supplies - before.supplies };
-    return awayMs > 60_000 && report.coins + report.supplies > 0 ? report : null;
+    const report = { awayMs, coins: after.coins - before.coins, supplies: after.supplies - before.supplies, raised: rising.filter((b) => !b.raising) };
+    return awayMs > 60_000 && report.coins + report.supplies + report.raised.length > 0 ? report : null;
   }
 
   totalPending(now = clock.now()): Yield {
@@ -126,8 +133,8 @@ export class Game {
     return sum;
   }
 
-  place(def: string, x: number, y: number): boolean {
-    if (!this.buildings.place(def, x, y)) return false;
+  place(def: string, x: number, y: number, turn = 0): boolean {
+    if (!this.buildings.place(def, x, y, turn)) return false;
     if (def === 'road') this.state.stats.roads++;
     return true;
   }

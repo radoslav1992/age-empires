@@ -32,7 +32,7 @@ export class CityLink {
   }
 
   /** Sends everything that is waiting, then makes a request of its own that changes the city. */
-  async call<T extends CityReply>(path: 'battle' | 'checkout' | 'order', body: object): Promise<T> {
+  async call<T extends CityReply>(path: 'battle' | 'checkout' | 'order' | 'help', body: object): Promise<T> {
     return this.exclusive(async () => {
       await this.sendAll();
       try {

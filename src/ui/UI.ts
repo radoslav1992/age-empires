@@ -5,7 +5,7 @@ import type { CityController } from '../game/CityController';
 import type { CityView } from '../game/CityView';
 import { createBattle, type BattleResult } from '../game/battle';
 import { clock } from '../game/clock';
-import { BUILDING_LIST, ERAS, PLOT, RAIDERS, UNITS, UNIT_IDS } from '../game/data';
+import { BUILDING_LIST, BUILDINGS, ERAS, PLOT, RAIDERS, UNITS, UNIT_IDS } from '../game/data';
 import type { Engine } from '../game/Engine';
 import type { Game } from '../game/Game';
 import { Guide, type Screen } from '../game/Guide';
@@ -16,12 +16,14 @@ import { ApiError } from '../services/api';
 import type { User } from '../services/user';
 import type { CityLink } from '../services/CityLink';
 import type { StoreService } from '../services/StoreService';
+import type { FriendNews, Helped } from '../services/friends';
 import { INVITE_DIAMONDS } from '../services/share';
 import { AccountModal, type AccountHooks } from './AccountModal';
 import { BattleUI } from './BattleUI';
 import { BuildDrawer } from './BuildDrawer';
 import { CampaignModal } from './CampaignModal';
-import { costHtml, el, fmtTime, onAct, onScreen, rewardHtml } from './dom';
+import { costHtml, el, esc, fmtTime, onAct, onScreen, rewardHtml } from './dom';
+import { FriendsModal } from './FriendsModal';
 import { Hud, type HudAction } from './Hud';
 import { InfoSheet } from './InfoSheet';
 import { Modal } from './Modal';
@@ -38,6 +40,7 @@ export interface UIDeps {
   placement: Placement; audio: AudioEngine; link: CityLink; store: StoreService; user: User; mail: boolean; account: AccountHooks;
   /** Diamonds from invited friends, already in the city. */
   gift: number;
+  news: FriendNews;
 }
 
 const TIPS = 'aoe.tips';
@@ -54,6 +57,7 @@ export class UI {
   private shop: ShopModal;
   private account: AccountModal;
   private share: ShareModal;
+  private friends: FriendsModal;
   private notice: Modal;
   /** Notices waiting for the one on screen to be closed. */
   private waiting: (() => void)[] = [];
@@ -71,7 +75,7 @@ export class UI {
     this.overlay = new WorldOverlay(root, game, view);
     this.hud = new Hud(root, game, (a) => this.action(a));
     this.quests = new QuestAdvisor(root, game, () => audio.play('coin'), this.tips);
-    this.drawer = new BuildDrawer(root, game, (id) => this.beginPlacement(id), () => this.layout());
+    this.drawer = new BuildDrawer(root, game, (id) => this.beginPlacement(id), () => placement.beginErase(this.middle()), () => this.layout());
     this.sheet = new InfoSheet(root, game, placement, {
       close: () => this.select(null),
       move: (b) => { this.select(null); placement.beginMove(b); },
@@ -84,11 +88,16 @@ export class UI {
     });
     this.account = new AccountModal(root, game, d.user, d.mail, d.account);
     this.share = new ShareModal(root, game, d.engine, d.user);
+    this.friends = new FriendsModal(root, game, d.link, d.user, audio, {
+      share: () => this.share.open(), account: () => this.account.open(), waiting: (n) => this.hud.badge('friends', n > 0),
+    });
+    this.hud.badge('friends', d.news.waiting > 0);
     this.notice = new Modal(root, 'Notice', 'max-w-md');
     this.notice.onClose = () => this.waiting.shift()?.();
     onAct(this.notice.body, (act) => {
       if (act === 'daily' && game.dispatch({ t: 'daily' })) audio.play('shower');
       if (act === 'alone') this.setTips(false);
+      if (act === 'account') { this.notice.close(); this.account.open(); }
     });
     this.guide = new Guide(game);
     this.pointer = new Pointer(root, view, () => (onScreen(this.quests.root) ? this.quests.root : this.hud.top).getBoundingClientRect(), (b) => this.overlay.has(b));
@@ -103,7 +112,8 @@ export class UI {
     };
     this.listen();
     applyTheme(game.state.era);
-    this.hud.setMuted(audio.muted);
+    this.hud.setSound(!audio.muted, audio.musicOn);
+    audio.scene(game.state.era, false);
     window.addEventListener('keydown', (e) => this.key(e));
     root.addEventListener('contextmenu', (e) => e.preventDefault());
     d.engine.onFrame(() => {
@@ -117,9 +127,14 @@ export class UI {
     // The page was closed during a battle.
     if (game.state.battle) game.dispatch({ t: 'battle', moves: null });
     else if (game.offline) this.waiting.push(() => this.welcomeBack());
+    else if (d.news.helped) this.waiting.push(() => this.showNotice('Your friends were here', this.helpedHtml(d.news.helped), 'Enter the city'));
     if (d.gift) this.waiting.push(() => this.friendNotice(d.gift));
     if (game.daily.isReady()) this.waiting.push(() => this.dailyNotice());
-    if (!this.notice.isOpen) this.waiting.shift()?.();
+  }
+
+  /** Called once the city is on screen, so that dialogs do not hold it up. */
+  greet(): void {
+    if (!this.notice.isOpen && !this.account.isOpen) this.waiting.shift()?.();
   }
 
   /** Opens the form behind a password reset link. */
@@ -153,6 +168,7 @@ export class UI {
     bus.on('resources', () => { this.dirty = true; });
     bus.on('tech', () => { this.dirty = true; });
     bus.on('toast', (t) => this.toast(t.text, t.tone));
+    bus.on('building:raising', () => audio.play('build'));
     bus.on('building:completed', () => audio.play('done'));
     bus.on('building:collected', ({ coins }) => { if (!this.collecting) audio.play(coins ? 'coin' : 'supplies'); });
     bus.on('building:removed', (b) => {
@@ -169,6 +185,7 @@ export class UI {
       this.tech.close();
       this.select(null);
       audio.play('era');
+      audio.scene(era, false);
       window.setTimeout(() => this.eraNotice(era), 2300);
     });
   }
@@ -214,7 +231,7 @@ export class UI {
 
   private screen(): Screen {
     const { placement } = this.d;
-    const other = [this.notice, this.account, this.share, this.shop].some((m) => m.isOpen);
+    const other = [this.notice, this.account, this.share, this.friends, this.shop].some((m) => m.isOpen);
     return {
       dialog: other ? 'other' : this.campaign.isOpen ? 'map' : this.tech.isOpen ? 'research' : null,
       sector: this.campaign.isOpen ? this.campaign.sector : null,
@@ -233,8 +250,13 @@ export class UI {
     else if (a === 'diamonds') this.shop.open('diamonds');
     else if (a === 'account') this.account.open();
     else if (a === 'share') this.share.open();
+    else if (a === 'friends') this.friends.open();
     else if (a === 'gift') this.dailyNotice();
-    else if (a === 'sound') this.hud.setMuted(audio.toggleMute());
+    else if (a === 'sound') this.hud.showSounds(!this.hud.soundsOpen);
+    else if (a === 'effects' || a === 'music') {
+      if (a === 'music') audio.toggleMusic(); else audio.toggleMute();
+      this.hud.setSound(!audio.muted, audio.musicOn);
+    }
     else if (a === 'hall') this.select(game.state.buildings.find((b) => b.def === 'townhall')!);
     else if (a === 'harvest') {
       this.collecting = true;
@@ -245,19 +267,26 @@ export class UI {
   }
 
   private key(e: KeyboardEvent): void {
+    if (e.key.toLowerCase() === 'r' && !e.ctrlKey && !e.metaKey && !e.altKey && this.d.placement.state) this.d.placement.turn();
     if (e.key !== 'Escape') return;
-    const open = [this.notice, this.account, this.share, this.shop, this.campaign, this.tech].find((m) => m.isOpen);
-    if (open) { if (open.canDismiss) open.close(); } else if (this.d.placement.state) this.d.placement.cancel();
+    const open = [this.notice, this.account, this.share, this.friends, this.shop, this.campaign, this.tech].find((m) => m.isOpen);
+    if (this.hud.soundsOpen) this.hud.showSounds(false);
+    else if (open) { if (open.canDismiss) open.close(); } else if (this.d.placement.state) this.d.placement.cancel();
     else if (this.drawer.isOpen) this.drawer.close();
     else this.select(null);
   }
 
   // --- City selection ---------------------------------------------------------------------
 
+  /** The cell in the middle of the part of the screen that panels leave free. */
+  private middle(): { x: number; y: number } {
+    const { engine, view } = this.d;
+    return view.cellAt(engine.width / 2, engine.height * 0.45);
+  }
+
   private beginPlacement(id: string): void {
-    const { engine, view, placement } = this.d;
-    const c = view.cellAt(engine.width / 2, engine.height * 0.45);
-    placement.begin(id, c);
+    const { view, placement } = this.d;
+    placement.begin(id, this.middle());
     const s = placement.state;
     if (s) view.iso.focusOn(s.x - 9, s.y - 9);
   }
@@ -319,6 +348,7 @@ export class UI {
       this.battle = null;
       engine.setStage(this.d.view);
       input.target = this.d.controller;
+      audio.scene(game.state.era, false);
       this.hud.setVisible(true);
       this.overlay.setVisible(true);
       this.layout();
@@ -332,25 +362,32 @@ export class UI {
     engine.setStage(view);
     input.target = view;
     audio.play('clash');
+    audio.scene(game.state.era, true);
     view.start();
   }
 
   private battleNotice(r: BattleResult): void {
     const p = this.d.game.campaign.province(r.province)!;
     const won = r.outcome === 'won';
+    const plans = BUILDING_LIST.find((b) => b.province === p.id);
     const losses = UNIT_IDS.filter((u) => r.lost[u]).map((u) => `${r.lost[u]} ${UNITS[u].name}`).join(', ');
-    const advice = UNIT_IDS.filter((u) => p.army[u]).map((foe) => `${Object.values(UNITS).find((u) => u.strongAgainst === foe)!.name} beat ${UNITS[foe].name}`).join(', ');
+    const advice = UNIT_IDS.filter((u) => p.army[u]).map((foe) => {
+      const counter = Object.values(UNITS).find((u) => u.strongAgainst === foe);
+      return counter ? `${counter.name} beat ${UNITS[foe].name}.` : `Meet ${UNITS[foe].name} from the forest, where shots do less harm.`;
+    }).join(' ');
     this.d.audio.play(won ? 'victory' : 'defeat');
     this.showNotice(won ? (p.id === RAIDERS ? 'The raiders are beaten' : `${p.name} is yours`) : r.outcome === 'retreat' ? 'You withdrew' : 'The battle is lost', `
       <p class="text-mist">${r.unattended ? 'You left during the battle, so your captains finished it. ' : ''}${losses ? `Lost: ${losses}.` : 'Every unit came home.'}</p>
-      ${won ? (r.reward ? `<div class="mt-3 flex flex-wrap gap-4 text-lg">${rewardHtml(r.reward)}</div>` : '') : r.outcome === 'lost' ? `<p class="mt-2">Try units that counter the defenders: ${advice}.</p>` : ''}`, 'Return to city');
+      ${won ? (r.reward ? `<div class="mt-3 flex flex-wrap gap-4 text-lg">${rewardHtml(r.reward)}</div>${plans ? `<p class="mt-3">The plans for the ${plans.name} are yours. Look under Wonders in the build menu.</p>` : ''}` : '') : r.outcome === 'lost' ? `<p class="mt-2">${advice}</p>` : ''}`, 'Return to city');
   }
 
   // --- Notices --------------------------------------------------------------------------------
 
   private toast(text: string, tone: 'good' | 'bad' | 'info'): void {
     const color = tone === 'bad' ? '#842a1d' : tone === 'good' ? '#3f6b22' : 'var(--color-abyss)';
-    const n = el(`<div class="rounded-lg px-4 py-2.5 text-center font-semibold" style="background:${color};box-shadow:0 4px 14px rgb(8 26 32 / .4);animation:rise .18s ease-out">${text}</div>`);
+    const n = el(`<div class="rounded-lg px-4 py-2.5 text-center font-semibold" style="background:${color};box-shadow:0 4px 14px rgb(8 26 32 / .4);animation:rise .18s ease-out"></div>`);
+    // Can contain names other players chose.
+    n.textContent = text;
     while (this.toasts.children.length > 1) this.toasts.firstElementChild!.remove();
     this.toasts.append(n);
     window.setTimeout(() => n.remove(), 2600);
@@ -366,27 +403,40 @@ export class UI {
     const { themes } = this.d.game.state;
     this.showNotice('Welcome to your valley', `
       <p>A few families have settled here, and they need someone to lead them. Build them a city, learn new crafts and win the lands around it.</p>
-      <ol class="mt-4 grid grid-cols-3 gap-2 text-center text-sm">${ERAS.map((e, i) => `
-        <li><img src="${buildingThumb('townhall', i as Era, themes.townhall)}" alt="" class="niche mx-auto h-24 w-24 short:h-16 short:w-16" />${e.name}</li>`).join('')}</ol>`,
+      <ol class="mt-4 grid grid-cols-4 gap-1 text-center text-xs sm:gap-2 sm:text-sm">${ERAS.map((e, i) => `
+        <li><img data-hall="${i}" alt="" class="niche mx-auto aspect-square w-full max-w-24 short:max-w-16" />${e.name}</li>`).join('')}</ol>`,
     'Show me around', '', '<button class="btn btn-quiet mt-1 w-full" data-close data-act="alone">I’ll find my own way</button>');
+    // These are the first pictures drawn, which takes a slow phone a second. One at a time keeps the page alive.
+    this.notice.body.querySelectorAll<HTMLImageElement>('[data-hall]').forEach((img, i) => window.setTimeout(() => (img.src = buildingThumb('townhall', i as Era, themes.townhall)), 250 + i * 120));
   }
 
   private eraNotice(era: Era): void {
     const { game } = this.d;
-    const art = BUILDING_LIST.filter((b) => b.era === era && !b.tech && !b.premium).map((b) => [buildingThumb(b.id, era), b.name]);
+    const art = BUILDING_LIST.filter((b) => b.era === era && !b.tech && !b.province && !b.premium).map((b) => [buildingThumb(b.id, era), b.name]);
     for (const u of Object.values(UNITS)) if (u.era === era && !u.tech) art.push([unitThumb(u.id), u.name]);
     this.showNotice(`Welcome to the ${ERAS[era].name}`, `
-      <img src="${buildingThumb('townhall', era, game.state.themes.townhall)}" alt="" class="mx-auto h-40 w-40 short:h-20 short:w-20" />
+      <img src="${buildingThumb('townhall', era, game.state.themes.townhall)}" alt="" class="mx-auto h-40 w-40 max-sm:h-28 max-sm:w-28 short:hidden" />
       <p class="text-center">Your Town Hall is now a ${ERAS[era].townHall}. New this age:</p>
-      <div class="mt-2 grid grid-cols-4 gap-2 text-center text-xs">${art.map(([src, name]) => `<div><img src="${src}" alt="" class="mx-auto h-16 w-16" />${name}</div>`).join('')}</div>`, 'Continue building');
+      <div class="mt-2 flex flex-wrap justify-center gap-2 text-center text-xs">${art.map(([src, name]) => `<div class="w-22"><img src="${src}" alt="" class="mx-auto h-16 w-16" />${name}</div>`).join('')}</div>
+      <p class="mt-3 text-center text-sm text-mist">Older buildings can be upgraded where they stand. Select one to see what it can become.</p>`, 'Continue building', '',
+    this.d.user.guest ? '<p class="mt-4 text-center text-sm">You are playing as a guest, so this city is only in this browser.</p><button class="btn mt-2 w-full" data-act="account">Create an account to keep it</button>' : '');
   }
 
   private welcomeBack(): void {
     const o = this.d.game.offline!;
     this.showNotice('Welcome back', `
-      <p>You were away for ${fmtTime(o.awayMs)}. Your people kept working and set this aside:</p>
+      <p>You were away for ${fmtTime(o.awayMs)}.${o.raised.map((b) => ` The ${BUILDINGS[b.def].name} now stands at level ${b.level}.`).join('')}</p>
+      ${o.coins + o.supplies ? `<p class="mt-2">Your people kept working and set this aside:</p>
       <div class="mt-3 flex gap-5 text-xl">${costHtml({ coins: o.coins, supplies: o.supplies })}</div>
-      <p class="mt-3 text-sm text-mist">Drag across the floating icons to harvest it.</p>`, 'Enter the city');
+      <p class="mt-3 text-sm text-mist">Drag across the floating icons to harvest it.</p>` : ''}${this.helpedHtml(this.d.news.helped)}`, 'Enter the city');
+  }
+
+  /** Who lent a hand since the last visit. */
+  private helpedHtml(h: Helped | null): string {
+    if (!h) return '';
+    const names = h.names.filter((n) => n !== null).map(esc), n = h.names.length;
+    const who = !names.length ? (n === 1 ? 'A friend' : `${n} friends`) : n === 1 ? names[0] : n === 2 && names.length === 2 ? names.join(' and ') : `${names[0]} and ${n - 1} more`;
+    return `<p class="mt-4 first:mt-0">${who} lent your city a hand and brought:</p><div class="mt-3 flex gap-5 text-xl">${costHtml({ coins: h.coins, supplies: h.supplies })}</div>`;
   }
 
   private friendNotice(diamonds: number): void {

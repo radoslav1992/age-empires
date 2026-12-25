@@ -89,7 +89,7 @@ export class ShareModal extends Modal {
       : share.code ? `
         <label class="block text-sm"><span class="mb-1 block">Link to your city</span><span class="flex gap-2"><input class="field min-w-0 grow" data-link readonly value="${esc(this.url)}" /><button class="btn" data-act="copy">Copy</button></span></label>
         <button class="btn btn-quiet mt-1 px-0 text-sm text-mist underline" data-act="off">Stop sharing this link</button>`
-      : `<p class="text-sm">Friends with a link can look around your city${this.user.guest ? '' : ` and see your name, ${esc(this.user.name)}`}. They cannot change anything.</p>
+      : `<p class="text-sm">Friends with a link can look around your city${this.user.guest ? '' : ` and see your name, ${esc(this.user.name)}`}. They can also become your friend and help your city once a day. They cannot change anything.</p>
         <button class="btn btn-gold mt-3 w-full" data-act="on">Create a link</button>`;
     const count = share?.friends ? ` ${share.friends} of ${INVITE_LIMIT} so far.` : '';
     this.paint(`

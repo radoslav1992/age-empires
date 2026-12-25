@@ -8,7 +8,7 @@ export const INVITE_LIMIT = 10;
 
 export const SHARE_CODE = /^[0-9a-f]{12}$/;
 
-type PublicBuilding = Pick<PlacedBuilding, 'id' | 'def' | 'x' | 'y' | 'startedAt' | 'finishAt' | 'built' | 'level'>;
+type PublicBuilding = Pick<PlacedBuilding, 'id' | 'def' | 'x' | 'y' | 'startedAt' | 'finishAt' | 'built' | 'level' | 'raising' | 'turn'>;
 
 /** The part of a city that visitors can see. Leaves out gold, armies, research and purchases. */
 export interface PublicCity {
@@ -17,12 +17,12 @@ export interface PublicCity {
 }
 
 export interface ShareReply { code: string | null; friends: number }
-/** `name` is null for guests, who have not chosen one. */
-export interface VisitReply { name: string | null; city: PublicCity; now: number; mine: boolean; hasCity: boolean }
+/** `name` is null for guests, who have not chosen one. `me` is the visitor, if they have a city, and `friend` the owner, if they are friends. */
+export interface VisitReply { name: string | null; city: PublicCity; now: number; mine: boolean; me: string | null; friend: { id: string; helped: boolean } | null }
 
 export const publicCity = (s: GameState): PublicCity => ({
   era: s.era, plots: s.plots, conquered: s.conquered, themes: { townhall: s.themes.townhall, biome: s.themes.biome },
-  buildings: s.buildings.map(({ id, def, x, y, startedAt, finishAt, built, level }) => ({ id, def, x, y, startedAt, finishAt, built, level })),
+  buildings: s.buildings.map(({ id, def, x, y, startedAt, finishAt, built, level, raising, turn }) => ({ id, def, x, y, startedAt, finishAt, built, level, raising, turn })),
 });
 
 /** A whole city around the public part, so the usual 3D view can show it. */

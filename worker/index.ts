@@ -1,6 +1,7 @@
 import { changeEmail, createGuest, currentUser, deleteAccount, forgotPassword, register, resendVerification, resetPassword, signIn, signOut, verifyEmail } from './auth';
 import { cleanup } from './cleanup';
 import { loadCity, runActions, startBattle } from './city';
+import { befriend, extra, friends, help, news, ranking, saveScore, unfriend } from './friends';
 import { HttpError, json, limit, readBody, type Env } from './http';
 import { mailEnabled } from './mail';
 import { collectGift, page, share, visit } from './share';
@@ -37,6 +38,11 @@ async function route(req: Request, env: Env, ctx: ExecutionContext): Promise<Res
     case '/api/actions': return runActions(env, user, body);
     case '/api/battle': return startBattle(env, user, body);
     case '/api/share': return share(env, user, body);
+    case '/api/friends': return friends(env, user);
+    case '/api/befriend': return befriend(env, user, body);
+    case '/api/unfriend': return unfriend(env, user, body);
+    case '/api/help': return help(env, user, body);
+    case '/api/ranking': return ranking(env, user, body);
     case '/api/checkout': return checkout(req, env, user, body);
     case '/api/order': return orderStatus(env, user, body);
     default: throw new HttpError(404, 'Not found.');
@@ -50,8 +56,10 @@ async function session(req: Request, env: Env, body: Record<string, unknown>): P
   if (known) await limit(env.PLAY_LIMIT, known.id);
   const { user, invited } = known ? { user: known, invited: false } : await createGuest(req, env, cookies, body.from);
   const gift = await collectGift(env, user.id);
+  const friendNews = await extra(() => news(env, user.id), { helped: null, waiting: 0 });
   const city = await loadCity(env, user.id);
-  return json({ user, ...city, now: Date.now(), checkout: checkoutMode(env), mail: mailEnabled(env), gift, invited }, 200, cookies);
+  await extra(() => saveScore(env, user.id, city.state), undefined);
+  return json({ user, ...city, now: Date.now(), checkout: checkoutMode(env), mail: mailEnabled(env), gift, invited, news: friendNews }, 200, cookies);
 }
 
 export default {

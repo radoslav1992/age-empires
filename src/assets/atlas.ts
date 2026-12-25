@@ -16,8 +16,9 @@ const GROUND: Record<string, Ground> = {
   cedar: g('#5f8440', '#789247', 0.9), march: g('#99895f', '#7f7b55', 1.6), citadel: g('#8d9270', '#a2977a', 1.2),
   gull: g('#a9a058', '#8b9d50', 0.8), salt: g('#bdb385', '#a9a06c', 0.5), amber: g('#b08a40', '#96893e', 0.9, '#c07a2a'), storm: g('#7f8f76', '#939b84', 1.6),
   ember: g('#6e5b4d', '#86694f', 1.4), crown: g('#7d9e55', '#a3ad62', 0.8), raiders: g('#8a8264', '#6f7a50', 1.5),
+  compass: g('#8fa656', '#b8b06c', 0.7), mist: g('#587a55', '#7d9470', 1.5, '#3f6650'), thunder: g('#5f9048', '#86a452', 1), glass: g('#d8bd84', '#c9a268', 0.6), painted: g('#b9694a', '#a08a55', 1.3), cloud: g('#86a35a', '#a9ad72', 1.7), horizon: g('#7fa04c', '#b4b264', 0.7),
 };
-type Page = 'land' | 'sea';
+export type Page = 'land' | 'sea' | 'new';
 /** x, y, radius, height, kind. */
 const PEAKS: Record<Page, [number, number, number, number, ('snow' | 'fire')?][]> = {
   land: [
@@ -26,18 +27,25 @@ const PEAKS: Record<Page, [number, number, number, number, ('snow' | 'fire')?][]
     [500, 404, 44, 21, 'snow'], [536, 392, 36, 16], [468, 420, 28, 11], [662, 320, 48, 26, 'snow'], [692, 344, 34, 16], [632, 350, 32, 13], [700, 300, 28, 11],
   ],
   sea: [[560, 212, 42, 22, 'snow'], [534, 124, 38, 18, 'snow'], [505, 220, 30, 13], [586, 186, 30, 12], [548, 158, 26, 10], [490, 366, 52, 28, 'fire'], [534, 384, 30, 11], [462, 396, 28, 9], [128, 90, 28, 10], [700, 218, 32, 12]],
+  new: [
+    [310, 178, 34, 14], [352, 118, 32, 13], [388, 162, 28, 11], [470, 128, 30, 12], [452, 268, 26, 10], [526, 268, 36, 16],
+    [600, 118, 42, 22, 'snow'], [650, 104, 40, 23, 'snow'], [690, 160, 38, 20, 'snow'], [640, 184, 32, 14], [566, 150, 28, 12],
+    [470, 400, 34, 15], [540, 408, 32, 14], [576, 372, 28, 12], [450, 356, 26, 10], [140, 220, 20, 8], [196, 306, 18, 7],
+  ],
 };
 /** x, y, spread, trees. */
 const WOODS: Record<Page, [number, number, number, number][]> = {
   land: [[372, 262, 44, 130], [458, 250, 46, 140], [430, 325, 40, 120], [395, 300, 30, 60], [200, 392, 30, 40], [140, 285, 24, 28], [250, 228, 26, 30], [560, 280, 30, 36], [600, 404, 30, 34], [480, 132, 26, 28], [610, 150, 22, 20]],
   sea: [[308, 372, 44, 120], [426, 300, 36, 90], [408, 388, 34, 80], [350, 304, 28, 44], [205, 332, 22, 24], [250, 380, 16, 14], [700, 240, 28, 40], [690, 322, 24, 28], [160, 122, 15, 14], [300, 150, 24, 16]],
+  new: [[332, 212, 40, 120], [380, 112, 34, 90], [490, 180, 40, 120], [470, 300, 30, 60], [676, 254, 40, 80], [630, 372, 36, 70], [700, 350, 24, 34], [118, 230, 18, 16], [108, 316, 16, 16], [196, 318, 16, 12], [590, 214, 22, 24]],
 };
 const RIVERS = {
   land: 'M642 224C600 218 566 246 522 226S436 214 384 234 292 206 240 214 150 246 84 230M640 340C606 356 598 402 574 446M330 396C310 380 262 372 236 392S196 430 176 452',
+  new: 'M590 160C566 190 512 196 486 246S430 300 402 262 330 250 292 262M656 214C640 256 612 280 626 330S668 380 690 392',
   sea: 'M470 316C436 340 402 334 372 362S338 412 334 440M420 176C404 140 380 128 372 66',
 };
-const PONDS = { land: [[172, 196, 8], [262, 172, 6], [286, 218, 5], [205, 236, 5], [505, 116, 9], [372, 118, 7]], sea: [[395, 176, 7], [246, 320, 5]] } as const;
-const TOWNS: Record<string, number> = { home: 9, reed: 4, flint: 4, copper: 5, cedar: 3, march: 4, citadel: 11, gull: 7, salt: 3, amber: 5, storm: 4, ember: 3, crown: 10, raiders: 4 };
+const PONDS = { land: [[172, 196, 8], [262, 172, 6], [286, 218, 5], [205, 236, 5], [505, 116, 9], [372, 118, 7]], sea: [[395, 176, 7], [246, 320, 5]], new: [[486, 250, 9], [336, 352, 5], [664, 340, 7]] } as const;
+const TOWNS: Record<string, number> = { home: 9, reed: 4, flint: 4, copper: 5, cedar: 3, march: 4, citadel: 11, gull: 7, salt: 3, amber: 5, storm: 4, ember: 3, crown: 10, raiders: 4, compass: 4, mist: 3, thunder: 5, glass: 4, painted: 6, cloud: 6, horizon: 12 };
 
 const COS = new Float32Array(65536), SIN = new Float32Array(65536);
 for (let i = 0; i < 65536; i++) { const s = Math.sin(i * 127.1 + 11.7) * 43758.5453, a = (s - Math.floor(s)) * Math.PI * 2; COS[i] = Math.cos(a); SIN[i] = Math.sin(a); }
@@ -144,6 +152,9 @@ export function paintAtlas(page: Page, regions: AtlasRegion[]): string {
       const steep = Math.hypot(dx, dy);
       if (id === 'salt') c = mix(c, [236, 230, 214], ramp(0.52, 0.6, fbm(x / 40, y / 24 + 70)) * 0.8);
       c = mix(c, id === 'ember' ? [72, 60, 56] : [138, 128, 114], Math.max(ramp(0.16, 0.42, range[i]), ramp(2.6, 4.4, steep) * 0.6));
+      // Bands of coloured rock, and sheets of glass in the sand.
+      if (id === 'painted') c = mix(c, [196, 112, 74], ramp(0.35, 0.8, Math.abs(Math.sin(height[i] * 0.85))) * 0.55);
+      if (id === 'glass') c = mix(c, [150, 196, 186], ramp(0.6, 0.66, fbm(x / 30, y / 18 + 30)) * 0.75);
       if (range[i]) c = mix(c, [240, 243, 246], ramp(0.62, 0.72, range[i] + (fine - 0.5) * 0.1));
       if (wood[i]) c = mix(ground.leaf ?? [66, 98, 44], ground.leaf ? [168, 116, 44] : [92, 120, 54], (wood[i] - 1) / 2);
       if (wet[i * 4 + 3] > 90) c = [70, 142, 152];
@@ -171,7 +182,7 @@ export function paintAtlas(page: Page, regions: AtlasRegion[]): string {
   sheet.width = W; sheet.height = H;
   const ctx = sheet.getContext('2d')!;
   ctx.putImageData(out, 0, 0);
-  for (const r of regions) town(ctx, px(r.label[0]), py(r.label[1] + 17), TOWNS[r.id], r.id === 'citadel' || r.id === 'crown');
+  for (const r of regions) town(ctx, px(r.label[0]), py(r.label[1] + 17), TOWNS[r.id], r.id === 'citadel' || r.id === 'crown' || r.id === 'horizon');
   return sheet.toDataURL('image/webp', 0.9);
 }
 

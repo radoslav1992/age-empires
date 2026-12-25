@@ -1,7 +1,8 @@
 import type { Era } from '../game/types';
 import { bush, cypress } from './foliage';
 import { MeshKit, registerSurfaces, type Model } from './MeshKit';
-import { C, barrel, crate, doorAt, logs, onWall, pot, sack, thatchRoof, windowAt } from './parts';
+import { limb } from './people';
+import { arcade, archAt, C, barrel, crate, doorAt, logs, onWall, pot, sack, thatchRoof, windowAt, type Side } from './parts';
 
 interface HallPalette { stone: string; wall: string; roof: string; trim: string; wood: string; flag: string; royal: boolean }
 
@@ -10,10 +11,11 @@ const CLASSIC: HallPalette[] = [
   { stone: '#a29b8d', wall: '#a9875f', roof: '#b9975a', trim: '#6b4a30', wood: '#765538', flag: '#a93c31', royal: false },
   { stone: '#c9ba98', wall: '#e2d6bc', roof: '#a8603e', trim: '#bd8740', wood: '#7a5a3e', flag: '#2f667c', royal: false },
   { stone: '#928e87', wall: '#aba69c', roof: '#56637a', trim: '#bd8740', wood: '#5d4430', flag: '#a5362c', royal: false },
+  { stone: '#c6b594', wall: '#dcb27c', roof: '#a35540', trim: '#6fa08c', wood: '#6d4a34', flag: '#7d2f45', royal: false },
 ];
 registerSurfaces({
-  ashlar: [ROYAL.stone, ROYAL.wall, CLASSIC[1].stone, CLASSIC[1].wall], slate: [ROYAL.roof, CLASSIC[2].roof], masonry: [CLASSIC[2].stone, CLASSIC[2].wall], rock: [CLASSIC[0].stone],
-  plaster: [CLASSIC[0].wall], thatch: [CLASSIC[0].roof], tile: [CLASSIC[1].roof], wood: [CLASSIC[0].trim, CLASSIC[0].wood, CLASSIC[2].wood, ROYAL.wood], cloth: [ROYAL.flag, CLASSIC[1].flag, CLASSIC[2].flag],
+  ashlar: [ROYAL.stone, ROYAL.wall, CLASSIC[1].stone, CLASSIC[1].wall, CLASSIC[3].stone], slate: [ROYAL.roof, CLASSIC[2].roof], masonry: [CLASSIC[2].stone, CLASSIC[2].wall], rock: [CLASSIC[0].stone],
+  plaster: [CLASSIC[0].wall, CLASSIC[3].wall], thatch: [CLASSIC[0].roof], tile: [CLASSIC[1].roof, CLASSIC[3].roof], wood: [CLASSIC[0].trim, CLASSIC[0].wood, CLASSIC[2].wood, CLASSIC[3].wood, ROYAL.wood], cloth: [ROYAL.flag, CLASSIC[1].flag, CLASSIC[2].flag, CLASSIC[3].flag],
 });
 
 function flag(k: MeshKit, x: number, y: number, z: number, h: number, color: string): void {
@@ -27,7 +29,7 @@ export function townHall(era: Era, theme: string): Model {
   const k = new MeshKit(23);
   const p = theme === 'marble' ? ROYAL : CLASSIC[era];
   const slot = p.royal ? ('metal' as const) : ('matte' as const);
-  [stoneHall, bronzeHall, ironHall][era](k, p, slot);
+  [stoneHall, bronzeHall, ironHall, palazzo][era](k, p, slot);
   return k.build();
 }
 
@@ -153,4 +155,56 @@ const ironHall: Hall = (k, p, slot) => {
   // Life in the courtyard.
   doorAt(k, 0.65, 0.05, -0.15, 'x', 0.2, 0.36, p.stone); barrel(k, 0.92, 0.7); barrel(k, 0.9, 0.86, 0.85); crate(k, -0.9, 0.8, 0.17, 0.4, 0.05);
   flag(k, 0, 2.5, -0.2, 0.75, p.flag);
+};
+
+const palazzo: Hall = (k, p, slot) => {
+  const W = 2.36, D = 1.56, z0 = -0.5, base = 0.08, pale = p.royal ? '#ffffff' : C.marble, dome = p.royal ? { ...{ slot } } : { tex: 'plain' as const, rough: 0.5 };
+  k.box(2.9, 0.08, 2.9, 0, 0, 0, p.royal ? p.stone : C.limeDark, { tex: 'paving' });
+  const band = (y: number, h: number, out: number, color = pale) => k.box(W + out, h, D + out, 0, y, z0, color, { tex: 'plain' });
+  // Rough stone below, painted walls above, a deep cornice under the roof.
+  k.box(W, 0.68, D, 0, base, z0, p.stone, { tex: 'masonry' }).box(W - 0.05, 0.64, D - 0.05, 0, base + 0.68, z0, p.wall, { tex: 'plaster' }).box(W - 0.05, 0.36, D - 0.05, 0, base + 1.32, z0, p.wall, { tex: 'plaster' });
+  band(base, 0.07, 0.06, p.stone); band(base + 0.66, 0.055, 0.07); band(base + 1.29, 0.045, 0.05); band(base + 1.66, 0.05, 0.08); band(base + 1.74, 0.05, 0.22, p.stone);
+  for (const s of [-1, 1]) for (const t of [-1, 1]) for (let i = 0; i < 8; i++) k.box(i % 2 ? 0.12 : 0.17, 0.1, i % 2 ? 0.17 : 0.12, s * (W / 2 - 0.075), base + 0.73 + i * 0.118, z0 + t * (D / 2 - 0.075), pale, { tex: 'plain' });
+  for (let i = 0; i < 15; i++) for (const t of [-1, 1]) k.box(0.05, 0.05, 0.08, -W / 2 + 0.09 + (i * (W - 0.18)) / 14, base + 1.7, z0 + t * (D / 2 + 0.03), pale, { tex: 'plain' });
+  for (let i = 0; i < 10; i++) for (const s of [-1, 1]) k.box(0.08, 0.05, 0.05, s * (W / 2 + 0.03), base + 1.7, z0 - D / 2 + 0.09 + (i * (D - 0.18)) / 9, pale, { tex: 'plain' });
+  k.hip(W + 0.26, D + 0.26, 0.36, 0, base + 1.79, z0, p.roof, 0.42, { tex: p.royal ? 'slate' : 'tile' });
+  const row = (side: Side, at: number, off: number, n: number, span: number) => {
+    for (let i = 0; i < n; i++) {
+      const o = -span / 2 + (i * span) / (n - 1), [x, z] = side === 'z' || side === '-z' ? [o, at] : [at, z0 + o];
+      const push = (d: number): [number, number] => (side === 'z' ? [x, z + d] : side === '-z' ? [x, z - d] : side === 'x' ? [x + d, z] : [x - d, z]);
+      const [ax, az] = push(-0.022);
+      archAt(k, ax, base + 0.8, az, side, 0.17, 0.4, { lit: (i + off) % 3 === 0, frame: pale, bars: true });
+      onWall(k, ax, base + 1.23, az, side, () => k.box(0.3, 0.03, 0.07, 0, 0, 0.02, pale, { tex: 'plain' }));
+      windowAt(k, ax, base + 1.4, az, side, 0.13, 0.17, { sill: pale });
+      if (side !== 'z') windowAt(k, x, base + 0.24, z, side, 0.16, 0.24, { sill: p.stone });
+    }
+  };
+  row('z', z0 + D / 2, 0, 5, 1.84); row('-z', z0 - D / 2, 1, 5, 1.84); row('x', W / 2, 1, 3, 1.04); row('-x', -W / 2, 2, 3, 1.04);
+  // Loggia along the square, with a terrace on it.
+  const lz = z0 + D / 2 + 0.3;
+  k.box(2.1, 0.02, 0.34, 0, base, z0 + D / 2 + 0.17, p.stone, { tex: 'paving' }).box(2.1, 0.58, 0.012, 0, base, z0 + D / 2 + 0.006, '#4a3a2c', { tex: 'plaster' });
+  arcade(k, 0, base, lz, 'z', 2.14, 0.6, 5, pale, 0.08, 0.76); arcade(k, 1.03, base, lz - 0.17, 'x', 0.3, 0.6, 1, pale, 0.08, 0.8); arcade(k, -1.03, base, lz - 0.17, 'x', 0.3, 0.6, 1, pale, 0.08, 0.8);
+  k.box(2.24, 0.05, 0.42, 0, base + 0.6, lz - 0.14, pale, { tex: 'plain' }).box(2.2, 0.03, 0.045, 0, base + 0.79, lz + 0.03, pale, { tex: 'plain' }); for (let i = 0; i < 21; i++) k.cyl(0.014, 0.022, 0.14, -1.07 + i * 0.107, base + 0.65, lz + 0.03, pale, 6, { tex: 'plain' });
+  for (const s of [-1, 1]) k.box(0.045, 0.03, 0.34, s * 1.08, base + 0.79, lz - 0.13, pale, { tex: 'plain' });
+  doorAt(k, 0, base, z0 + D / 2 + 0.012, 'z', 0.26, 0.46, pale, p.wood); for (const s of [-1, 1]) windowAt(k, s * 0.86, base + 0.16, z0 + D / 2 + 0.012, 'z', 0.18, 0.26, { lit: true });
+  // Clock tower.
+  const ty = base + 1.98;
+  k.box(0.6, 0.66, 0.6, 0, ty, z0, p.wall, { tex: 'plaster' }).box(0.7, 0.05, 0.7, 0, ty + 0.64, z0, pale, { tex: 'plain' }); for (const s of [-1, 1]) for (const t of [-1, 1]) k.box(0.09, 0.66, 0.09, s * 0.275, ty, z0 + t * 0.275, pale, { tex: 'plain' });
+  for (const [side, x, z] of [['z', 0, 0.302], ['x', 0.302, 0], ['-z', 0, -0.302], ['-x', -0.302, 0]] as [Side, number, number][]) onWall(k, x, ty + 0.36, z0 + z, side, () => {
+    k.cyl(0.19, 0.19, 0.03, 0, -0.015, 0, C.gold, 20, { rx: Math.PI / 2, slot: 'metal' }).cyl(0.165, 0.165, 0.036, 0, -0.018, 0.003, '#f3ead6', 20, { rx: Math.PI / 2, tex: 'plain' });
+    for (let i = 0; i < 12; i++) k.box(0.012, 0.03, 0.01, Math.sin(i * 0.5236) * 0.137, Math.cos(i * 0.5236) * 0.137 - 0.015, 0.022, '#2b2119', { rz: -i * 0.5236, tex: 'plain' });
+    k.box(0.016, 0.1, 0.012, 0.028, -0.012, 0.024, '#2b2119', { rz: -0.9, tex: 'plain' }).box(0.012, 0.135, 0.012, -0.012, 0, 0.026, '#2b2119', { rz: 0.18, tex: 'plain' });
+  });
+  const by = ty + 0.69;
+  for (const [side, x, z] of [['z', 0, 0.22], ['x', 0.22, 0], ['-z', 0, -0.22], ['-x', -0.22, 0]] as [Side, number, number][]) arcade(k, x, by, z0 + z, side, 0.5, 0.4, 1, pale, 0.06, 0.66);
+  k.cone(0.12, 0.17, 0, by + 0.16, z0, C.bronze, 10, { slot: 'metal' }).box(0.6, 0.045, 0.6, 0, by + 0.4, z0, pale, { tex: 'plain' }).cyl(0.26, 0.27, 0.08, 0, by + 0.445, z0, pale, 14, { tex: 'plain' }).dome(0.27, 0, by + 0.52, z0, p.trim, 16, dome);
+  for (let i = 0; i < 8; i++) { const a = (i * Math.PI) / 4; for (let j = 0; j < 5; j++) { const b = (j * Math.PI) / 11, c = ((j + 1) * Math.PI) / 11, at = (t: number): [number, number, number] => [Math.sin(a) * 0.272 * Math.cos(t), by + 0.52 + 0.272 * Math.sin(t), z0 + Math.cos(a) * 0.272 * Math.cos(t)]; limb(k, at(b), at(c), 0.013, 0.013, p.royal ? pale : C.copperDark); } }
+  k.cyl(0.045, 0.06, 0.1, 0, by + 0.77, z0, pale, 8, { tex: 'plain' }).ball(0.05, 0, by + 0.92, z0, C.gold, 1, { slot: 'metal' }); flag(k, 0, by + 0.94, z0, 0.55, p.flag);
+  // The square: clipped hedges, a small fountain on either side of the way in.
+  for (const s of [-1, 1]) k.at(s * 0.92, 0.08, 1.02, 0, () => {
+    k.box(0.84, 0.02, 0.62, 0, 0, 0, C.turf, { tex: 'grass' }); for (const t of [-1, 1]) k.box(0.84, 0.1, 0.07, 0, 0, t * 0.28, C.leafDark).box(0.07, 0.1, 0.62, t * 0.385, 0, 0, C.leafDark);
+    k.cyl(0.17, 0.19, 0.09, 0, 0.01, 0, pale, 14, { tex: 'plain' }).cyl(0.145, 0.145, 0.02, 0, 0.085, 0, C.water, 14, { rough: 0.06 }).cyl(0.02, 0.035, 0.2, 0, 0.09, 0, pale, 8, { tex: 'plain' }).cyl(0.075, 0.03, 0.03, 0, 0.28, 0, C.bronze, 10, { slot: 'metal' }).ball(0.028, 0, 0.33, 0, C.gold, 1, { slot: 'metal' });
+    for (const x of [-0.27, 0.27]) for (const z of [-0.17, 0.17]) bush(k, x, z, 0.062, x * z * s > 0 ? '#b5485c' : '#e6c25a', 0.02);
+  });
+  for (const s of [-1, 1]) { cypress(k, s * 1.33, 0.52, 0.72, 0.08); k.cyl(0.018, 0.028, 0.5, s * 0.36, 0.08, 1.3, C.iron, 6, { slot: 'metal' }).hip(0.06, 0.06, 0.1, s * 0.36, 0.58, 1.3, C.window, 1.5, { slot: 'glow' }).hip(0.12, 0.12, 0.05, s * 0.36, 0.68, 1.3, C.iron, 0, { slot: 'metal' }); }
 };

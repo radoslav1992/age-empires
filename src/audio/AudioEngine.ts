@@ -1,6 +1,9 @@
-export type Sound = 'click' | 'build' | 'done' | 'coin' | 'supplies' | 'clash' | 'hit' | 'arrow' | 'step' | 'era' | 'quest' | 'error' | 'victory' | 'defeat' | 'shower';
+import type { Era } from '../game/types';
+import { Music } from './Music';
 
-const KEY = 'aoe.muted';
+export type Sound = 'click' | 'build' | 'done' | 'coin' | 'supplies' | 'clash' | 'hit' | 'arrow' | 'shot' | 'step' | 'era' | 'quest' | 'error' | 'victory' | 'defeat' | 'shower';
+
+const KEY = 'aoe.muted', MUSIC = 'aoe.music';
 
 /** Every sound is synthesised on demand with the Web Audio API. */
 export class AudioEngine {
@@ -10,12 +13,33 @@ export class AudioEngine {
   private last = new Map<Sound, number>();
   private chimeStep = 0;
   private chimeAt = 0;
+  private music: Music | null = null;
+  private age: Era = 0;
+  private war = false;
   muted = localStorage.getItem(KEY) === '1';
+  /** Whoever had turned the sound off before there was music does not want any. */
+  musicOn = (localStorage.getItem(MUSIC) ?? (this.muted ? '0' : '1')) === '1';
 
   constructor() {
     // Browsers only allow audio after a gesture; iOS may also suspend it later.
     const unlock = () => this.unlock();
     for (const type of ['pointerdown', 'touchend', 'keydown']) window.addEventListener(type, unlock, { capture: true, passive: true });
+    document.addEventListener('visibilitychange', () => void (document.hidden ? this.ctx?.suspend() : this.ctx?.resume()));
+  }
+
+  toggleMusic(): boolean {
+    this.musicOn = !this.musicOn;
+    localStorage.setItem(MUSIC, this.musicOn ? '1' : '0');
+    if (this.musicOn) this.music?.start(0.2);
+    else this.music?.stop();
+    return this.musicOn;
+  }
+
+  /** Picks the music for where the player is. */
+  scene(era: Era, war: boolean): void {
+    this.age = era;
+    this.war = war;
+    this.music?.scene(era, war);
   }
 
   toggleMute(): boolean {
@@ -43,6 +67,10 @@ export class AudioEngine {
       this.noise = this.ctx.createBuffer(1, this.ctx.sampleRate, this.ctx.sampleRate);
       const d = this.noise.getChannelData(0);
       for (let i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1;
+      const music = (this.music = new Music(this.ctx, comp, this.noise));
+      music.scene(this.age, this.war);
+      if (this.musicOn) music.start();
+      setInterval(() => { if (this.ctx!.state === 'running') music.tick(); }, 200);
     }
     if (this.ctx.state !== 'running') void this.ctx.resume();
   }
@@ -130,6 +158,7 @@ export class AudioEngine {
   }
   private hit(t: number): void { this.tone(t, 170, 0.1, 0.45, 'sine', 70); this.hiss(t, 0.06, 0.25, 1200); }
   private arrow(t: number): void { this.hiss(t, 0.24, 0.3, 3200, 'bandpass', 3, 900); this.tone(t, 260, 0.05, 0.15, 'triangle', 120); }
+  private shot(t: number): void { this.hiss(t, 0.05, 0.9, 2600, 'highpass'); this.hiss(t, 0.42, 0.55, 1500, 'lowpass', 1, 180); this.tone(t, 150, 0.2, 0.7, 'sine', 42); this.hiss(t + 0.09, 0.5, 0.09, 700, 'lowpass'); }
   private step(t: number): void { this.hiss(t, 0.05, 0.12, 420, 'lowpass'); }
   private quest(t: number): void { [659, 784, 988, 1319].forEach((f, i) => this.tone(t + i * 0.08, f, 0.36, 0.13, 'triangle')); }
   private era(t: number): void {

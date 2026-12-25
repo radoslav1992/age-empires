@@ -20,6 +20,7 @@ export const icons = {
   noroad: svg('<path d="M9 2h6l4 20H5z" fill="#6f747b"/><path d="M12 4v3M12 17v3" stroke="#fff" stroke-width="1.800"/><path d="M6.500 7.500l11 9M17.500 7.500l-11 9" stroke="#ff5a45" stroke-width="3.200" stroke-linecap="round"/>'),
   clock: svg('<circle cx="12" cy="12" r="9" fill="#eef3ea"/><path d="M12 6.500V12l4 2.400" stroke="#17363f" stroke-width="2.200" stroke-linecap="round" fill="none"/>'),
   share: svg('<rect x="2.500" y="5" width="19" height="14.500" rx="1.600" fill="#f7ead0"/><path d="M4.500 7h15v8h-15z" fill="#8fc7dc"/><path d="M4.500 15l4.500-4.500 3 3 2.500-2 5 3.500z" fill="#7fb24a"/><path d="M9.500 12.500V10l2-1.500 2 1.500v2.500z" fill="#c8402f"/><circle cx="16.500" cy="9.200" r="1.200" fill="#ffd66b"/>'),
+  friends: svg('<circle cx="7.300" cy="9.500" r="3.200" fill="#f0c9a0"/><path d="M1.300 21c0-5 2.400-7.200 6-7.200s6 2.200 6 7.200z" fill="#e0785a"/><circle cx="16.700" cy="9.500" r="3.200" fill="#d79a6c"/><path d="M10.700 21c0-5 2.400-7.200 6-7.200s6 2.200 6 7.200z" fill="#5aa6bd"/><path d="M12 8.200C9.800 6.700 8.700 5.500 8.700 4c0-1.900 2.400-2.500 3.300-.8.900-1.700 3.300-1.100 3.300.8 0 1.500-1.100 2.700-3.300 4.200z" fill="#ff7a66"/>'),
   gift: svg('<path d="M4 11h16v9.500H4z" fill="#c8402f"/><path d="M2.800 7.500h18.400v4H2.800z" fill="#df5a45"/><path d="M10.300 7.500h3.400v13h-3.400z" fill="#ffd66b"/><path d="M12 7.200C9.500 2 5 3.500 6.500 7.200zM12 7.200c2.500-5.200 7-3.700 5.500 0z" fill="none" stroke="#ffd66b" stroke-width="2"/>'),
   user: svg('<circle cx="12" cy="8" r="4.300" fill="#eef3ea"/><path d="M3.500 21c.4-5.600 3.600-8 8.500-8s8.100 2.400 8.500 8z" fill="#eef3ea"/>'),
   sound: svg('<path d="M3 9v6h4l5.500 4.500v-15L7 9z" fill="#eef3ea"/><path d="M15.500 8.500c2 2 2 5 0 7M18 6c3.500 3.500 3.500 8.500 0 12" stroke="#eef3ea" stroke-width="2" stroke-linecap="round" fill="none"/>'),
@@ -28,6 +29,7 @@ export const icons = {
   check: svg('<path d="M4.500 12.500l5 5L19.500 7" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" fill="none"/>'),
   lock: svg('<path d="M7.500 11V8a4.500 4.500 0 0 1 9 0v3" stroke="#a5c0b8" stroke-width="2.200" fill="none"/><rect x="5" y="10.500" width="14" height="10" rx="2" fill="#a5c0b8"/>'),
   move: svg('<path d="M12 2l3.500 4h-2.200v4.700H18V8.500l4 3.500-4 3.500v-2.200h-4.700V18h2.200L12 22l-3.500-4h2.200v-4.700H6v2.200L2 12l4-3.500v2.200h4.700V6H8.500z" fill="currentColor"/>'),
+  turn: svg('<path d="M19 12a7 7 0 1 1-2.300-5.200" fill="none" stroke="currentColor" stroke-width="2.600" stroke-linecap="round"/><path d="M20.500 2.500v6.500H14z" fill="currentColor"/>'),
   flag: svg('<path d="M5 2v20" stroke="#8b5c36" stroke-width="2.200" stroke-linecap="round"/><path d="M6 3h13l-3 4.500 3 4.500H6z" fill="#f4b73b"/>'),
 };
 export type IconName = keyof typeof icons;

@@ -9,7 +9,7 @@ export class CampaignMap {
   constructor(private state: GameState, private bus: EventBus, private resources: ResourceManager) {}
 
   province(id: string): ProvinceDef | undefined {
-    return id === RAIDERS ? raiders(this.state.stats.raids) : PROVINCES.find((p) => p.id === id);
+    return id === RAIDERS ? raiders(this.state.stats.raids, this.state.era) : PROVINCES.find((p) => p.id === id);
   }
 
   status(p: ProvinceDef): ProvinceStatus {
@@ -29,7 +29,7 @@ export class CampaignMap {
     const size = UNIT_IDS.reduce((n, u) => n + army[u], 0);
     if (this.state.battle || this.status(p) !== 'open' || size < 1 || size > ARMY_LIMIT) return false;
     if (UNIT_IDS.some((u) => army[u] > this.state.army[u])) return false;
-    this.state.battle = { province: p.id, army, seed, bonus: this.resources.techBonus('attack') };
+    this.state.battle = { province: p.id, army, seed, bonus: this.resources.attackBonus() };
     return true;
   }
 

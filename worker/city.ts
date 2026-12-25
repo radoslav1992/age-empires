@@ -1,9 +1,11 @@
 import { digest } from '../src/game/actions';
+import { cityScore } from '../src/game/score';
 import { clock } from '../src/game/clock';
 import { Game } from '../src/game/Game';
 import { upgradeState } from '../src/game/GameState';
 import type { GameState } from '../src/game/types';
 import type { User } from '../src/services/user';
+import { extra, saveScore } from './friends';
 import { HttpError, json, type Env } from './http';
 import { rewardInviter } from './share';
 import { parseArmy, parseTimed } from './validate';
@@ -35,9 +37,11 @@ async function mutate(env: Env, user: User, body: Record<string, unknown>, chang
   if (body.city !== user.id) throw new HttpError(401, 'You are signed in to another city. Reload the page.');
   const city = await loadCity(env, user.id);
   if (city.rev !== body.rev) return json({ ...city, now: Date.now() }, 409);
-  const extra = change(city);
+  const before = cityScore(city.state);
+  const more = change(city);
   if (!(await commit(env, user.id, city))) return conflict(env, user.id);
-  return json({ rev: city.rev + 1, now: Date.now(), ...extra });
+  if (cityScore(city.state) !== before) await extra(() => saveScore(env, user.id, city.state), undefined);
+  return json({ rev: city.rev + 1, now: Date.now(), ...more });
 }
 
 /** Replays the player's actions. The state is sent back only if the browser arrived at a different one. */

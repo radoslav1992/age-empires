@@ -24,7 +24,7 @@ export class TechTree {
     if (this.status(t) !== 'available') return false;
     const amount = Math.min(this.state.rp, t.rp - this.invested(t));
     if (amount <= 0) {
-      this.bus.emit('toast', { text: 'No research points left. One arrives every minute', tone: 'bad' });
+      this.bus.emit('toast', { text: 'No research points left. They arrive with time', tone: 'bad' });
       return false;
     }
     this.state.rp -= amount;

@@ -36,15 +36,14 @@ export const onScreen = (n: Element) => n.getClientRects().length > 0 && getComp
 
 /** Price list; amounts the player cannot cover turn red when state is given. */
 export function costHtml(cost: Cost, state?: GameState): string {
-  const out = (['coins', 'supplies', 'diamonds'] as const)
+  const out = (['coins', 'supplies', 'diamonds', 'rp'] as const)
     .filter((k) => cost[k])
     .map((k) => `<span class="amount ${state && state[k] < cost[k]! ? 'text-[#ffb3a6]' : ''}">${icons[k]}${fmt(cost[k]!)}</span>`);
   return out.join('') || '<span class="amount">Free</span>';
 }
 
 export function rewardHtml(r: Reward): string {
-  const parts = r.coins || r.supplies || r.diamonds ? [costHtml(r)] : [];
-  if (r.rp) parts.push(`<span class="amount">${icons.rp}${r.rp}</span>`);
+  const parts = r.coins || r.supplies || r.diamonds || r.rp ? [costHtml(r)] : [];
   if (r.expansion) parts.push(`<span class="amount">${icons.land}${r.expansion} land</span>`);
   return parts.join('');
 }

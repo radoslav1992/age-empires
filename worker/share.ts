@@ -5,6 +5,7 @@ import type { User } from '../src/services/user';
 import { currentUser } from './auth';
 import { loadCity } from './city';
 import { random } from './crypto';
+import { extra, tieOf } from './friends';
 import { HttpError, ipOf, json, limit, type Env } from './http';
 
 /** Turns the public link on or off. Without `on` it only reports how things stand. */
@@ -23,13 +24,18 @@ export async function ownerOf(env: Env, code: unknown): Promise<Owner | null> {
   return env.DB.prepare('SELECT u.id, u.name, u.email FROM cities c JOIN users u ON u.id = c.user_id WHERE c.share = ?').bind(code).first<Owner>();
 }
 
-/** Shows a shared city to anyone with the link. Looking around does not create a city for the visitor. */
+/** Shows a shared city to anyone with the link, and any city to a friend. Looking around does not create a city for the visitor. */
 export async function visit(req: Request, env: Env, body: Record<string, unknown>): Promise<Response> {
   await limit(env.PLAY_LIMIT, ipOf(req));
-  const owner = await ownerOf(env, body.code);
-  if (!owner) throw new HttpError(404, 'This city is not shared any more.');
-  const [{ state }, visitor] = await Promise.all([loadCity(env, owner.id), currentUser(req, env)]);
-  return json({ name: owner.email ? owner.name : null, city: publicCity(state), now: Date.now(), mine: visitor?.id === owner.id, hasCity: visitor !== null } satisfies VisitReply);
+  const visitor = await currentUser(req, env);
+  const tieTo = (id: string) => extra(async () => visitor && tieOf(env, visitor.id, id), null);
+  const byFriend = typeof body.friend === 'string' ? await tieTo(body.friend) : null;
+  const owner = byFriend
+    ? await env.DB.prepare('SELECT id, name, email FROM users WHERE id = ?').bind(byFriend.id).first<Owner>()
+    : await ownerOf(env, body.code);
+  if (!owner) throw new HttpError(404, body.friend ? 'You two are not friends any more.' : 'This city is not shared any more.');
+  const [{ state }, friend] = await Promise.all([loadCity(env, owner.id), byFriend ?? tieTo(owner.id)]);
+  return json({ name: owner.email ? owner.name : null, city: publicCity(state), now: Date.now(), mine: visitor?.id === owner.id, me: visitor?.id ?? null, friend } satisfies VisitReply);
 }
 
 // --- Invitations ------------------------------------------------------------------

@@ -5,8 +5,8 @@ import type { GameState, UnitId } from './types';
 
 /** Every change a player can make to a city. The server accepts nothing else. */
 export type Action =
-  | { t: 'place'; def: string; x: number; y: number }
-  | { t: 'move'; id: number; x: number; y: number }
+  | { t: 'place'; def: string; x: number; y: number; turn?: number }
+  | { t: 'move'; id: number; x: number; y: number; turn?: number }
   | { t: 'sell' | 'collect' | 'finish' | 'upgrade'; id: number }
   | { t: 'recipe'; id: number; recipe: number }
   | { t: 'train'; id: number; unit: UnitId }
@@ -27,7 +27,7 @@ export interface TimedAction { at: number; action: Action }
 /** Returns false, leaving the city unchanged, when the rules refuse the action. */
 export function applyAction(game: Game, a: Action): boolean {
   switch (a.t) {
-    case 'place': return game.place(a.def, a.x, a.y);
+    case 'place': return game.place(a.def, a.x, a.y, a.turn);
     case 'treaty': {
       const p = PROVINCES.find((x) => x.id === a.province);
       return !!p && game.campaign.negotiate(p);
@@ -47,11 +47,11 @@ export function applyAction(game: Game, a: Action): boolean {
   const b = game.state.buildings.find((x) => x.id === a.id);
   if (!b) return false;
   switch (a.t) {
-    case 'move': return game.buildings.move(b, a.x, a.y);
+    case 'move': return game.buildings.move(b, a.x, a.y, a.turn);
     case 'sell': return game.buildings.sell(b);
     case 'collect': return game.buildings.collect(b) !== null;
     case 'finish': return game.buildings.finishNow(b);
-    case 'upgrade': return game.buildings.upgradeWonder(b);
+    case 'upgrade': return game.buildings.upgrade(b);
     case 'recipe': return game.buildings.setRecipe(b, a.recipe);
     case 'train': return game.buildings.train(b, a.unit);
   }

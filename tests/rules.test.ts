@@ -1,10 +1,11 @@
 import { beforeEach, describe, expect, it } from 'vitest';
 import { digest, type Action } from '../src/game/actions';
 import { clock } from '../src/game/clock';
-import { BUILDING_LIST, DAILY_GIFTS, PROVINCES, QUESTS, TECHS } from '../src/game/data';
+import { BUILDING_LIST, BUILDINGS, DAILY_GIFTS, ERAS, PROVINCES, QUESTS, raiders, TECHS, UNIT_IDS, UNITS, WONDER, wonderStep } from '../src/game/data';
 import { Game } from '../src/game/Game';
 import { createNewState, upgradeState } from '../src/game/GameState';
-import type { GameState } from '../src/game/types';
+import { cityScore } from '../src/game/score';
+import type { GameState, PlacedBuilding } from '../src/game/types';
 import { publicCity, visitorState } from '../src/services/share';
 
 const START = Date.UTC(2026, 0, 5, 12);
@@ -41,7 +42,198 @@ describe('building', () => {
   });
 });
 
+/** A city of the last age that can pay for anything. */
+function rich(): { state: GameState; game: Game; put(def: string, x: number, y: number, more?: Partial<PlacedBuilding>): PlacedBuilding } {
+  const s = createNewState(START);
+  Object.assign(s, { era: 3, coins: 1e8, supplies: 1e8, diamonds: 5000, rp: 10, conquered: PROVINCES.map((p) => p.id), techs: Object.fromEntries(TECHS.map((t) => [t.id, { rp: t.rp, done: true }])) });
+  // One long road through the starting land.
+  s.buildings = s.buildings.filter((b) => b.def === 'townhall');
+  const hall = s.buildings[0], y = hall.y + BUILDINGS.townhall.h;
+  const blank = { startedAt: START, finishAt: START, built: true, progress: 0, anchor: null, recipe: null, level: 1, queue: [], raising: null, turn: 0 };
+  for (let x = 4; x < 16; x++) s.buildings.push({ id: s.nextId++, def: 'road', x, y, ...blank });
+  const g = at(s, START);
+  return {
+    state: s, game: g,
+    put(def, x, dy, more = {}) {
+      expect(g.dispatch({ t: 'place', def, x, y: y + dy }, START), def).toBe(true);
+      const b = s.buildings.at(-1)!;
+      Object.assign(b, { finishAt: START }, more);
+      clock.at(START, () => g.tick(START));
+      return b;
+    },
+  };
+}
+
+describe('upgrading in place', () => {
+  it('costs what selling and building anew would', () => {
+    for (const from of BUILDING_LIST.filter((d) => d.next)) {
+      const { state: s, game: g, put } = rich();
+      const b = put(from.id, 4, 1, { recipe: from.supplyMult ? 0 : null });
+      const { coins, supplies } = s;
+      expect(g.dispatch({ t: 'upgrade', id: b.id }, START), from.id).toBe(true);
+      const to = BUILDINGS[b.raising!];
+      expect([to.w, to.h, to.category]).toEqual([from.w, from.h, from.category]);
+      expect(to.next, 'goes straight to the best one').toBeUndefined();
+      expect(coins - s.coins).toBe(to.cost.coins! - Math.floor(from.cost.coins! / 2));
+      expect(supplies - s.supplies).toBe(to.cost.supplies! - Math.floor((from.cost.supplies ?? 0) / 2));
+      expect(coins - s.coins).toBeGreaterThan(0);
+      expect(g.dispatch({ t: 'upgrade', id: b.id }, START), 'one at a time').toBe(false);
+      expect(g.dispatch({ t: 'sell', id: b.id }, START)).toBe(false);
+      clock.at(START + to.buildMs, () => g.tick(START + to.buildMs));
+      expect(b).toMatchObject({ def: to.id, raising: null, built: true });
+      expect(g.dispatch({ t: 'upgrade', id: b.id }, START + to.buildMs)).toBe(false);
+    }
+  });
+
+  it('keeps people in their homes and gold coming meanwhile', () => {
+    const { state: s, game: g, put } = rich();
+    s.era = 2;
+    const hut = put('hut', 4, 1), people = g.resources.population().total;
+    g.dispatch({ t: 'upgrade', id: hut.id }, START);
+    expect(g.resources.population().total).toBe(people);
+    expect(g.roads.isConnected(hut)).toBe(true);
+    expect(hut.anchor).toBe(START);
+    clock.at(START + MINUTE, () => g.tick(START + MINUTE));
+    expect(g.resources.population().total).toBe(people - 14 + 55);
+  });
+
+  it('needs workers for the bigger forge from the start', () => {
+    const { state: s, game: g, put } = rich();
+    s.era = 2;
+    const forge = put('smithy', 4, 1);
+    const { free } = g.resources.population();
+    g.dispatch({ t: 'upgrade', id: forge.id }, START);
+    expect(g.resources.population().free).toBe(free - 18);
+    const poor = structuredClone(s);
+    Object.assign(poor.buildings.find((b) => b.id === forge.id)!, { raising: null });
+    poor.era = 1;
+    expect(at(poor, START).dispatch({ t: 'upgrade', id: forge.id }, START), 'not known yet').toBe(false);
+  });
+
+  it('only offers what has been learnt', () => {
+    const { state: s, game: g, put } = rich();
+    const totem = put('totem', 4, 1);
+    s.techs = {};
+    expect(g.buildings.upgradeOf(totem)).toBeNull();
+    s.techs = { olives: { rp: 1, done: true } };
+    expect(g.buildings.upgradeOf(totem)!.def.id).toBe('olive');
+  });
+});
+
+describe('turning a building', () => {
+  it('swaps the sides of its footprint', () => {
+    const { state: s, game: g, put } = rich();
+    const forge = put('smithy', 4, 1), y = forge.y;
+    const covers = () => [0, 1, 2].flatMap((dy) => [0, 1, 2].filter((dx) => g.grid.at(4 + dx, y + dy) === forge).map((dx) => `${dx}${dy}`));
+    expect(covers()).toEqual(['00', '10', '20', '01', '11', '21']);
+    expect(g.dispatch({ t: 'move', id: forge.id, x: 4, y, turn: 1 }, START)).toBe(true);
+    expect(covers()).toEqual(['00', '10', '01', '11', '02', '12']);
+    expect(g.roads.isConnected(forge)).toBe(true);
+    expect(g.dispatch({ t: 'move', id: forge.id, x: 4, y }, START), 'keeps its side').toBe(true);
+    expect(forge.turn).toBe(1);
+    // The ground it gave up is free again, and the ground it took is not.
+    expect(g.dispatch({ t: 'place', def: 'totem', x: 6, y }, START)).toBe(true);
+    expect(g.dispatch({ t: 'place', def: 'totem', x: 4, y: y + 2 }, START)).toBe(false);
+    expect(g.dispatch({ t: 'move', id: forge.id, x: 4, y, turn: 2 }, START), 'the totem is in the way').toBe(false);
+    expect(digest(structuredClone(at(structuredClone(s), START).state))).toBe(digest(s));
+  });
+
+  it('decides which roads it touches', () => {
+    const { game: g, put } = rich();
+    const near = put('smithy', 4, 1).y;
+    // One cell short of the road, unless its long side points that way.
+    expect(g.roads.wouldConnect(BUILDINGS.smithy, 10, near - 4, 0)).toBe(false);
+    expect(g.roads.wouldConnect(BUILDINGS.smithy, 10, near - 4, 1)).toBe(true);
+  });
+});
+
+describe('great wonders', () => {
+  it('open with the sector that holds their plans', () => {
+    state.era = 2;
+    for (const id of ['library', 'arena', 'lighthouse']) expect(game.buildings.isUnlocked(BUILDINGS[id])).toBe(false);
+    state.conquered.push('cedar');
+    expect(game.buildings.isUnlocked(BUILDINGS.library)).toBe(true);
+    expect(game.buildings.isUnlocked(BUILDINGS.arena)).toBe(false);
+  });
+
+  it('rise one level at a time and shine on meanwhile', () => {
+    const { state: s, game: g, put } = rich();
+    const b = put('obelisk', 4, 1);
+    let t = START;
+    for (let level = 2; level <= WONDER.maxLevel; level++) {
+      const { cost, ms } = wonderStep('obelisk', level), { coins, supplies } = s;
+      s.rp = 10;
+      expect(g.dispatch({ t: 'upgrade', id: b.id }, t), `level ${level}`).toBe(true);
+      expect([coins - s.coins, supplies - s.supplies, 10 - s.rp]).toEqual([cost.coins, cost.supplies, cost.rp ?? 0]);
+      expect(g.resources.wonderLevel('obelisk')).toBe(level - 1);
+      clock.at(t + ms - 1, () => g.tick(t + ms - 1));
+      expect(b.level).toBe(level - 1);
+      t += ms;
+      clock.at(t, () => g.tick(t));
+      expect(g.resources.wonderLevel('obelisk')).toBe(level);
+    }
+    expect(g.dispatch({ t: 'upgrade', id: b.id }, t)).toBe(false);
+    expect(g.dispatch({ t: 'sell', id: b.id }, t)).toBe(false);
+  });
+
+  it('can be hurried with diamonds', () => {
+    const { state: s, game: g, put } = rich();
+    const b = put('library', 4, 1, { level: 4 });
+    g.dispatch({ t: 'upgrade', id: b.id }, START);
+    expect(g.dispatch({ t: 'finish', id: b.id }, START)).toBe(true);
+    expect(b).toMatchObject({ level: 5, raising: null });
+    expect(s.diamonds).toBe(5000 - 20);
+    expect(s.stats.hurried).toBe(1);
+  });
+
+  it('do what they promise', () => {
+    const { state: s, game: g, put } = rich();
+    const before = { attack: g.resources.attackBonus(), banked: g.resources.bankedCycles(), cap: g.resources.rpCap() };
+    put('arena', 4, 1, { level: 5 }); put('lighthouse', 7, 1, { level: 2 }); put('library', 10, 1, { level: 10 });
+    expect(g.resources.attackBonus()).toBeCloseTo(before.attack + 0.15);
+    expect(g.resources.bankedCycles()).toBe(before.banked + 12);
+    expect(g.resources.rpCap()).toBe(before.cap + 10);
+    Object.assign(s, { rp: 0, rpAnchor: START });
+    clock.at(START + 30_000, () => g.tick(START + 30_000));
+    expect(s.rp, 'twice as fast').toBe(1);
+    // Without a road they are only a sight.
+    for (const r of s.buildings.filter((b) => b.def === 'road')) g.dispatch({ t: 'sell', id: r.id }, START + 30_000);
+    expect(g.resources.attackBonus()).toBeCloseTo(before.attack);
+  });
+
+  it('bring travellers who work and need no homes', () => {
+    const { state: s, game: g, put } = rich();
+    const before = g.resources.population();
+    put('cathedral', 4, 1, { level: 3 });
+    const more = 3 * WONDER.cathedral.workers;
+    expect(g.resources.population()).toEqual({ total: before.total, workers: before.workers + more, free: before.free + more });
+    for (const r of s.buildings.filter((b) => b.def === 'road')) g.dispatch({ t: 'sell', id: r.id }, START);
+    expect(g.resources.population().free, 'only by road').toBe(before.free);
+  });
+
+  it('cannot be raised without enough research points', () => {
+    const { state: s, game: g, put } = rich();
+    const b = put('arena', 4, 1, { level: 5 });
+    s.rp = 9;
+    expect(g.dispatch({ t: 'upgrade', id: b.id }, START)).toBe(false);
+  });
+});
+
 describe('time', () => {
+  it('treats a long absence and a watched city alike while wonders rise', () => {
+    const { state: s, game: g, put } = rich();
+    s.rp = 40;
+    const homes = [put('villa', 4, 1), put('hut', 6, 1)], library = put('library', 8, 1, { level: 2 }), light = put('lighthouse', 11, 1);
+    for (const b of [...homes, library, light]) expect(g.dispatch({ t: 'upgrade', id: b.id }, START)).toBe(true);
+    Object.assign(s, { rp: 0, rpAnchor: START });
+    const other = structuredClone(s), end = START + 9 * MINUTE + 777;
+    for (let t = START; t < end; t += 250) clock.at(t, () => g.tick(t));
+    clock.at(end, () => g.tick(end));
+    const back = at(other, end);
+    expect(digest(other)).toBe(digest(s));
+    expect(back.offline!.raised.map((b) => [b.def, b.level])).toEqual([['library', 3], ['lighthouse', 2]]);
+  });
+
   it('gives the same city however often the game was open', () => {
     const other = structuredClone(state);
     const watched = at(other, START);
@@ -104,7 +296,34 @@ describe('battles', () => {
   });
 });
 
+describe('points', () => {
+  it('grow with what is built up, and never with gold', () => {
+    const { state: s, game: g, put } = rich();
+    const before = cityScore(s);
+    expect(before).toBe(g.resources.population().total + PROVINCES.length * 100 + TECHS.length * 50);
+    put('merchant', 4, 1); put('cathedral', 6, 1, { level: 4 });
+    expect(cityScore(s)).toBe(g.resources.population().total + PROVINCES.length * 100 + TECHS.length * 50 + 400);
+    s.coins = 0;
+    expect(cityScore(s)).toBeGreaterThan(before);
+  });
+});
+
 describe('saved cities', () => {
+  it('from before the wonders still open', () => {
+    const old = { ...state, version: 2, buildings: state.buildings.map(({ raising: _, ...b }) => b), stats: { ...state.stats, hurried: undefined } };
+    delete old.stats.hurried;
+    const now = upgradeState(old as unknown as GameState);
+    expect(now.buildings.every((b) => b.raising === null)).toBe(true);
+    expect(now.stats.hurried).toBe(0);
+  });
+
+  it('from before the Renaissance get its quests, not a decree they already had', () => {
+    const old = (quest: number) => upgradeState({ ...state, version: 3, quest, army: { club: 2, spear: 1, archer: 0, heavy: 0 } } as unknown as GameState);
+    expect(old(20).quest).toBe(20);
+    expect(QUESTS[old(60).quest].title).toBe('Enter the Renaissance');
+    expect(old(20).army).toEqual({ club: 2, spear: 1, archer: 0, heavy: 0, musket: 0 });
+  });
+
   it('from before daily gifts still open', () => {
     const { daily: _, ...old } = state;
     expect(upgradeState(old as GameState).daily).toEqual({ day: Math.floor(START / DAY), streak: 0 });
@@ -121,12 +340,31 @@ describe('saved cities', () => {
 });
 
 describe('content', () => {
+  it('gives every age something to build, research and conquer', () => {
+    ERAS.forEach((e, era) => {
+      expect(BUILDING_LIST.filter((b) => b.era === era).length, e.name).toBeGreaterThan(3);
+      expect(PROVINCES.some((p) => p.era === era), e.name).toBe(true);
+      if (era) expect(TECHS.filter((t) => t.advanceTo === era).length, e.name).toBe(1);
+    });
+    for (const u of UNIT_IDS) expect(BUILDING_LIST.some((b) => b.trains?.includes(u)), UNITS[u].name).toBe(true);
+  });
+
+  it('sends raiders worth the age', () => {
+    expect(raiders(0, 2).army.musket ?? 0).toBe(0);
+    expect(raiders(4, 3).army.musket).toBeGreaterThan(0);
+    expect(raiders(0, 3).reward.coins!).toBeGreaterThan(raiders(0, 2).reward.coins!);
+  });
+
   it('refers only to things that exist', () => {
     const techs = new Set(TECHS.map((t) => t.id)), provinces = new Set(PROVINCES.map((p) => p.id)), buildings = new Set(BUILDING_LIST.map((b) => b.id));
-    for (const b of BUILDING_LIST) if (b.tech) expect(techs, b.id).toContain(b.tech);
+    for (const b of BUILDING_LIST) {
+      if (b.tech) expect(techs, b.id).toContain(b.tech);
+      if (b.province) expect(provinces, b.id).toContain(b.province);
+      if (b.next) expect(buildings, b.id).toContain(b.next);
+    }
     for (const p of PROVINCES) for (const r of p.requires) expect(provinces, p.id).toContain(r);
     for (const q of QUESTS) {
-      if (q.stat === 'built') expect(buildings, q.title).toContain(q.of);
+      if (q.stat === 'built' || q.of && q.stat === 'wonder') expect(buildings, q.title).toContain(q.of);
       if (q.stat === 'tech') expect(techs, q.title).toContain(q.of);
       if (q.stat === 'province') expect(provinces, q.title).toContain(q.of);
     }

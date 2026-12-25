@@ -21,7 +21,8 @@ export class CityController implements InputTarget {
     this.lastCell = null;
     const cell = this.view.cellAt(x, y);
     if (this.placement.state) {
-      if (this.placement.paintsRoad) return 'paint';
+      // A quick stroke has left the first cell before it counts as a drag, so remember where it began.
+      if (this.placement.paintsRoad) { this.lastCell = cell; return 'paint'; }
       return touch && this.placement.covers(cell.x, cell.y) ? 'drag' : 'pan';
     }
     if (this.harvest(x, y)) { this.harvested = true; return 'sweep'; }

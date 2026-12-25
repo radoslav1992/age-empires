@@ -1,12 +1,13 @@
 import { clock } from './clock';
-import { BUILDINGS, ERAS, GRID, MAX_BANKED_CYCLES, QUEUE_LIMIT, SUPPLY_RECIPES, TOWNHALL_CYCLE_MS, UNITS, WONDER } from './data';
-import type { CityGrid } from './CityGrid';
+import { BUILDINGS, ERAS, GRID, QUEUE_LIMIT, SUPPLY_RECIPES, TOWNHALL_CYCLE_MS, UNITS, WONDER, wonderStep } from './data';
+import { footprint, type CityGrid } from './CityGrid';
 import type { EventBus } from './EventBus';
 import type { ResourceManager } from './ResourceManager';
 import type { RoadGraph } from './RoadGraph';
 import type { BuildingDef, Cost, GameState, PlacedBuilding, UnitId } from './types';
 
 export interface Yield { coins: number; supplies: number }
+export interface Upgrade { def: BuildingDef; level: number; cost: Cost; ms: number }
 
 /** One diamond per started half minute. */
 export const instantCost = (ms: number) => Math.max(1, Math.ceil(ms / 30_000));
@@ -21,7 +22,7 @@ export class BuildingManager {
   ) {}
 
   isUnlocked(def: BuildingDef): boolean {
-    return !!def.premium || (def.era <= this.state.era && (!def.tech || !!this.state.techs[def.tech]?.done));
+    return !!def.premium || (def.era <= this.state.era && (!def.tech || !!this.state.techs[def.tech]?.done) && (!def.province || this.state.conquered.includes(def.province)));
   }
 
   /** Reason the building cannot be started right now, or null if it can. */
@@ -33,17 +34,17 @@ export class BuildingManager {
     return null;
   }
 
-  place(id: string, x: number, y: number): PlacedBuilding | null {
+  place(id: string, x: number, y: number, turn = 0): PlacedBuilding | null {
     const def = BUILDINGS[id];
     if (!def) return null;
     const why = this.blocker(def);
     if (why) { this.bus.emit('toast', { text: why, tone: 'bad' }); return null; }
-    if (!this.grid.canPlace(def, x, y)) { this.bus.emit('toast', { text: 'Something is in the way', tone: 'bad' }); return null; }
+    if (!this.grid.canPlace(def, x, y, turn)) { this.bus.emit('toast', { text: 'Something is in the way', tone: 'bad' }); return null; }
     if (!this.resources.spend(def.cost)) return null;
     const now = clock.now();
     const b: PlacedBuilding = {
       id: this.state.nextId++, def: id, x, y, startedAt: now, finishAt: now + def.buildMs,
-      built: def.buildMs === 0, progress: 0, anchor: null, recipe: null, level: 1, queue: [],
+      built: def.buildMs === 0, progress: 0, anchor: null, recipe: null, level: 1, queue: [], raising: null, turn,
     };
     this.state.buildings.push(b);
     this.grid.occupy(b);
@@ -53,10 +54,10 @@ export class BuildingManager {
     return b;
   }
 
-  move(b: PlacedBuilding, x: number, y: number): boolean {
-    if (!this.grid.canPlace(BUILDINGS[b.def], x, y, b.id)) return false;
+  move(b: PlacedBuilding, x: number, y: number, turn = b.turn): boolean {
+    if (!this.grid.canPlace(BUILDINGS[b.def], x, y, turn, b.id)) return false;
     this.grid.vacate(b);
-    b.x = x; b.y = y;
+    b.x = x; b.y = y; b.turn = turn;
     this.grid.occupy(b);
     this.refreshNetwork();
     this.bus.emit('building:moved', b);
@@ -72,6 +73,7 @@ export class BuildingManager {
   sell(b: PlacedBuilding): boolean {
     const def = BUILDINGS[b.def];
     if (def.category === 'townhall' || def.category === 'wonder') return false;
+    if (b.raising) { this.bus.emit('toast', { text: 'Wait until the work here is done', tone: 'bad' }); return false; }
     if ((def.population ?? 0) > 0 && b.built && this.resources.population().free < def.population!) {
       this.bus.emit('toast', { text: 'Residents here still work in your city. Build more homes first', tone: 'bad' });
       return false;
@@ -104,7 +106,7 @@ export class BuildingManager {
 
   readyCycles(b: PlacedBuilding, now = clock.now()): number {
     const c = b.built ? this.cycle(b) : null;
-    return c ? Math.min(MAX_BANKED_CYCLES, Math.floor(this.accrued(b, now) / c.ms)) : 0;
+    return c ? Math.min(this.resources.bankedCycles(), Math.floor(this.accrued(b, now) / c.ms)) : 0;
   }
 
   /** Time left on the current cycle. */
@@ -128,7 +130,7 @@ export class BuildingManager {
     const n = this.readyCycles(b, now);
     if (!n) return null;
     const got = this.pendingYield(b, now);
-    b.progress = n >= MAX_BANKED_CYCLES ? 0 : this.accrued(b, now) - n * this.cycle(b)!.ms;
+    b.progress = n >= this.resources.bankedCycles() ? 0 : this.accrued(b, now) - n * this.cycle(b)!.ms;
     if (b.anchor !== null) b.anchor = now;
     this.state.coins += got.coins;
     this.state.supplies += got.supplies;
@@ -187,7 +189,7 @@ export class BuildingManager {
 
   /** What "Instant finish" would complete on this building, if anything. */
   finishable(b: PlacedBuilding, now = clock.now()): { label: string; cost: number } | null {
-    if (!b.built) return { label: 'Finish building', cost: instantCost(b.finishAt - now) };
+    if (!b.built || b.raising) return { label: 'Finish building', cost: instantCost(b.finishAt - now) };
     if (b.queue.length) return { label: 'Finish training', cost: instantCost(b.queue.at(-1)!.finishAt - now) };
     if (BUILDINGS[b.def].supplyMult && b.recipe !== null && b.anchor !== null && !this.readyCycles(b, now)) {
       return { label: 'Finish batch', cost: instantCost(this.remaining(b, now)) };
@@ -199,7 +201,8 @@ export class BuildingManager {
     const now = clock.now();
     const f = this.finishable(b, now);
     if (!f || !this.resources.spend({ diamonds: f.cost })) return false;
-    if (!b.built) b.finishAt = now;
+    this.state.stats.hurried++;
+    if (!b.built || b.raising) b.finishAt = now;
     else if (b.queue.length) b.queue.forEach((q) => (q.finishAt = now));
     else b.progress += this.remaining(b, now);
     this.tick(now);
@@ -207,13 +210,47 @@ export class BuildingManager {
     return true;
   }
 
-  upgradeWonder(b: PlacedBuilding): boolean {
-    if (b.def !== 'obelisk' || !b.built || b.level >= WONDER.maxLevel) return false;
-    if (!this.resources.spend(WONDER.upgradeCost(b.level))) return false;
-    b.level++;
-    this.bus.emit('building:completed', b);
+  // --- Upgrades -------------------------------------------------------------
+
+  /** The next level of a wonder, or the best building you can put in this one's place without clearing the ground. */
+  upgradeOf(b: PlacedBuilding): Upgrade | null {
+    const def = BUILDINGS[b.def];
+    if (!b.built || b.raising) return null;
+    if (def.category === 'wonder') return b.level < WONDER.maxLevel ? { def, level: b.level + 1, ...wonderStep(def.id, b.level + 1) } : null;
+    let best: BuildingDef | null = null;
+    for (let d = def; d.next; ) { d = BUILDINGS[d.next]; if (this.isUnlocked(d)) best = d; }
+    if (!best) return null;
+    // The same as selling the old one and building anew.
+    const back = this.refund(b);
+    return { def: best, level: 1, cost: { coins: best.cost.coins! - back.coins!, supplies: best.cost.supplies! - back.supplies! }, ms: best.buildMs };
+  }
+
+  /** The building goes on working until the new one is ready. */
+  upgrade(b: PlacedBuilding): boolean {
+    const up = this.upgradeOf(b);
+    if (!up) return false;
+    const jobs = (BUILDINGS[b.def].population ?? 0) - (up.def.population ?? 0);
+    if (jobs > 0 && this.resources.population().free < jobs) {
+      this.bus.emit('toast', { text: `Needs ${jobs} more free workers`, tone: 'bad' });
+      return false;
+    }
+    if (!this.resources.spend(up.cost)) return false;
+    if (this.readyCycles(b)) this.collect(b);
+    b.raising = up.def.id;
+    b.startedAt = clock.now();
+    b.finishAt = b.startedAt + up.ms;
+    this.bus.emit('building:raising', b);
     this.bus.emit('resources');
     return true;
+  }
+
+  /** When the next wonder is done, if that is no later than `now`. */
+  nextWonder(now: number): number | null {
+    let first: number | null = null;
+    for (const b of this.state.buildings) {
+      if ((!b.built || b.raising) && b.finishAt <= now && BUILDINGS[b.def].category === 'wonder') first = Math.min(first ?? now, b.finishAt);
+    }
+    return first;
   }
 
   // --- Time -----------------------------------------------------------------
@@ -227,6 +264,13 @@ export class BuildingManager {
         if (b.def === 'hut') this.state.stats.huts++;
         if (b.def === 'workshop') this.state.stats.workshops++;
         if (cat === 'culture') this.state.stats.culture++;
+        this.bus.emit('building:completed', b);
+        this.bus.emit('resources');
+      }
+      if (b.raising && now >= b.finishAt) {
+        if (b.raising === b.def) b.level++; else b.def = b.raising;
+        b.raising = null;
+        this.syncAnchor(b, b.finishAt);
         this.bus.emit('building:completed', b);
         this.bus.emit('resources');
       }
@@ -260,7 +304,8 @@ export class BuildingManager {
     this.bus.emit('network');
   }
 
-  static center(b: { x: number; y: number }, def: BuildingDef): { x: number; z: number } {
-    return { x: b.x + def.w / 2 - GRID / 2, z: b.y + def.h / 2 - GRID / 2 };
+  static center(b: { x: number; y: number; turn: number }, def: BuildingDef): { x: number; z: number } {
+    const { w, h } = footprint(def, b.turn);
+    return { x: b.x + w / 2 - GRID / 2, z: b.y + h / 2 - GRID / 2 };
   }
 }

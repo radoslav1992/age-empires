@@ -1,3 +1,4 @@
+import { extra, HELP_DAYS } from './friends';
 import type { Env } from './http';
 
 const DAY = 86_400_000;
@@ -15,6 +16,7 @@ export async function cleanup(env: Env): Promise<void> {
     // Checkouts nobody finished. Bank payments can take two weeks to arrive.
     env.DB.prepare("DELETE FROM orders WHERE status = 'pending' AND created_at < ?").bind(now - 30 * DAY),
   ]);
+  await extra(() => env.DB.prepare('DELETE FROM helps WHERE day < ?').bind(Math.floor(now / DAY) - HELP_DAYS).run(), null);
   const guests = env.DB.prepare(`
     DELETE FROM users WHERE email IS NULL AND id IN (
       SELECT c.user_id FROM cities c JOIN users u ON u.id = c.user_id

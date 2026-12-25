@@ -1,7 +1,7 @@
-import { paintAtlas, VIEW } from '../assets/atlas';
+import { paintAtlas, VIEW, type Page } from '../assets/atlas';
 import { unitThumb } from '../assets/thumbnails';
 import type { AudioEngine } from '../audio/AudioEngine';
-import { ARMY_LIMIT, ERAS, PROVINCES, RAIDERS, UNITS, UNIT_IDS } from '../game/data';
+import { ARMY_LIMIT, armyOf, BUILDING_LIST, ERAS, PROVINCES, RAIDERS, UNITS, UNIT_IDS } from '../game/data';
 import type { Game } from '../game/Game';
 import type { Army, ProvinceDef, UnitId } from '../game/types';
 import { costHtml, onAct, rewardHtml } from './dom';
@@ -13,9 +13,13 @@ const V: Record<string, P> = {
   A: [105, 330], B: [90, 225], C: [165, 140], D: [290, 100], E: [420, 65], F: [560, 90], G: [690, 140], H: [735, 260], I: [690, 385], J: [560, 440], K: [420, 452], L: [280, 440], M: [170, 415],
   N: [260, 105], O: [365, 72], P: [485, 82], Q: [575, 130], R: [600, 235], S: [565, 345], T: [470, 408], U: [345, 422], W: [235, 385], X: [182, 295], Y: [185, 195],
   a: [215, 262], b: [330, 245], c: [355, 345], d: [468, 205], e: [500, 318], f: [610, 225], h: [245, 350],
+  α: [96, 236], β: [122, 196], γ: [166, 202], δ: [172, 238], ε: [134, 262], ζ: [86, 300], η: [118, 286], θ: [142, 318], ι: [102, 346], κ: [172, 292], λ: [210, 276], μ: [222, 318], ν: [186, 334],
+  ξ: [268, 168], ο: [332, 92], π: [432, 76], ρ: [528, 98], σ: [622, 72], τ: [708, 118], υ: [738, 210], φ: [728, 308], χ: [694, 398], ψ: [604, 444], ω: [510, 424], Γ: [418, 456], Δ: [328, 436], Θ: [262, 362], Λ: [292, 262],
+  Ξ: [400, 196], Π: [424, 304], Σ: [540, 218], Φ: [566, 326],
   i: [320, 230], j: [450, 240], m: [665, 205], n: [728, 185], o: [752, 262], p: [712, 330], q: [655, 292], r: [86, 98], s: [138, 74], t: [188, 104], u: [150, 142], v: [98, 136],
 };
-const REGIONS: Record<string, { pts: string; label: P; sea?: boolean }> = {
+/** `pts` lists the corners. A space starts another island. */
+const REGIONS: Record<string, { pts: string; label: P; page?: Page }> = {
   home: { pts: 'BahLMA', label: [170, 342] },
   reed: { pts: 'BCDba', label: [215, 188] },
   flint: { pts: 'abcKLh', label: [300, 372] },
@@ -23,13 +27,20 @@ const REGIONS: Record<string, { pts: string; label: P; sea?: boolean }> = {
   cedar: { pts: 'bdec', label: [418, 282] },
   march: { pts: 'FGHfd', label: [620, 166] },
   citadel: { pts: 'dfHIJKce', label: [590, 345] },
-  gull: { pts: 'YiWX', label: [252, 292], sea: true },
-  salt: { pts: 'NOPjiY', label: [365, 160], sea: true },
-  amber: { pts: 'ijTUW', label: [365, 345], sea: true },
-  storm: { pts: 'PQRj', label: [528, 185], sea: true },
-  ember: { pts: 'jRST', label: [518, 322], sea: true },
-  crown: { pts: 'mnopq', label: [700, 268], sea: true },
-  raiders: { pts: 'rstuv', label: [137, 118], sea: true },
+  gull: { pts: 'YiWX', label: [252, 292], page: 'sea' },
+  salt: { pts: 'NOPjiY', label: [365, 160], page: 'sea' },
+  amber: { pts: 'ijTUW', label: [365, 345], page: 'sea' },
+  storm: { pts: 'PQRj', label: [528, 185], page: 'sea' },
+  ember: { pts: 'jRST', label: [518, 322], page: 'sea' },
+  crown: { pts: 'mnopq', label: [700, 268], page: 'sea' },
+  raiders: { pts: 'rstuv', label: [137, 118], page: 'sea' },
+  compass: { pts: 'αβγδε ζηθι κλμν', label: [150, 262], page: 'new' },
+  mist: { pts: 'ξοπΞΛ', label: [352, 158], page: 'new' },
+  thunder: { pts: 'πρΣΦΠΞ', label: [484, 220], page: 'new' },
+  glass: { pts: 'ΛΞΠΓΔΘ', label: [352, 342], page: 'new' },
+  painted: { pts: 'ΠΦψωΓ', label: [508, 384], page: 'new' },
+  cloud: { pts: 'ρστυΣ', label: [634, 150], page: 'new' },
+  horizon: { pts: 'ΣυφχψΦ', label: [650, 300], page: 'new' },
 };
 
 /** Roughens an edge the same way from both sides, so neighbouring regions share one border. */
@@ -48,16 +59,18 @@ function edge(p: string, q: string): P[] {
   }
   return flip ? out.reverse() : out;
 }
-const shape = (pts: string) => `M${[...pts].flatMap((p, i) => edge(p, pts[(i + 1) % pts.length])).map(([x, y]) => `${x.toFixed(1)} ${y.toFixed(1)}`).join('L')}Z`;
+const shape = (pts: string) => pts.split(' ').map((ring) => `M${[...ring].flatMap((p, i) => edge(p, ring[(i + 1) % ring.length])).map(([x, y]) => `${x.toFixed(1)} ${y.toFixed(1)}`).join('L')}Z`).join('');
 
 const SHIP = `<g stroke="#2a1b10" stroke-width="1" stroke-linejoin="round"><path d="M110 262h38l-7 13h-24z" fill="#7c5233"/><path d="M129 260v-32c10 5 16 14 17 25z" fill="#f3e8cf"/><path d="M127 258v-22c-7 5-11 12-12 19z" fill="#dccdac"/></g><path d="M104 278q8-6 16 0t16 0 16 0" fill="none" stroke="#e9f6f2" stroke-width="2" opacity=".7"/>`;
-const sheets: Partial<Record<'land' | 'sea', string>> = {};
+const sheets: Partial<Record<Page, string>> = {};
+const PAGES: [Page, string][] = [['land', 'Continent'], ['sea', 'Across the sea'], ['new', 'New World']];
+const pageOf = (id: string): Page => REGIONS[id].page ?? 'land';
 
 export class CampaignModal extends Modal {
-  private sea = false;
+  private page: Page = 'land';
   private selected = 'reed';
   private picking = false;
-  private pick: Army = { club: 0, spear: 0, archer: 0, heavy: 0 };
+  private pick: Army = armyOf(() => 0);
   private paths = Object.fromEntries(Object.entries(REGIONS).map(([k, r]) => [k, shape(r.pts)]));
 
   constructor(parent: HTMLElement, private game: Game, audio: AudioEngine, private onFight: (p: ProvinceDef, army: Army) => void) {
@@ -69,7 +82,7 @@ export class CampaignModal extends Modal {
     onAct(this.body, (act, arg) => {
       const p = game.campaign.province(this.selected)!;
       if (act === 'province') this.choose(arg);
-      else if (act === 'page') this.show(this.next(arg === 'sea'));
+      else if (act === 'page') this.show(this.next(arg as Page));
       else if (act === 'treaty') audio.play(game.dispatch({ t: 'treaty', province: p.id }) ? 'victory' : 'error');
       else if (act === 'army') { this.picking = true; this.autoPick(p); }
       else if (act === 'back') this.picking = false;
@@ -93,23 +106,27 @@ export class CampaignModal extends Modal {
 
   private show(id: string): void {
     this.selected = id;
-    this.sea = !!REGIONS[id].sea;
+    this.page = pageOf(id);
     this.picking = false;
   }
 
-  /** The sector to look at first on one of the two maps. */
-  private next(sea: boolean): string {
-    return PROVINCES.find((p) => !!REGIONS[p.id].sea === sea && this.game.campaign.status(p) !== 'conquered')?.id ?? (sea ? RAIDERS : 'citadel');
+  /** The sector to look at first on one of the maps. */
+  private next(page: Page): string {
+    return PROVINCES.find((p) => pageOf(p.id) === page && this.game.campaign.status(p) !== 'conquered')?.id ?? { land: 'citadel', sea: RAIDERS, new: 'horizon' }[page];
   }
 
   private size(): number { return UNIT_IDS.reduce((n, u) => n + this.pick[u], 0); }
 
-  /** Fills the army with the strongest units, counting what each does better against these defenders. */
+  /** Fills the army with the strongest units, weighing whom they beat, who beats them and how far they reach. */
   private autoPick(p: ProvinceDef): void {
     const foes = UNIT_IDS.reduce((n, u) => n + (p.army[u] ?? 0), 0);
-    const value = (u: UnitId) => UNITS[u].hp * UNITS[u].attack * (1 + (p.army[UNITS[u].strongAgainst] ?? 0) / foes);
+    const share = (match: (u: UnitId) => boolean) => UNIT_IDS.reduce((n, u) => n + (match(u) ? p.army[u] ?? 0 : 0), 0) / foes;
+    const value = (u: UnitId) => {
+      const { hp, attack, range, strongAgainst } = UNITS[u];
+      return hp * attack * (1 + 0.25 * (range - 1)) * (1 + 0.5 * share((e) => e === strongAgainst)) * (1 - 0.4 * share((e) => UNITS[e].strongAgainst === u));
+    };
     let room = ARMY_LIMIT;
-    this.pick = { club: 0, spear: 0, archer: 0, heavy: 0 };
+    this.pick = armyOf(() => 0);
     for (const u of [...UNIT_IDS].sort((a, b) => value(b) - value(a))) {
       this.pick[u] = Math.min(room, this.game.state.army[u]);
       room -= this.pick[u];
@@ -118,8 +135,8 @@ export class CampaignModal extends Modal {
 
   render(): void {
     if (!this.isOpen) return;
-    const shown = Object.entries(REGIONS).filter(([, r]) => !!r.sea === this.sea);
-    const page = this.sea ? 'sea' : 'land';
+    const { page } = this;
+    const shown = Object.entries(REGIONS).filter(([id]) => pageOf(id) === page);
     // The relief takes a moment to paint, so the page opens first and the picture follows.
     if (sheets[page]) this.body.style.setProperty('--atlas', `url(${sheets[page]})`);
     else {
@@ -141,15 +158,15 @@ export class CampaignModal extends Modal {
       const flag = st === 'conquered' ? `<path d="M${x} ${y - 17}v-30" stroke="#2a1b10" stroke-width="3.500" stroke-linecap="round"/><path d="M${x + 1} ${y - 47}q6 3 11 0t11 0l-4 8 4 7q-6 3-11 0t-11 0z" fill="#c8402f" stroke="#2a1b10"/>` : st === 'open' ? `<circle cx="${x}" cy="${y - 30}" r="12.500" fill="#c8402f" stroke="#fff3dc" stroke-width="2"/><path d="M${x - 5} ${y - 25}l10-10M${x + 5} ${y - 25}l-10-10" stroke="#fff" stroke-width="3" stroke-linecap="round"/>` : '';
       return `${flag}<text x="${x}" y="${y}" text-anchor="middle" font-size="23" font-weight="700" fill="${st === 'conquered' || st === 'open' ? '#fff8e6' : '#d9dfdf'}" stroke="#1b2119" stroke-width="4.500" stroke-linejoin="round" paint-order="stroke" class="font-display">${p?.name ?? 'Your valley'}</text>`;
     }).join('');
-    const tabs = [['land', 'Continent'], ['sea', 'Across the sea']].map(([id, label]) => `<button class="tab" role="tab" data-act="page" data-arg="${id}" aria-selected="${(id === 'sea') === this.sea}">${label}</button>`).join('');
+    const tabs = PAGES.map(([id, label]) => `<button class="tab" role="tab" data-act="page" data-arg="${id}" aria-selected="${id === page}">${label}</button>`).join('');
     this.paint(`
-      <div class="mb-3 flex" role="tablist">${tabs}</div>
+      <div class="mb-3 flex max-sm:justify-between max-sm:gap-3 max-sm:text-sm max-sm:[&>.tab]:px-0" role="tablist">${tabs}</div>
       <div class="grid items-start gap-4 md:grid-cols-[1.75fr_1fr] short:grid-cols-[1.3fr_1fr]">
         <svg viewBox="${VIEW.x} ${VIEW.y} ${VIEW.w} ${VIEW.h}" class="atlas w-full rounded-lg">
           ${regions}
           <path d="${this.paths[this.selected]}" fill="none" stroke="#1b2119" stroke-opacity=".5" stroke-width="9" stroke-linejoin="round" pointer-events="none"/>
           <path d="${this.paths[this.selected]}" fill="none" stroke="#fff" stroke-width="4.500" stroke-linejoin="round" pointer-events="none"/>
-          <g pointer-events="none">${this.sea ? SHIP : ''}${labels}</g>
+          <g pointer-events="none">${page === 'sea' ? SHIP : page === 'new' ? `<g transform="translate(-28 158)">${SHIP}</g>` : ''}${labels}</g>
         </svg>
         <div>${this.details(this.game.campaign.province(this.selected)!)}</div>
       </div>`);
@@ -160,6 +177,7 @@ export class CampaignModal extends Modal {
     const st = g.campaign.status(p);
     const foes = UNIT_IDS.filter((u) => p.army[u]).map((u) => `<span class="flex items-center gap-1"><img src="${unitThumb(u, 'enemy')}" alt="" class="niche h-11 w-11" />${p.army[u]} ${UNITS[u].name}</span>`).join('');
     const have = UNIT_IDS.reduce((n, u) => n + g.state.army[u], 0);
+    const plans = BUILDING_LIST.find((b) => b.province === p.id);
     let action = '';
     if (st === 'conquered') action = `<p class="flex items-center gap-2 font-semibold text-gilt">${icons.flag} This sector flies your banner.</p>`;
     else if (st === 'locked') action = `<p class="text-mist">Take ${p.requires.filter((r) => !g.state.conquered.includes(r)).map((r) => PROVINCES.find((x) => x.id === r)!.name).join(' and ')} first.</p>`;
@@ -186,7 +204,7 @@ export class CampaignModal extends Modal {
       <h3 class="font-display text-2xl leading-tight">${p.name}</h3>
       <p class="mt-1 text-sm text-mist short:hidden">${p.lore}</p>
       ${st === 'conquered' ? '' : `<div class="mt-2 flex flex-wrap gap-x-4 text-sm">${foes}</div>`}
-      <div class="mt-2 mb-4 flex flex-wrap items-center gap-x-3 gap-y-1"><span class="text-sm text-mist">Reward</span>${rewardHtml(p.reward)}</div>
+      <div class="mt-2 mb-4 flex flex-wrap items-center gap-x-3 gap-y-1"><span class="text-sm text-mist">Reward</span>${rewardHtml(p.reward)}${plans ? `<span class="amount">${icons.build}Plans for the ${plans.name}</span>` : ''}</div>
       ${action}`;
   }
 }

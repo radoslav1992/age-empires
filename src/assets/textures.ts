@@ -27,7 +27,7 @@ export function frameTexture(): THREE.CanvasTexture {
 
 /**
  * Carved border strip used across the HUD. The motif follows the era:
- * cave-painting chevrons, a bronze-age meander, then iron-age battlements.
+ * cave-painting chevrons, a bronze-age meander, iron-age battlements, then an interlaced band.
  */
 export function eraFrieze(era: Era): string {
   const [c, g] = canvas(48, 20);
@@ -44,6 +44,10 @@ export function eraFrieze(era: Era): string {
       g.moveTo(o + 3, 17); g.lineTo(o + 24, 17);
       g.stroke();
     }
+  } else if (era === 3) {
+    g.lineWidth = 2.6;
+    for (const o of [0, 1]) { g.beginPath(); for (let x = -2; x <= 50; x += 2) g.lineTo(x, 10 + Math.sin((x / 24) * Math.PI + o * Math.PI) * 6); g.stroke(); }
+    for (const x of [12, 36]) { g.beginPath(); g.arc(x, 10, 2, 0, 7); g.fill(); }
   } else {
     g.fillRect(0, 13, 48, 4);
     for (const o of [0, 24]) { g.fillRect(o + 2, 4, 12, 10); g.clearRect(o + 7, 7, 2, 5); }

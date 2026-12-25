@@ -11,6 +11,8 @@ export interface GameEvents {
   'building:removed': PlacedBuilding;
   'building:completed': PlacedBuilding;
   'building:changed': PlacedBuilding;
+  /** Work has begun on a wonder's next level, or on turning a building into a better one. */
+  'building:raising': PlacedBuilding;
   'building:collected': { building: PlacedBuilding; coins: number; supplies: number };
   network: void;
   plots: string;

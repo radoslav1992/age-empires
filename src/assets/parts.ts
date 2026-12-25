@@ -8,10 +8,11 @@ export const C = {
   lime: '#e2d6bd', limeDark: '#c4b696', terra: '#a9623f', terraDark: '#8a4e33', bronze: '#bd8740',
   plaster: '#e8dec7', slate: '#5f6b7d', brick: '#94594a', iron: '#595e66', leaf: '#6a8a42', leafDark: '#4c6e3a', leafLight: '#86a04e',
   blue: '#3b6c82', red: '#9c3a30', gold: '#dca63c', water: '#3f8f9c', earth: '#987950', window: '#ffcf7d', glass: '#2b3a45', flag: '#8c8f90', marble: '#ddd3be', turf: '#7c9444',
+  ochre: '#d9ac72', rose: '#cc9279', copper: '#6fa08c', copperDark: '#4f7d6d', brickRed: '#a3553f', velvet: '#7d2f45',
 };
 registerSurfaces({
-  thatch: [C.thatch, C.thatchLight, C.thatchDark], wood: [C.wood, C.woodDark, C.woodLight], cloth: [C.hide, C.red], masonry: [C.stone, C.stoneLight, C.stoneDark],
-  plaster: [C.daub, C.lime, C.plaster], ashlar: [C.limeDark, C.marble], tile: [C.terra, C.terraDark], slate: [C.slate], brick: [C.brick], leaf: [C.leaf, C.leafDark, C.leafLight],
+  thatch: [C.thatch, C.thatchLight, C.thatchDark], wood: [C.wood, C.woodDark, C.woodLight], cloth: [C.hide, C.red, C.velvet], masonry: [C.stone, C.stoneLight, C.stoneDark],
+  plaster: [C.daub, C.lime, C.plaster, C.ochre, C.rose], ashlar: [C.limeDark, C.marble], tile: [C.terra, C.terraDark], slate: [C.slate], brick: [C.brick, C.brickRed], leaf: [C.leaf, C.leafDark, C.leafLight],
   earth: [C.earth], paving: [C.flag], rock: [C.flint], grass: [C.turf],
 });
 
@@ -46,10 +47,13 @@ export function fence(k: MeshKit, w: number, d: number, gap: number): void {
   }
 }
 
+/** The way a wall faces. */
+export type Side = 'z' | 'x' | '-z' | '-x';
+const FACING: Record<Side, number> = { z: 0, x: Math.PI / 2, '-z': Math.PI, '-x': -Math.PI / 2 };
 /** Runs `fn` on a wall face: local x along the wall, y up, z out of it. */
-export const onWall = (k: MeshKit, x: number, y: number, z: number, side: 'z' | 'x', fn: () => void) => k.at(x, y, z, side === 'z' ? 0 : Math.PI / 2, fn);
+export const onWall = (k: MeshKit, x: number, y: number, z: number, side: Side, fn: () => void) => k.at(x, y, z, FACING[side], fn);
 
-export function windowAt(k: MeshKit, x: number, y: number, z: number, side: 'z' | 'x', w = 0.16, h = 0.2, o: { lit?: boolean; shutter?: string; sill?: string } = {}): void {
+export function windowAt(k: MeshKit, x: number, y: number, z: number, side: Side, w = 0.16, h = 0.2, o: { lit?: boolean; shutter?: string; sill?: string } = {}): void {
   onWall(k, x, y, z, side, () => {
     const lit = o.lit ?? k.rnd() < 0.3;
     k.box(w, h, 0.02, 0, 0, 0.005, lit ? C.window : C.glass, lit ? { slot: 'glow' } : { rough: 0.12 });
@@ -59,7 +63,7 @@ export function windowAt(k: MeshKit, x: number, y: number, z: number, side: 'z' 
     if (o.shutter) for (const s of [-1, 1]) k.box(w * 0.52, h, 0.018, s * w * 0.8, 0, 0.016, o.shutter, { ry: s * -0.16, tex: 'planks' });
   });
 }
-export function doorAt(k: MeshKit, x: number, y: number, z: number, side: 'z' | 'x', w = 0.24, h = 0.42, frame = C.stoneLight, color = C.wood): void {
+export function doorAt(k: MeshKit, x: number, y: number, z: number, side: Side, w = 0.24, h = 0.42, frame = C.stoneLight, color = C.wood): void {
   onWall(k, x, y, z, side, () => {
     k.box(w, h, 0.02, 0, 0, 0.004, color, { tex: 'planks' });
     for (const s of [-1, 1]) k.box(0.035, h + 0.02, 0.05, (s * (w + 0.03)) / 2, 0, 0.012, frame);
@@ -67,6 +71,27 @@ export function doorAt(k: MeshKit, x: number, y: number, z: number, side: 'z' | 
     for (const t of [0.2, 0.75]) k.box(w * 0.8, 0.018, 0.012, 0, h * t, 0.018, C.iron, { slot: 'metal' });
     k.ball(0.012, w * 0.32, h * 0.48, 0.022, C.gold, 1, { slot: 'metal' });
   });
+}
+/** A round-headed opening `w` wide and `h` high to the crown, in a stone surround. */
+export function archAt(k: MeshKit, x: number, y: number, z: number, side: Side, w: number, h: number, o: { fill?: string; lit?: boolean; frame?: string; bars?: boolean } = {}): void {
+  const fill = o.fill ?? (o.lit ? C.window : C.glass), look = o.lit ? { slot: 'glow' as const } : { rough: 0.14 }, frame = o.frame ?? C.marble, spring = h - w / 2;
+  onWall(k, x, y, z, side, () => {
+    k.box(w, spring, 0.02, 0, 0, 0.004, fill, look).cyl(w / 2, w / 2, 0.02, 0, spring - 0.01, 0.004, fill, 12, { rx: Math.PI / 2, ...look });
+    for (const s of [-1, 1]) k.box(w * 0.16, spring, 0.045, s * w * 0.58, 0, 0.012, frame, { tex: 'plain' });
+    k.add(new THREE.TorusGeometry(w * 0.58, w * 0.08, 5, 10, Math.PI), frame, 0, spring, 0.014, { tex: 'plain' }, 'box', true).box(w * 1.5, 0.026, 0.06, 0, -0.024, 0.018, frame, { tex: 'plain' });
+    if (o.bars) k.box(0.012, h - 0.01, 0.026, 0, 0, 0.007, C.woodDark).box(w, 0.012, 0.026, 0, spring * 0.52, 0.007, C.woodDark).box(w, 0.012, 0.026, 0, spring, 0.007, C.woodDark);
+  });
+}
+/** A wall `w` wide pierced by `bays` arches, standing free. */
+export function arcade(k: MeshKit, x: number, y: number, z: number, side: Side, w: number, h: number, bays: number, color: string, depth = 0.09, open = 0.74): void {
+  const bay = w / bays, r = (bay * open) / 2, spring = h - r - 0.08;
+  const wall = new THREE.Shape([new THREE.Vector2(-w / 2, 0), new THREE.Vector2(w / 2, 0), new THREE.Vector2(w / 2, h), new THREE.Vector2(-w / 2, h)]);
+  for (let i = 0; i < bays; i++) {
+    const c = -w / 2 + bay * (i + 0.5), hole = new THREE.Path();
+    hole.moveTo(c - r, 0.001); hole.lineTo(c - r, spring); hole.absarc(c, spring, r, Math.PI, 0, true); hole.lineTo(c + r, 0.001); hole.closePath();
+    wall.holes.push(hole);
+  }
+  onWall(k, x, y, z, side, () => { k.add(new THREE.ExtrudeGeometry(wall, { depth, bevelEnabled: false, curveSegments: 7 }).translate(0, 0, -depth / 2), color, 0, 0, 0, { tex: 'plaster' }); });
 }
 /** Thatch cone with a sagging slope, a thick shaggy eave and a bound cap. */
 export function thatchRoof(k: MeshKit, r: number, h: number, x: number, y: number, z: number, color = C.thatch): void {

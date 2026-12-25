@@ -83,4 +83,18 @@ const SOLDIERS: Record<UnitId, (k: MeshKit, c: Kit) => void> = {
     plate(1.08, 0.016, STEEL, 0.155, metal); plate(1, 0.01, team, 0.17, { tex: 'planks' });
     k.box(0.012, 0.3, 0.035, 0.184, 0.2, -0.122, '#d2a23c', { ry: 0.12 }).box(0.012, 0.035, 0.22, 0.184, 0.4, -0.122, '#d2a23c', { ry: 0.12 });
   },
+  musket(k, { team, dark, skin, hair }) {
+    body(k, { skin, hair, legs: '#4a4650', tunic: team, skirt: dark, stride: 0.09, boots: LEATHER, sleeve: team, right: [[-0.05, 0.42, 0.17], [0.07, 0.49, 0.11]], left: [[0.1, 0.42, -0.13], [0.23, 0.49, 0.03]] });
+    // Lace collar, a bandolier of powder flasks, a short cloak.
+    trunk(k, 0.505, 0.03, 0.115, 0.06, '#efe6d2', {}, 0.8); trunk(k, 0.335, 0.03, 0.093, 0.093, LEATHER, {}, 0.8);
+    k.box(0.02, 0.26, 0.035, 0.075, 0.32, 0, LEATHER, { rx: 0.62 }); for (let i = 0; i < 4; i++) k.cyl(0.011, 0.013, 0.045, 0.09, 0.36 + i * 0.04, 0.055 - i * 0.034, '#b98d56', 5, { tex: 'wood' });
+    k.box(0.02, 0.27, 0.19, -0.092, 0.24, 0, dark, { rz: -0.14, tex: 'cloth' });
+    // Wide hat with a plume.
+    k.cyl(0.128, 0.132, 0.014, 0, 0.652, 0, '#33291f', 14, { rz: 0.08, tex: 'cloth' }).cyl(0.058, 0.074, 0.075, -0.004, 0.66, 0, '#33291f', 12, { tex: 'cloth' }).cyl(0.076, 0.076, 0.018, -0.002, 0.666, 0, team, 12, { tex: 'cloth' });
+    for (let i = 0; i < 5; i++) k.ball(0.028 - i * 0.003, -0.03 - i * 0.034, 0.71 + Math.sin(i * 0.8) * 0.035, 0.066, '#f3ead6', 1, { tex: 'thatch' });
+    // Musket levelled at the shoulder, sword at the hip.
+    limb(k, [-0.03, 0.46, 0.1], [0.12, 0.505, 0.085], 0.024, 0.017, WOOD, { tex: 'wood' }); limb(k, [0.1, 0.5, 0.086], [0.34, 0.525, 0.04], 0.016, 0.012, WOOD, { tex: 'wood' }); limb(k, [0.12, 0.52, 0.083], [0.46, 0.548, 0.02], 0.0105, 0.0095, STEEL, metal);
+    k.box(0.035, 0.03, 0.02, 0.1, 0.52, 0.1, STEEL, metal);
+    limb(k, [0.03, 0.34, -0.1], [-0.17, 0.14, -0.14], 0.009, 0.007, STEEL, metal); k.ball(0.02, 0.035, 0.345, -0.1, BRONZE, 1, metal);
+  },
 };

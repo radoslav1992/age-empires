@@ -4,10 +4,13 @@ import { bush, cypress } from './foliage';
 import { MeshKit, type Model } from './MeshKit';
 import { C, barrel, crate, doorAt, fence, logs, onWall, pot, sack, thatchRoof, windowAt } from './parts';
 import { townHall } from './townhall';
+import { RENAISSANCE } from './renaissance';
+import { WONDERS } from './wonders';
 
-type Builder = (k: MeshKit, level: number, variant: number) => void;
+export type Builder = (k: MeshKit, level: number, variant: number) => void;
 
 const BUILDERS: Record<string, Builder> = {
+  ...WONDERS, ...RENAISSANCE,
   // --- Stone Age ---------------------------------------------------------------
 hut(k, _level, v) {
     const hut = (x: number, z: number, s: number, ry: number) => k.at(x, 0, z, ry, () => {
@@ -117,6 +120,8 @@ hut(k, _level, v) {
     k.box(0.64, 0.07, 0.42, -0.38, 0.04, 0.52, C.marble).box(0.52, 0.02, 0.3, -0.38, 0.1, 0.52, C.water, { rough: 0.08 });
     doorAt(k, 0.02, 0.05, -0.1, 'z', 0.2, 0.38, C.marble, trim); doorAt(k, 0.82, 0.05, 0.46, 'x', 0.2, 0.36, C.marble, trim);
     windowAt(k, -0.46, 0.72, -0.05, 'z', 0.13, 0.17, { shutter: trim }); windowAt(k, 0.52, 0.27, 0.81, 'z', 0.13, 0.15, { shutter: trim }); windowAt(k, 0.81, 0.36, -0.46, 'x', 0.13, 0.16, { shutter: trim }); windowAt(k, -0.09, 0.8, -0.42, 'x', 0.12, 0.15);
+    for (const [x, y] of [[-0.62, 0.3], [-0.3, 0.3], [-0.46, 0.72], [0.18, 0.3], [0.56, 0.3]]) windowAt(k, x, y, y > 0.5 ? -0.79 : -0.82, '-z', 0.13, 0.16, { shutter: trim });
+    windowAt(k, -0.83, 0.3, -0.46, '-x', 0.13, 0.16, { shutter: trim }); windowAt(k, -0.83, 0.74, -0.42, '-x', 0.13, 0.16, { shutter: trim }); windowAt(k, 0.22, 0.27, 0.38, '-x', 0.13, 0.15, { shutter: trim });
     cypress(k, -0.82, 0.8, 0.72, 0.03); cypress(k, 0.08, 0.84, 0.6, 0.03);
     pot(k, 0.06, 0.32, 1, 0.05); pot(k, -0.8, 0.34, 0.9, 0.05); bush(k, -0.4, 0.82, 0.07, C.leaf, 0.05); bush(k, -0.24, 0.82, 0.07, v === 1 ? '#a8546a' : C.leafLight, 0.05);
   },
@@ -125,6 +130,7 @@ hut(k, _level, v) {
     k.box(1.45, 0.76, 1.2, -0.64, 0.05, -0.24, C.lime).box(1.48, 0.2, 1.23, -0.64, 0.05, -0.24, C.stone);
     k.gable(1.45, 0.4, 1.3, -0.64, 0.81, -0.24, C.terra, C.lime);
     doorAt(k, -0.86, 0.05, 0.37, 'z', 0.32, 0.5); windowAt(k, -0.32, 0.4, 0.37, 'z', 0.2, 0.2, { lit: true, shutter: C.wood });
+    for (const x of [-1.0, -0.3]) windowAt(k, x, 0.42, -0.85, '-z', 0.18, 0.18, { shutter: C.wood }); doorAt(k, -1.375, 0.05, -0.1, '-x', 0.26, 0.44); windowAt(k, -1.375, 0.42, -0.56, '-x', 0.16, 0.18, { shutter: C.wood });
     // Forge canopy on posts and braces.
     for (const x of [0.26, 1.24]) k.box(0.075, 0.76, 0.075, x, 0.05, 0.52, C.wood).cyl(0.02, 0.02, 0.26, x + (x > 1 ? -0.09 : 0.09), 0.58, 0.52, C.wood, 5, { rz: x > 1 ? 0.8 : -0.8 });
     k.box(1.1, 0.06, 0.06, 0.75, 0.8, 0.52, C.wood).box(1.3, 0.06, 1.42, 0.75, 0.93, -0.12, C.terraDark, { rx: 0.18 });
@@ -152,6 +158,7 @@ hut(k, _level, v) {
     k.box(1.2, 0.04, 0.32, -0.6, 0.6, 0.13, C.terra, { rx: 0.25 });
     for (let i = 0; i < 4; i++) k.cyl(0.025, 0.032, 0.54, -1.14 + i * 0.36, 0.03, 0.26, C.wood, 6);
     doorAt(k, -0.6, 0.03, -0.005, 'z', 0.26, 0.42, C.marble, C.blue); windowAt(k, -1.0, 0.28, -0.005, 'z', 0.14, 0.16); windowAt(k, -0.2, 0.28, -0.005, 'z', 0.14, 0.16);
+    for (const x of [-1.0, -0.6, -0.2]) windowAt(k, x, 0.4, -0.795, '-z', 0.14, 0.16);
     // Archery butts and spear rack.
     for (const x of [0.5, 1.02]) k.at(x, 0, -0.6, 0, () => {
       for (const s of [-1, 1]) k.cyl(0.018, 0.022, 0.52, s * 0.12, 0.03, -0.08, C.wood, 5, { rz: s * 0.16 });
@@ -177,41 +184,6 @@ hut(k, _level, v) {
     k.cyl(0.05, 0.08, 0.3, 0, 0.7, 0, C.marble, 8, { tex: 'plain' }).cyl(0.19, 0.07, 0.07, 0, 0.98, 0, C.bronze, 10, { slot: 'metal' }).cyl(0.03, 0.05, 0.1, 0, 1.04, 0, C.bronze, 8, { slot: 'metal' }).ball(0.07, 0, 1.18, 0, C.bronze, 1, { slot: 'metal' });
     for (let i = 0; i < 8; i++) { const a = (i / 8) * 6.283; k.cyl(0.008, 0.022, 0.46, Math.cos(a) * 0.42, 0.22, Math.sin(a) * 0.42, '#d4e8ea', 5, { rough: 0.1, rz: -Math.cos(a) * 0.1, rx: Math.sin(a) * 0.1 }); }
     for (const x of [-0.77, 0.77]) for (const z of [-0.77, 0.77]) { k.cyl(0.11, 0.08, 0.14, x, 0.045, z, C.terra, 9, { tex: 'plain' }); bush(k, x, z, 0.13, C.leaf, 0.16, 1); }
-  },
-  obelisk(k, level) {
-    // Each level adds a tier, a taller shaft and more gilding.
-    k.box(2.88, 0.08, 2.88, 0, 0, 0, C.limeDark, { tex: 'paving' });
-    const tiers = 2 + Math.min(level, 3);
-    let y = 0.08;
-    for (let i = 0; i < tiers; i++) {
-      const w = 2.5 - i * 0.36;
-      k.box(w, 0.2, w, 0, y, 0, i % 2 ? C.marble : '#cdbf9d', { tex: 'ashlar' }).box(w + 0.05, 0.03, w + 0.05, 0, y + 0.175, 0, C.marble, { tex: 'plain' });
-      k.box(w + 0.02, 0.035, w + 0.02, 0, y + 0.1, 0, i % 2 ? C.bronze : C.blue, { slot: i % 2 ? 'metal' : 'matte' });
-      y += 0.2;
-    }
-    const steps = tiers * 3;
-    for (let i = 0; i < steps; i++) { const h = ((i + 1) / steps) * tiers * 0.2, out = 1.42 - (i / steps) * (0.18 * tiers + 0.02); k.box(0.5, h, 0.07, 0, 0.08, out, C.marble, { tex: 'plain' }); }
-    for (const s of [-1, 1]) k.box(0.07, 0.16 * tiers, 0.36, s * 0.3, 0.08, 1.24 - tiers * 0.05, C.limeDark);
-    const h = 1.1 + level * 0.28, base = 0.34 + level * 0.02;
-    k.box(base * 1.9, 0.1, base * 1.9, 0, y, 0, C.stoneLight, { tex: 'ashlar' }).box(base * 1.7, 0.08, base * 1.7, 0, y + 0.1, 0, C.marble, { tex: 'plain' });
-    y += 0.18;
-    k.hip(base * 1.45, base * 1.45, h, 0, y, 0, '#d8c8a2', 0.68, { tex: 'ashlar' });
-    for (let i = 1; i <= Math.min(level + 1, 4); i++) { const t = i / 5.2, s = base * 1.45 * (1 - 0.32 * t) + 0.02; k.box(s, 0.05, s, 0, y + h * t, 0, C.gold, { slot: 'metal' }); }
-    // Carved signs down the two faces that catch the eye.
-    for (let i = 0; i < 6 + level * 2; i++) {
-      const t = 0.1 + (i / (6 + level * 2)) * 0.82, o = (base * 1.45 * (1 - 0.32 * t)) / 2 + 0.002, w = 0.05 + k.rnd() * 0.07;
-      k.box(w, 0.035 + k.rnd() * 0.03, 0.012, (k.rnd() - 0.5) * 0.1, y + h * t, o, '#8b7549', { tex: 'plain' }).box(0.012, 0.035 + k.rnd() * 0.03, w, o, y + h * t, (k.rnd() - 0.5) * 0.1, '#8b7549', { tex: 'plain' });
-    }
-    y += h;
-    k.cone(base * 0.72, 0.36, 0, y, 0, C.gold, 4, { ry: Math.PI / 4, slot: 'metal' });
-    k.ball(0.12 + level * 0.018, 0, y + 0.52, 0, '#ffd76a', 1, { slot: 'glow' });
-    if (level >= 2) k.ring(0.28 + level * 0.025, 0.02, 0, y + 0.52, 0, C.gold, { rx: 0, ry: Math.PI / 4, slot: 'metal' });
-    if (level >= 3) k.ring(0.38, 0.016, 0, y + 0.52, 0, C.gold, { slot: 'metal' });
-    for (const x of [-1.22, 1.22]) for (const z of [-1.22, 1.22]) {
-      const ph = 0.4 + Math.min(level, 5) * 0.1;
-      k.box(0.26, 0.06, 0.26, x, 0.08, z, C.limeDark).hip(0.19, 0.19, ph, x, 0.14, z, C.marble, 0.7, { tex: 'plain' }).cone(0.1, 0.13, x, 0.14 + ph, z, C.gold, 4, { ry: Math.PI / 4, slot: 'metal' });
-      if (level >= 4) k.cone(0.05, 0.16, x, 0.27 + ph, z, '#ffb03b', 5, { slot: 'glow' });
-    }
   },
   // --- Iron Age ----------------------------------------------------------------
   townhouse(k, _level, v) {
@@ -258,6 +230,7 @@ hut(k, _level, v) {
     // Smoke louvre along the ridge.
     k.box(0.7, 0.16, 0.2, -0.42, 1.56, -0.24, C.woodDark, { tex: 'planks' }); k.gable(0.72, 0.1, 0.24, -0.42, 1.72, -0.24, C.slate, C.woodDark, { over: 0.04, t: 0.03 });
     doorAt(k, -0.86, 0.045, 0.39, 'z', 0.5, 0.58, C.stoneDark);
+    for (const x of [-0.84, -0.01]) windowAt(k, x, 0.4, -0.87, '-z', 0.26, 0.32); doorAt(k, -1.275, 0.045, -0.24, '-x', 0.42, 0.56, C.stoneDark);
     k.box(0.44, 0.34, 0.05, 0.0, 0.2, 0.39, C.stoneDark).box(0.3, 0.22, 0.02, 0.0, 0.24, 0.42, '#ff7d22', { slot: 'glow' });
     // Twin stacks with iron bands.
     k.cyl(0.18, 0.27, 1.95, 0.88, 0.045, -0.52, C.brick, 12).cyl(0.225, 0.2, 0.1, 0.88, 1.96, -0.52, C.stoneDark, 12); for (const y of [0.7, 1.3]) k.ring(0.262 - y * 0.044, 0.014, 0.88, y, -0.52, C.iron, { slot: 'metal' });
@@ -285,6 +258,7 @@ hut(k, _level, v) {
     k.gable(1.5, 0.44, 0.9, -0.9, 0.915, 0.32, roof, C.stoneLight, { ry: Math.PI / 2, tex: 'tile' });
     for (const x of [-0.2, 1.0]) windowAt(k, x, 0.42, -0.44, 'z', 0.13, 0.24); doorAt(k, 0.4, 0.045, -0.44, 'z', 0.28, 0.5, C.stoneDark);
     windowAt(k, -0.9, 0.42, 1.075, 'z', 0.16, 0.24); for (const z of [0.0, 0.6]) windowAt(k, -0.495, 0.42, z, 'x', 0.13, 0.22);
+    for (const x of [-1.0, -0.5, 0, 0.5, 1.0]) windowAt(k, x, 0.46, -1.3, '-z', 0.13, 0.24); for (const z of [-0.85, -0.2, 0.3, 0.8]) windowAt(k, z < -0.5 ? -1.255 : -1.305, 0.42, z, '-x', 0.13, 0.22);
     for (const x of [0.1, 0.72]) k.cyl(0.01, 0.01, 0.5, x, 0.66, -0.38, C.wood, 5, { rx: 0.5 }).box(0.2, 0.42, 0.012, x, 0.42, -0.38, C.red).box(0.09, 0.09, 0.014, x, 0.6, -0.374, C.gold, { rz: Math.PI / 4 });
     // Watchtower on a battered base.
     k.hip(0.9, 0.9, 0.3, 1.0, 0.045, 0.97, C.stoneDark, 0.82).box(0.72, 1.55, 0.72, 1.0, 0.3, 0.97, C.stone).box(0.88, 0.1, 0.88, 1.0, 1.82, 0.97, C.stoneLight);
@@ -319,7 +293,7 @@ hut(k, _level, v) {
     // Rose window and lancets of coloured glass.
     k.cyl(0.18, 0.18, 0.03, 0.18, 0.885, 0.43, C.stoneDark, 14, { rx: Math.PI / 2 }).cyl(0.145, 0.145, 0.035, 0.18, 0.8825, 0.432, '#b8772f', 14, { rx: Math.PI / 2, rough: 0.15 });
     for (let i = 0; i < 6; i++) k.box(0.02, 0.29, 0.012, 0.18, 0.755, 0.452, C.stoneDark, { rz: (i / 6) * Math.PI });
-    for (const z of [-0.46, 0.06]) onWall(k, 0.652, 0.26, z, 'x', () => { k.box(0.18, 0.42, 0.02, 0, -0.02, 0, C.stoneDark).box(0.12, 0.34, 0.022, 0, 0.02, 0.004, '#38608a', { rough: 0.12 }).box(0.12, 0.05, 0.024, 0, 0.14, 0.005, '#9c4334', { rough: 0.12 }).box(0.12, 0.05, 0.024, 0, 0.26, 0.005, '#b8892f', { rough: 0.12 }); });
+    for (const [x, z, side] of [[0.652, -0.46, 'x'], [0.652, 0.06, 'x'], [-0.292, -0.46, '-x'], [0.0, -0.827, '-z'], [0.36, -0.827, '-z']] as const) onWall(k, x, 0.26, z, side, () => { k.box(0.18, 0.42, 0.02, 0, -0.02, 0, C.stoneDark).box(0.12, 0.34, 0.022, 0, 0.02, 0.004, '#38608a', { rough: 0.12 }).box(0.12, 0.05, 0.024, 0, 0.14, 0.005, '#9c4334', { rough: 0.12 }).box(0.12, 0.05, 0.024, 0, 0.26, 0.005, '#b8892f', { rough: 0.12 }); });
     for (const [x, z] of [[0.8, 0.66], [0.62, 0.82], [0.82, 0.86]]) k.box(0.1, 0.15, 0.03, x, 0, z, C.stone, { tex: 'rock', rx: -0.08, ry: 0.1 });
     bush(k, -0.72, 0.74, 0.12, C.leaf); bush(k, -0.52, 0.8, 0.08, '#a8546a'); cypress(k, -0.74, -0.62, 0.95);
   },
@@ -333,6 +307,8 @@ hut(k, _level, v) {
     k.box(1.4, 0.08, 0.34, 0, 0.72, 0.46, C.marble).box(1.44, 0.03, 0.38, 0, 0.79, 0.46, C.gold, { slot: 'metal' });
     for (const s of [-1, 1]) { k.hip(0.32, 0.32, 0.3, s * 0.55, 0.87, 0.12, '#2f55a4'); windowAt(k, s * 0.24, 1.0, 0.13, 'z', 0.12, 0.2, { lit: true }); k.box(0.22, 0.1, 0.22, s * 0.72, 0.1, 0.78, C.gold, { slot: 'metal' }); bush(k, s * 0.72, 0.78, 0.12, C.leaf, 0.2, 1); }
     k.box(0.24, 0.4, 0.04, 0, 0.1, 0.34, '#2f55a4');
+    for (const o of [-0.42, 0, 0.42]) { windowAt(k, o, 0.34, -0.775, '-z', 0.14, 0.24, { sill: C.gold }); if (o) for (const s of [-1, 1]) windowAt(k, s * 0.705, 0.34, -0.22 + o * 0.8, s > 0 ? 'x' : '-x', 0.14, 0.24, { sill: C.gold }); }
+    for (const s of [-1, 1]) windowAt(k, s * 0.24, 1.0, -0.63, '-z', 0.12, 0.2, { lit: true });
   },
   goldgarden(k) {
     k.box(1.86, 0.04, 1.86, 0, 0, 0, C.turf).box(0.34, 0.05, 1.86, 0, 0, 0, C.limeDark, { tex: 'paving' }).box(1.86, 0.05, 0.34, 0, 0, 0, C.limeDark, { tex: 'paving' });
@@ -353,12 +329,12 @@ function wheel(r: number): THREE.BufferGeometry {
 
 const cache = new Map<string, Model>();
 /** Homes come in three looks, picked by building number, so a street does not repeat itself. */
-const VARIED = new Set(['hut', 'villa', 'townhouse']);
+const VARIED = new Set(['hut', 'villa', 'townhouse', 'merchant']);
 export const variantOf = (def: string, id: number): number => (VARIED.has(def) ? id % 3 : 0);
 
 export function buildingModel(id: string, opts: { era: Era; theme: string; level?: number; variant?: number }): Model {
   const v = VARIED.has(id) ? opts.variant ?? 0 : 0;
-  const key = id === 'townhall' ? `${id}:${opts.era}:${opts.theme}` : id === 'obelisk' ? `${id}:${opts.level ?? 1}` : `${id}:${v}`;
+  const key = id === 'townhall' ? `${id}:${opts.era}:${opts.theme}` : id in WONDERS ? `${id}:${opts.level ?? 1}` : `${id}:${v}`;
   let model = cache.get(key);
   if (!model) {
     if (id === 'townhall') model = townHall(opts.era, opts.theme);
@@ -371,6 +347,16 @@ export function buildingModel(id: string, opts: { era: Era; theme: string; level
     cache.set(key, model);
   }
   return model;
+}
+
+/** Top of a wonder, for whatever floats above it. */
+export function modelHeight(id: string, level: number): number {
+  let top = 0;
+  for (const g of Object.values(buildingModel(id, { era: 0, theme: 'classic', level }))) {
+    if (!g.boundingBox) g.computeBoundingBox();
+    top = Math.max(top, g.boundingBox!.max.y);
+  }
+  return top;
 }
 
 /** Swaps the two street sides of a square building. */

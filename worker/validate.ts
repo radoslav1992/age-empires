@@ -1,8 +1,10 @@
 import type { Action, TimedAction } from '../src/game/actions';
-import { BUILDINGS, THEMES, UNIT_IDS } from '../src/game/data';
+import { armyOf, BUILDINGS, THEMES, UNIT_IDS } from '../src/game/data';
 import type { Army, UnitId } from '../src/game/types';
 
 const int = (v: unknown): v is number => Number.isSafeInteger(v) && (v as number) >= 0;
+/** Quarter turns. Left out by games opened before buildings could be turned. */
+const quarter = (v: unknown): v is number | undefined => v === undefined || (int(v) && v < 4);
 const MOVE = /^(a|e|m\d,\d|t\d{1,2})$/;
 /** Two sides of eight units over forty rounds, moving and then attacking, stay under this. */
 const MAX_MOVES = 2000;
@@ -12,8 +14,8 @@ function parseAction(raw: unknown): Action | null {
   if (!raw || typeof raw !== 'object') return null;
   const a = raw as Record<string, unknown>;
   switch (a.t) {
-    case 'place': return typeof a.def === 'string' && Object.hasOwn(BUILDINGS, a.def) && int(a.x) && int(a.y) ? { t: 'place', def: a.def, x: a.x, y: a.y } : null;
-    case 'move': return int(a.id) && int(a.x) && int(a.y) ? { t: 'move', id: a.id, x: a.x, y: a.y } : null;
+    case 'place': return typeof a.def === 'string' && Object.hasOwn(BUILDINGS, a.def) && int(a.x) && int(a.y) && quarter(a.turn) ? { t: 'place', def: a.def, x: a.x, y: a.y, turn: a.turn } : null;
+    case 'move': return int(a.id) && int(a.x) && int(a.y) && quarter(a.turn) ? { t: 'move', id: a.id, x: a.x, y: a.y, turn: a.turn } : null;
     case 'sell': case 'collect': case 'finish': case 'upgrade': return int(a.id) ? { t: a.t, id: a.id } : null;
     case 'recipe': return int(a.id) && int(a.recipe) ? { t: 'recipe', id: a.id, recipe: a.recipe } : null;
     case 'train': return int(a.id) && UNIT_IDS.includes(a.unit as UnitId) ? { t: 'train', id: a.id, unit: a.unit as UnitId } : null;
@@ -37,6 +39,6 @@ export function parseTimed(raw: unknown): TimedAction | null {
 
 export function parseArmy(raw: unknown): Army | null {
   const a = (raw ?? {}) as Record<string, unknown>;
-  const { club, spear, archer, heavy } = a;
-  return int(club) && int(spear) && int(archer) && int(heavy) ? { club, spear, archer, heavy } : null;
+  // A page opened before a unit was added does not mention it.
+  return UNIT_IDS.every((u) => a[u] === undefined || int(a[u])) ? armyOf((u) => (a[u] as number | undefined) ?? 0) : null;
 }

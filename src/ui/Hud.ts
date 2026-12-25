@@ -1,15 +1,19 @@
-import { ERAS, HAPPY_THRESHOLD, RP_CAP } from '../game/data';
+import { ERAS, HAPPY_THRESHOLD } from '../game/data';
 import type { Game } from '../game/Game';
 import { el, fmt, fmtTime, onAct } from './dom';
 import { icons, type IconName } from './icons';
 
-export type HudAction = 'build' | 'research' | 'map' | 'harvest' | 'shop' | 'account' | 'sound' | 'diamonds' | 'hall' | 'share' | 'gift';
+/** Bars that show how full the store of research points is. */
+const PIPS = 10;
+
+export type HudAction = 'build' | 'research' | 'map' | 'harvest' | 'shop' | 'account' | 'sound' | 'effects' | 'music' | 'diamonds' | 'hall' | 'share' | 'friends' | 'gift';
 
 /** Resource lintel along the top and the action bar along the bottom. */
 export class Hud {
   readonly top: HTMLElement;
   readonly bottom: HTMLElement;
   private side: HTMLElement;
+  private sounds: HTMLElement;
   private shown: Record<string, number> = {};
   private nodes = new Map<string, HTMLElement>();
 
@@ -18,26 +22,26 @@ export class Hud {
       `<div class="flex items-center gap-1.5 lg:well" title="${title}"><span class="text-[1.05rem]">${icons[icon]}</span><span class="font-semibold tabular-nums" data-n="${key}" aria-label="${title}"></span></div>`;
     this.top = el(`
       <div class="absolute inset-x-0 top-0 z-10 pointer-events-auto lintel safe-top">
-        <div class="safe-x flex flex-wrap items-center gap-x-3 gap-y-0 text-[0.95rem] sm:gap-x-6 lg:gap-x-3 sm:flex-nowrap short:flex-nowrap">
+        <div class="safe-x flex flex-wrap items-center gap-x-3 max-[22.4rem]:gap-x-2 gap-y-0 text-[0.95rem] sm:gap-x-6 lg:gap-x-3 sm:flex-nowrap short:flex-nowrap">
           <button class="hidden min-h-11 font-display text-lg md:block text-gilt whitespace-nowrap" data-act="hall" data-n="era"></button>
           ${stat('coins', 'coins', 'Gold')}
           ${stat('supplies', 'supplies', 'Supplies')}
           <button class="flex min-h-11 items-center" data-act="diamonds" title="Diamonds" aria-label="Get diamonds">
             <span class="flex items-center gap-1.5 lg:well"><span class="text-[1.05rem]">${icons.diamonds}</span><span class="font-semibold tabular-nums" data-n="diamonds"></span>
-            <span class="btn-gold grid h-5 w-5 place-items-center rounded text-sm font-bold leading-none">+</span></span>
+            <span class="btn-gold grid h-5 w-5 max-[22.4rem]:hidden place-items-center rounded text-sm font-bold leading-none">+</span></span>
           </button>
-          <div class="order-last flex basis-full items-center gap-x-5 pb-1.5 sm:order-none sm:basis-auto sm:pb-0 sm:gap-x-6 lg:gap-x-3">
-            ${stat('pop', 'population', 'Free workers of total population')}
+          <div class="order-last flex basis-full items-center gap-x-5 max-[22.4rem]:gap-x-3 pb-1.5 sm:order-none sm:basis-auto sm:pb-0 sm:gap-x-6 lg:gap-x-3">
+            ${stat('pop', 'population', 'Free workers of all workers')}
             ${stat('happy', 'happy', 'Happiness. 120% or more earns 20% extra gold and supplies')}
             <div class="flex items-center gap-1.5 lg:well" title="Research points">
               <span class="text-[1.05rem]">${icons.rp}</span>
-              <span class="hidden gap-[3px] lg:flex" data-pips>${'<i class="h-3.5 w-1.5 rounded-sm"></i>'.repeat(RP_CAP)}</span>
+              <span class="hidden gap-[3px] lg:flex" data-pips>${'<i class="h-3.5 w-1.5 rounded-sm"></i>'.repeat(PIPS)}</span>
               <span class="font-semibold tabular-nums" data-n="rp"></span>
               <span class="text-xs text-mist tabular-nums" data-n="rpnext"></span>
             </div>
           </div>
           <div class="ml-auto flex">
-            <button class="btn btn-quiet btn-icon max-sm:w-9" data-act="sound" aria-label="Toggle sound"></button>
+            <button class="btn btn-quiet btn-icon max-sm:w-9" data-act="sound" aria-label="Sound" title="Sound" aria-expanded="false"></button>
             <button class="btn btn-quiet btn-icon max-sm:w-9" data-act="account" aria-label="Account">${icons.user}</button>
           </div>
         </div>
@@ -65,24 +69,37 @@ export class Hud {
     this.side = el(`
       <div class="side absolute z-10 flex flex-col gap-3 pointer-events-auto">
         <button class="btn btn-icon text-2xl" data-act="share" title="Share your city" aria-label="Share your city">${icons.share}</button>
+        <button class="btn btn-icon relative text-2xl" data-act="friends" title="Friends and rankings" aria-label="Friends and rankings">${icons.friends}</button>
         <button class="btn btn-gold btn-icon pulse-hint hidden text-2xl" data-act="gift" title="Daily gift" aria-label="Collect the daily gift">${icons.gift}</button>
       </div>`);
 
-    for (const root of [this.top, this.bottom, this.side]) onAct(root, (a) => act(a as HudAction));
+    const row = (act: HudAction, label: string) => `<button class="flex min-h-11 w-full items-center justify-between gap-6 font-semibold" role="switch" data-act="${act}">${label}<i class="switch"></i></button>`;
+    this.sounds = el(`<div class="sounds panel hidden px-4 pt-4 pb-2 pointer-events-auto" role="group" aria-label="Sound">${row('effects', 'Sounds')}${row('music', 'Music')}</div>`);
+    window.addEventListener('pointerdown', (e) => { if (!(e.target as Element).closest?.('.sounds, [data-act=sound]')) this.showSounds(false); }, true);
+
+    for (const root of [this.top, this.bottom, this.side, this.sounds]) onAct(root, (a) => act(a as HudAction));
     this.top.querySelectorAll<HTMLElement>('[data-n]').forEach((n) => this.nodes.set(n.dataset.n!, n));
-    parent.append(this.top, this.bottom, this.side);
+    parent.append(this.top, this.bottom, this.side, this.sounds);
   }
 
-  setMuted(m: boolean): void {
-    const b = this.top.querySelector('[data-act=sound]')!;
-    b.innerHTML = m ? icons.muted : icons.sound;
-    b.setAttribute('aria-pressed', String(m));
+  setSound(effects: boolean, music: boolean): void {
+    this.top.querySelector('[data-act=sound]')!.innerHTML = effects || music ? icons.sound : icons.muted;
+    this.sounds.querySelector('[data-act=effects]')!.setAttribute('aria-checked', String(effects));
+    this.sounds.querySelector('[data-act=music]')!.setAttribute('aria-checked', String(music));
+  }
+
+  get soundsOpen(): boolean { return !this.sounds.classList.contains('hidden'); }
+
+  showSounds(v: boolean): void {
+    this.sounds.classList.toggle('hidden', !v);
+    this.top.querySelector('[data-act=sound]')!.setAttribute('aria-expanded', String(v));
   }
 
   setVisible(v: boolean): void {
     this.top.classList.toggle('hidden', !v);
     this.bottom.classList.toggle('hidden', !v);
     this.side.classList.toggle('hidden', !v);
+    if (!v) this.showSounds(false);
   }
 
   setBottomVisible(v: boolean): void {
@@ -93,7 +110,7 @@ export class Hud {
   giftReady(v: boolean): void { this.side.querySelector('[data-act=gift]')!.classList.toggle('hidden', !v); }
 
   badge(act: HudAction, on: boolean): void {
-    const b = this.bottom.querySelector(`[data-act=${act}]`)!;
+    const b = (this.bottom.querySelector(`[data-act=${act}]`) ?? this.side.querySelector(`[data-act=${act}]`))!;
     const dot = b.querySelector('.badge');
     if (on && !dot) b.append(el('<span class="badge"></span>'));
     if (!on) dot?.remove();
@@ -119,13 +136,14 @@ export class Hud {
     const pop = resources.population();
     const happy = resources.happiness();
     this.set('era', ERAS[state.era].name);
-    this.set('pop', `${pop.free}/${pop.total}`);
+    this.set('pop', `${pop.free}/${pop.workers}`);
     this.set('happy', `${happy}%`);
     this.nodes.get('happy')!.style.color = happy >= HAPPY_THRESHOLD ? '#b7e07a' : '';
-    this.set('rp', `${state.rp}/${RP_CAP}`);
+    const cap = resources.rpCap();
+    this.set('rp', `${state.rp}/${cap}`);
     const next = resources.nextRpMs(now);
     this.set('rpnext', next === null ? '' : fmtTime(next));
-    this.top.querySelectorAll<HTMLElement>('[data-pips] i').forEach((p, i) => (p.style.background = i < state.rp ? '#b48be6' : 'var(--color-abyss)'));
+    this.top.querySelectorAll<HTMLElement>('[data-pips] i').forEach((p, i) => (p.style.background = i < (state.rp / cap) * PIPS ? '#b48be6' : 'var(--color-abyss)'));
   }
 
   private set(key: string, v: string): void {

@@ -1,5 +1,6 @@
 import { createHmac } from 'node:crypto';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { FRIEND_LIMIT, helpReward } from '../src/services/friends';
 import { INVITE_DIAMONDS, INVITE_LIMIT } from '../src/services/share';
 import { fakeStripe, startServer, type Server } from './player';
 
@@ -39,6 +40,28 @@ describe('playing', () => {
     const replies = await Promise.all([4, 6, 8, 10].map((x) => p.call('actions', { city: p.id, rev, actions: [{ at: Date.now(), action: { t: 'place', def: 'hut', x, y: 14 } }] })));
     expect(replies.map((r) => r.status).sort()).toEqual([200, 409, 409, 409]);
     expect((await p.open()).state.coins).toBe(440);
+  });
+
+  it('upgrades a home, and finishes it for diamonds', async () => {
+    const p = s.newPlayer();
+    const { state } = await p.open();
+    const hut = state.buildings.find((b) => b.def === 'hut')!;
+    await p.cheat({ era: 1, coins: 5000, supplies: 5000 });
+    const r = await p.act({ t: 'upgrade', id: hut.id }, { t: 'upgrade', id: hut.id }, { t: 'finish', id: hut.id });
+    expect(r.state.buildings.find((b) => b.id === hut.id)).toMatchObject({ def: 'villa', raising: null });
+    expect(r.state).toMatchObject({ supplies: 4880, diamonds: state.diamonds - 1, stats: { hurried: 1 } });
+  });
+
+  it('turns buildings, but only by quarters', async () => {
+    const p = s.newPlayer();
+    const { state } = await p.open();
+    const hut = state.buildings.find((b) => b.def === 'hut')!;
+    const r = await p.act({ t: 'move', id: hut.id, x: hut.x, y: hut.y, turn: 3 });
+    expect(r.state.buildings.find((b) => b.id === hut.id)!.turn).toBe(3);
+    for (const turn of [4, -1, 1.5, '1']) {
+      const odd = await p.act({ t: 'move', id: hut.id, x: hut.x, y: hut.y, turn: turn as number });
+      expect(odd.state.buildings.find((b) => b.id === hut.id)!.turn, `turn ${turn}`).toBe(3);
+    }
   });
 
   it('hands out the daily gift once', async () => {
@@ -126,7 +149,7 @@ describe('sharing', () => {
     expect((await host.call('share', { on: true })).code).toBe(code);
 
     const seen = await guest.call('visit', { code });
-    expect(seen).toMatchObject({ status: 200, name: 'Nia <b>"', mine: false, hasCity: false });
+    expect(seen).toMatchObject({ status: 200, name: 'Nia <b>"', mine: false, me: null, friend: null });
     expect(JSON.stringify(seen)).not.toMatch(/host@example|coins|diamonds|techs/);
     expect(guest.cookies.size, 'visiting does not create a city').toBe(0);
     expect((await host.call('visit', { code })).mine).toBe(true);
@@ -175,6 +198,123 @@ describe('sharing', () => {
     for (const code of ['', 'zzz', "' OR 1=1 --", 42, null, 'ffffffffffff']) expect((await s.newPlayer().call('visit', { code })).status).toBe(404);
     expect((await s.server.fetch('http://game.test/c/nothing')).status).toBe(200);
   });
+});
+
+describe('friends', () => {
+  type List = { friends: { id: string; name: string | null; score: number; helped: boolean; fresh: boolean }[] };
+  const listOf = async (p: ReturnType<Server['newPlayer']>) => ((await p.call('friends')) as unknown as List).friends;
+  async function pair() {
+    const ada = s.newPlayer(), ben = s.newPlayer();
+    await ada.open();
+    await ada.register(`${ada.id}@example.test`, 'Ada');
+    await ben.open();
+    const { code } = await ada.call('share', { on: true });
+    expect((await ben.call('befriend', { code })).id).toBe(ada.id);
+    return { ada, ben, code };
+  }
+
+  it('are made from a link, and see each other', async () => {
+    const { ada, ben, code } = await pair();
+    expect(await listOf(ben)).toMatchObject([{ id: ada.id, name: 'Ada', helped: false, fresh: false }]);
+    const first = await listOf(ada);
+    expect(first).toMatchObject([{ id: ben.id, name: null, fresh: true }]);
+    expect(first[0].score).toBe(34);
+    expect((await listOf(ada))[0].fresh).toBe(false);
+    expect((await ada.call('befriend', { code })).status, 'not with yourself').toBe(400);
+    await ben.call('befriend', { code });
+    expect(await listOf(ben)).toHaveLength(1);
+  });
+
+  it('come with an invitation', async () => {
+    const host = s.newPlayer(), guest = s.newPlayer();
+    await host.open();
+    const { code } = await host.call('share', { on: true });
+    await guest.open({ from: code });
+    expect((await listOf(guest))[0].id).toBe(host.id);
+    expect((await host.open()).news.waiting).toBe(1);
+  });
+
+  it('can visit without a link until one of them ends it', async () => {
+    const { ada, ben } = await pair(), stranger = s.newPlayer();
+    await stranger.open();
+    await ada.call('share', { on: false });
+    const seen = await ben.call('visit', { friend: ada.id });
+    expect(seen).toMatchObject({ status: 200, name: 'Ada', me: ben.id, friend: { id: ada.id, helped: false } });
+    expect(JSON.stringify(seen)).not.toMatch(/example.test|coins|techs/);
+    expect((await ada.call('visit', { friend: ben.id })).status).toBe(200);
+    expect((await stranger.call('visit', { friend: ada.id })).status).toBe(404);
+    expect((await stranger.call('help', { city: stranger.id, friend: ada.id })).status).toBe(404);
+    await ada.call('unfriend', { friend: ben.id });
+    expect(await listOf(ben)).toEqual([]);
+    expect((await ben.call('visit', { friend: ada.id })).status).toBe(404);
+  });
+
+  it('help each other once a day, for both sides’ gain', async () => {
+    const { ada, ben } = await pair(), reward = helpReward(0);
+    const before = (await ben.open()).state, hers = (await ada.open()).state;
+    const tries = await Promise.all([1, 2, 3].map(() => ben.call('help', { city: ben.id, friend: ada.id })));
+    expect(tries.map((r) => r.status).sort()).toEqual([200, 409, 409]);
+    const done = tries.find((r) => r.status === 200)!;
+    expect(done).toMatchObject({ reward, state: { coins: before.coins + reward.coins, supplies: before.supplies + reward.supplies } });
+    expect((await listOf(ben))[0].helped).toBe(true);
+    // The city goes on from the reply without a conflict.
+    ben.rev = (await ben.open()).rev;
+    expect((await ben.act({ t: 'collect', id: 2 })).status).toBe(200);
+    const [once, twice] = [await ada.open(), await ada.open()];
+    expect(once).toMatchObject({ news: { helped: { names: [null], ...reward } }, state: { coins: hers.coins + reward.coins } });
+    expect(twice).toMatchObject({ news: { helped: null }, state: { coins: hers.coins + reward.coins } });
+  });
+
+  it('are limited in number', async () => {
+    const { ada, ben, code } = await pair();
+    const many = Array.from({ length: FRIEND_LIMIT }, (_, i) => `u_fill${ada.id}${i}`);
+    await s.DB.batch(many.flatMap((id) => [s.DB.prepare('INSERT INTO users (id, name, created_at) VALUES (?, ?, 0)').bind(id, 'Guest'), s.DB.prepare('INSERT INTO friends (user_id, friend_id, created_at) VALUES (?, ?, 0)').bind(ada.id, id)]));
+    const late = s.newPlayer();
+    await late.open();
+    expect((await late.call('befriend', { code })).status).toBe(409);
+    expect(await listOf(late)).toEqual([]);
+    expect((await listOf(ben))[0].id).toBe(ada.id);
+  });
+
+  it('disappear with a deleted account', async () => {
+    const { ada, ben } = await pair();
+    await ben.call('help', { city: ben.id, friend: ada.id });
+    expect((await ada.call('delete', { password: 'longenough1' })).status).toBe(200);
+    expect(await listOf(ben)).toEqual([]);
+    for (const [table, column] of [['friends', 'friend_id'], ['helps', 'city'], ['scores', 'user_id']]) expect(await s.DB.prepare(`SELECT count(*) AS n FROM ${table} WHERE ${column} = ?`).bind(ada.id).first('n'), table).toBe(0);
+  });
+});
+
+describe('the world ranking', () => {
+  it('shows only those who joined, with an account', async () => {
+    const guest = s.newPlayer(), eve = s.newPlayer(), max = s.newPlayer();
+    for (const p of [guest, eve, max]) await p.open();
+    await eve.register('eve@example.test', 'Eve');
+    await max.register('max@example.test', 'Max');
+    expect((await guest.call('ranking', { on: true })).status).toBe(403);
+    expect(await eve.call('ranking')).toMatchObject({ on: false, rank: null });
+    await max.cheat({ conquered: ['reed', 'flint'] });
+    await eve.call('ranking', { on: true });
+    const seen = await max.call('ranking', { on: true });
+    expect(seen).toMatchObject({ on: true, rank: 1, top: [{ name: 'Max', score: 234, me: true }, { name: 'Eve', score: 34, me: false }] });
+    expect(JSON.stringify(await guest.call('ranking'))).not.toMatch(/example.test|u_/);
+    expect((await max.call('ranking', { on: false })).top.map((r) => r.name)).toEqual(['Eve']);
+  });
+});
+
+describe('without the tables for friends', () => {
+  it('the city still opens, saves and can be shared', async () => {
+    const old = await startServer();
+    await old.DB.batch(['friends', 'helps', 'scores'].map((t) => old.DB.prepare(`DROP TABLE ${t}`)));
+    const host = old.newPlayer(), guest = old.newPlayer();
+    expect((await host.open()).status).toBe(200);
+    expect((await host.act({ t: 'place', def: 'hut', x: 4, y: 4 })).status).toBe(200);
+    const { code } = await host.call('share', { on: true });
+    expect((await guest.open({ from: code })).invited).toBe(true);
+    expect((await guest.call('visit', { code })).status).toBe(200);
+    expect((await guest.call('friends')).status).toBe(500);
+    await old.server.close();
+  }, 30_000);
 });
 
 describe('pages', () => {
