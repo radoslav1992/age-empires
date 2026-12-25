@@ -7,10 +7,10 @@ export interface Cost {
   coins?: number;
   supplies?: number;
   diamonds?: number;
+  rp?: number;
 }
 
 export interface Reward extends Cost {
-  rp?: number;
   expansion?: number;
 }
 
@@ -34,6 +34,10 @@ export interface BuildingDef {
   needsRoad: boolean;
   /** Tech that must be researched in addition to reaching the era. */
   tech?: string;
+  /** Sector that must be conquered first. */
+  province?: string;
+  /** The next age's building for the same ground. */
+  next?: string;
   premium?: boolean;
   unique?: boolean;
 }
@@ -58,6 +62,8 @@ export interface PlacedBuilding {
   recipe: number | null;
   level: number;
   queue: QueuedUnit[];
+  /** What it is being turned into until `finishAt`, while it goes on working. A wonder names itself. */
+  raising: string | null;
 }
 
 export interface TechDef {
@@ -90,10 +96,10 @@ export interface ProvinceDef {
 
 export type StatKey =
   | 'huts' | 'roads' | 'collected' | 'workshops' | 'productions'
-  | 'culture' | 'techs' | 'trained' | 'conquered' | 'bronze' | 'raids';
+  | 'culture' | 'techs' | 'trained' | 'conquered' | 'bronze' | 'raids' | 'hurried';
 
 /** A running total from `stats`, or something the city has right now. `of` names what is counted. */
-export type QuestGoal = StatKey | 'built' | 'army' | 'tech' | 'province' | 'wonder' | 'population' | 'happiness' | 'land';
+export type QuestGoal = StatKey | 'built' | 'army' | 'tech' | 'province' | 'wonder' | 'wonders' | 'population' | 'happiness' | 'land';
 
 export interface QuestDef {
   title: string;

@@ -1,5 +1,5 @@
 import { buildingThumb, unitThumb } from '../assets/thumbnails';
-import { ERAS, RP_CAP, TECHS } from '../game/data';
+import { ERAS, TECHS } from '../game/data';
 import type { Game } from '../game/Game';
 import type { Era, TechDef } from '../game/types';
 import type { AudioEngine } from '../audio/AudioEngine';
@@ -42,7 +42,7 @@ export class TechTreeModal extends Modal {
     })).join('');
     const bands = ERAS.map((e, i) => `<div class="absolute top-0 bottom-0 ${i % 2 ? '' : 'bg-abyss/40'} rounded-lg px-4 pt-1.5 font-display text-lg ${i <= this.game.state.era ? 'text-gilt' : 'text-mist'}" style="left:${i * 3 * CW}px;width:${3 * CW}px">${e.name}</div>`).join('');
     this.paint(`
-      <p class="mb-3 flex flex-wrap items-center gap-x-4 text-sm text-mist"><span class="amount text-lg text-lime">${icons.rp}${this.game.state.rp}/${RP_CAP} points</span>Invest points, then pay gold and supplies to unlock.</p>
+      <p class="mb-3 flex flex-wrap items-center gap-x-4 text-sm text-mist"><span class="amount text-lg text-lime">${icons.rp}${this.game.state.rp}/${this.game.resources.rpCap()} points</span>Invest points, then pay gold and supplies to unlock.</p>
       <div class="scroll overflow-x-auto pb-2" data-scroll>
         <div class="relative" style="width:${cols * CW}px;height:${TOP + 2 * CH + 4}px">
           ${bands}<svg class="absolute inset-0 h-full w-full" aria-hidden="true">${lines}</svg>

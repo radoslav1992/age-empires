@@ -1,4 +1,4 @@
-import { BUILDINGS, ERAS, HAPPY_BONUS, HAPPY_THRESHOLD, RP_CAP, RP_REGEN_MS, TECHS, WONDER } from './data';
+import { BUILDINGS, ERAS, HAPPY_BONUS, HAPPY_THRESHOLD, MAX_BANKED_CYCLES, RP_CAP, RP_REGEN_MS, TECHS, WONDER } from './data';
 import type { EventBus } from './EventBus';
 import type { RoadGraph } from './RoadGraph';
 import type { Cost, GameState, Reward } from './types';
@@ -8,7 +8,7 @@ export class ResourceManager {
 
   canAfford(cost: Cost): boolean {
     const s = this.state;
-    return s.coins >= (cost.coins ?? 0) && s.supplies >= (cost.supplies ?? 0) && s.diamonds >= (cost.diamonds ?? 0);
+    return s.coins >= (cost.coins ?? 0) && s.supplies >= (cost.supplies ?? 0) && s.diamonds >= (cost.diamonds ?? 0) && s.rp >= (cost.rp ?? 0);
   }
 
   spend(cost: Cost): boolean {
@@ -19,13 +19,14 @@ export class ResourceManager {
     this.state.coins -= cost.coins ?? 0;
     this.state.supplies -= cost.supplies ?? 0;
     this.state.diamonds -= cost.diamonds ?? 0;
+    this.state.rp -= cost.rp ?? 0;
     this.bus.emit('resources');
     return true;
   }
 
   shortfall(cost: Cost): string {
     const parts: string[] = [];
-    for (const [key, label] of [['coins', 'gold'], ['supplies', 'supplies'], ['diamonds', 'diamonds']] as const) {
+    for (const [key, label] of [['coins', 'gold'], ['supplies', 'supplies'], ['diamonds', 'diamonds'], ['rp', 'research points']] as const) {
       const need = (cost[key] ?? 0) - this.state[key];
       if (need > 0) parts.push(`${Math.ceil(need)} more ${label}`);
     }
@@ -45,37 +46,44 @@ export class ResourceManager {
   /** Passive regeneration stops at the cap; earned points may exceed it. */
   regenerate(now: number): void {
     const s = this.state;
-    if (s.rp >= RP_CAP) { s.rpAnchor = now; return; }
-    const gained = Math.floor((now - s.rpAnchor) / RP_REGEN_MS);
+    const cap = this.rpCap(), ms = this.rpMs();
+    if (s.rp >= cap) { s.rpAnchor = now; return; }
+    const gained = Math.floor((now - s.rpAnchor) / ms);
     if (gained <= 0) return;
-    s.rp = Math.min(RP_CAP, s.rp + gained);
-    s.rpAnchor = s.rp >= RP_CAP ? now : s.rpAnchor + gained * RP_REGEN_MS;
+    s.rp = Math.min(cap, s.rp + gained);
+    s.rpAnchor = s.rp >= cap ? now : s.rpAnchor + gained * ms;
     this.bus.emit('resources');
   }
 
   nextRpMs(now: number): number | null {
-    return this.state.rp >= RP_CAP ? null : Math.max(0, RP_REGEN_MS - (now - this.state.rpAnchor));
+    return this.state.rp >= this.rpCap() ? null : Math.max(0, this.rpMs() - (now - this.state.rpAnchor));
   }
+
+  rpCap(): number { return RP_CAP + this.wonderLevel('library') * WONDER.library.points; }
+  private rpMs(): number { return Math.round(RP_REGEN_MS / (1 + this.wonderLevel('library') * WONDER.library.speed)); }
 
   population(): { total: number; used: number; free: number } {
     let total = ERAS[this.state.era].population;
     let used = 0;
     for (const b of this.state.buildings) {
-      const p = BUILDINGS[b.def].population ?? 0;
+      let p = BUILDINGS[b.def].population ?? 0;
+      // Homes keep their residents until the new one stands. New jobs are filled from the start, so nobody takes them.
+      if (p < 0 && b.raising) p = Math.min(p, BUILDINGS[b.raising].population ?? 0);
       if (p > 0 && b.built) total += p;
       if (p < 0) used -= p;
     }
     return { total, used, free: total - used };
   }
 
-  wonderLevel(): number {
-    const w = this.state.buildings.find((b) => b.def === 'obelisk');
+  /** 0 while the wonder is missing, unfinished or without a road. */
+  wonderLevel(id: string): number {
+    const w = this.state.buildings.find((b) => b.def === id);
     return w && w.built && this.roads.isConnected(w) ? w.level : 0;
   }
 
   /** Percentage of residents' cultural demand that is met. */
   happiness(): number {
-    let points = ERAS[this.state.era].happiness + this.wonderLevel() * WONDER.happinessPerLevel;
+    let points = ERAS[this.state.era].happiness + this.wonderLevel('obelisk') * WONDER.obelisk.happiness;
     for (const b of this.state.buildings) {
       const h = BUILDINGS[b.def].happiness;
       if (h && b.built && this.roads.isConnected(b)) points += h;
@@ -91,7 +99,16 @@ export class ResourceManager {
     return TECHS.reduce((sum, t) => sum + (this.state.techs[t.id]?.done ? t.bonus?.[kind] ?? 0 : 0), 0);
   }
 
+  attackBonus(): number {
+    return this.techBonus('attack') + this.wonderLevel('arena') * WONDER.arena.attack;
+  }
+
+  /** Finished cycles a building can bank before it waits for a harvest. */
+  bankedCycles(): number {
+    return MAX_BANKED_CYCLES + this.wonderLevel('lighthouse') * WONDER.lighthouse.rounds;
+  }
+
   multiplier(kind: 'coins' | 'supplies'): number {
-    return 1 + (this.isEnthusiastic() ? HAPPY_BONUS : 0) + this.wonderLevel() * WONDER.bonusPerLevel + this.techBonus(kind);
+    return 1 + (this.isEnthusiastic() ? HAPPY_BONUS : 0) + this.wonderLevel('obelisk') * WONDER.obelisk.income + this.techBonus(kind);
   }
 }

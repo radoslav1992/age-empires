@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { buildingModel, scaffoldModel, variantOf } from '../assets/buildings';
+import { buildingModel, modelHeight, scaffoldModel, variantOf } from '../assets/buildings';
 import { GroundMap, groundMaterial, LAND, roadMaterial, waterMaterial } from '../assets/ground';
 import { ghostBad, ghostOk, materials, modelToGroup, time as sharedTime } from '../assets/materials';
 import type { Model, Slot } from '../assets/MeshKit';
@@ -17,7 +17,7 @@ import { Townsfolk } from './Townsfolk';
 import { Tweens, easeOutBack } from './Tweens';
 import type { PlacedBuilding } from './types';
 
-interface Entity { root: THREE.Group; body: THREE.Group; scaffold: THREE.Group | null; b: PlacedBuilding }
+interface Entity { root: THREE.Group; body: THREE.Group; b: PlacedBuilding }
 interface Scatter { x: number; z: number; y: number; s: number; r: number; kind: number; plot: string | null }
 
 const HALF = GRID / 2;
@@ -105,7 +105,7 @@ export class CityView implements Stage {
 
     const now = clock.now();
     for (const e of this.entities.values()) {
-      if (e.scaffold) {
+      if (!e.b.built) {
         const k = THREE.MathUtils.clamp((now - e.b.startedAt) / Math.max(1, e.b.finishAt - e.b.startedAt), 0, 1);
         e.body.scale.y = 0.06 + k * 0.84;
       }
@@ -129,7 +129,7 @@ export class CityView implements Stage {
     let best: PlacedBuilding | null = null;
     let bestD = Infinity;
     for (const e of this.entities.values()) {
-      const hit = ray.intersectObject(e.scaffold ?? e.body, true)[0];
+      const hit = ray.intersectObject(e.root, true)[0];
       if (hit && hit.distance < bestD) { bestD = hit.distance; best = e.b; }
     }
     if (best) return best;
@@ -141,7 +141,7 @@ export class CityView implements Stage {
   anchorOf(b: PlacedBuilding): { x: number; y: number; z: number } {
     const def = BUILDINGS[b.def];
     const c = BuildingManager.center(b, def);
-    const tall = b.def === 'obelisk' ? 3.2 + b.level * 0.4 : b.def === 'townhall' ? 2.6 : def.category === 'culture' ? 1.2 : def.w * def.h === 1 ? 1.3 : 1.7;
+    const tall = def.category === 'wonder' ? modelHeight(b.def, b.level) + 0.3 : b.def === 'townhall' ? 2.6 : def.category === 'culture' ? 1.2 : def.w * def.h === 1 ? 1.3 : 1.7;
     return { x: c.x, y: tall, z: c.z };
   }
 
@@ -230,6 +230,11 @@ export class CityView implements Stage {
       this.particles.burst({ ...c, y: 0.3, count: 12, colors: ['#c4b18f'], speed: 0.8, up: 0.8, gravity: 0, life: 1.1, size: 0.2, puff: true, spread: 1 });
       this.engine.invalidateShadows();
     });
+    bus.on('building:raising', (b) => {
+      this.refreshEntity(b);
+      const c = BuildingManager.center(b, BUILDINGS[b.def]);
+      this.particles.burst({ ...c, y: 0.2, count: 16, colors: ['#cdb893', '#b9a27a'], speed: 1, up: 0.8, gravity: 0.2, life: 1, size: 0.18, puff: true, spread: BUILDINGS[b.def].w * 0.8 });
+    });
     bus.on('building:completed', (b) => {
       this.refreshEntity(b);
       const c = BuildingManager.center(b, BUILDINGS[b.def]);
@@ -285,7 +290,7 @@ export class CityView implements Stage {
     if (b.def === 'road') return;
     const root = new THREE.Group();
     this.scene.add(root);
-    const e: Entity = { root, body: new THREE.Group(), scaffold: null, b };
+    const e: Entity = { root, body: new THREE.Group(), b };
     this.entities.set(b.id, e);
     this.buildBody(e);
     this.positionEntity(e);
@@ -298,9 +303,8 @@ export class CityView implements Stage {
     const s = this.game.state;
     const def = BUILDINGS[e.b.def];
     e.body = modelToGroup(buildingModel(e.b.def, { era: s.era, theme: s.themes.townhall, level: e.b.level, variant: variantOf(e.b.def, e.b.id) }));
-    e.scaffold = e.b.built ? null : modelToGroup(scaffoldModel(def.w, def.h));
     e.root.add(e.body);
-    if (e.scaffold) e.root.add(e.scaffold);
+    if (!e.b.built || e.b.raising) e.root.add(modelToGroup(scaffoldModel(def.w, def.h)));
   }
 
   private refreshEntity(b: PlacedBuilding): void {

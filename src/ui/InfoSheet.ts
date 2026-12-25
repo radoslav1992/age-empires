@@ -1,6 +1,6 @@
 import { buildingThumb, unitThumb } from '../assets/thumbnails';
 import { clock } from '../game/clock';
-import { BUILDINGS, ERAS, PREMIUM_PLOT_COST, QUEUE_LIMIT, SUPPLY_RECIPES, TECHS, UNITS, WONDER } from '../game/data';
+import { BUILDINGS, ERAS, PREMIUM_PLOT_COST, QUEUE_LIMIT, SUPPLY_RECIPES, TECHS, UNITS, WONDER, wonderEffect } from '../game/data';
 import type { Game } from '../game/Game';
 import type { Placement } from '../game/Placement';
 import type { PlacedBuilding, UnitId } from '../game/types';
@@ -133,11 +133,15 @@ export class InfoSheet {
     const mult = (k: 'coins' | 'supplies') => g.resources.multiplier(k);
     let body = '';
 
-    if (!b.built) {
+    let work = '';
+    if (!b.built || b.raising) {
       live.time = fmtTime(b.finishAt - now);
       live.p = Math.min(1, (now - b.startedAt) / Math.max(1, b.finishAt - b.startedAt));
-      body = `<div class="flex justify-between text-sm"><span>Under construction</span><span data-live="time" class="tabular-nums"></span></div><div class="bar mt-1"><i data-bar="p"></i></div>`;
-    } else if (def.category === 'production') {
+      const what = !b.built ? 'Under construction' : b.raising === b.def ? `Rising to level ${b.level + 1}` : `Upgrading to ${BUILDINGS[b.raising!].name}`;
+      work = `<div class="flex justify-between text-sm"><span>${what}</span><span data-live="time" class="tabular-nums"></span></div><div class="bar mt-1"><i data-bar="p"></i></div>`;
+    }
+    if (!b.built) body = work;
+    else if (def.category === 'production') {
       body = `<div class="grid grid-cols-3 gap-2">${SUPPLY_RECIPES.map((r, i) => `
         <button class="btn flex-col gap-0.5 px-1 ${b.recipe === i ? 'ring-3 ring-gilt' : ''}" data-act="recipe" data-arg="${i}" aria-pressed="${b.recipe === i}">
           <span class="amount">${icons.supplies}${fmt(r.amount * def.supplyMult! * mult('supplies'))}</span><span class="text-sm font-normal text-mist">${fmtTime(r.ms)}</span>
@@ -158,10 +162,8 @@ export class InfoSheet {
         body += `<div class="mt-2 flex justify-between text-sm"><span>Training ${UNITS[b.queue[0].unit].name}${b.queue.length > 1 ? `, ${b.queue.length - 1} more waiting` : ''}</span><span data-live="time" class="tabular-nums"></span></div><div class="bar mt-1"><i data-bar="p"></i></div>`;
       } else body += `<p class="mt-2 text-sm text-mist">${TAP} a unit to train it.</p>`;
     } else if (def.category === 'wonder') {
-      const pct = Math.round(WONDER.bonusPerLevel * 100);
-      const max = b.level >= WONDER.maxLevel;
-      body = `<p class="text-sm">Level ${b.level} of ${WONDER.maxLevel}: +${pct * b.level}% gold and supplies, +${WONDER.happinessPerLevel * b.level} happiness across the city.</p>
-        ${max ? '<p class="mt-1 text-sm text-mist">The monument is complete.</p>' : `<button class="btn btn-gold mt-2 w-full" data-act="upgrade">Raise to level ${b.level + 1} ${costHtml(WONDER.upgradeCost(b.level))}</button>`}`;
+      body = `<p class="text-sm"><b>Level ${b.level} of ${WONDER.maxLevel}</b><br>${wonderEffect(def.id, b.level)}</p>
+        ${b.level >= WONDER.maxLevel ? '<p class="mt-1 text-sm text-mist">Nothing in the known world stands above it.</p>' : ''}`;
     } else if (def.happiness) {
       body = `<p class="amount">${icons.happy}+${def.happiness} happiness</p>`;
     }
@@ -175,10 +177,22 @@ export class InfoSheet {
     }
     if (b.built && !linked) body = `<p class="mb-2 flex items-center gap-2 text-sm text-[#ffb3a6]"><span class="text-xl">${icons.noroad}</span>Not connected. Lay a road from here to the Town Hall.</p>${body}`;
 
+    if (b.raising) body = `<div class="mb-2.5">${work}</div>${body}`;
+    const up = g.buildings.upgradeOf(b);
+    if (up) {
+      const wonder = up.def.id === def.id;
+      const gain = wonder ? wonderEffect(def.id, up.level)
+        : up.def.coins ? `${fmt(up.def.coins.amount * mult('coins'))} gold every ${fmtTime(up.def.coins.ms)}, and ${up.def.population} people live there`
+        : up.def.supplyMult ? `Makes ${(up.def.supplyMult / def.supplyMult!).toFixed(1)} times as much, and needs ${def.population! - up.def.population!} more workers`
+        : `+${up.def.happiness} happiness`;
+      body += `<button class="btn btn-gold mt-2.5 w-full flex-wrap gap-x-3 gap-y-0.5" data-act="upgrade"><span>${wonder ? `Raise to level ${up.level}` : `Upgrade to ${up.def.name}`}</span><span class="flex gap-3">${costHtml(up.cost)}</span></button>
+        <p class="mt-1.5 text-sm leading-snug text-mist">${gain}. Takes ${fmtTime(up.ms)}, and nothing stops meanwhile.</p>`;
+    }
+
     const finish = g.buildings.finishable(b, now);
     if (finish) live.gems = finish.cost;
     const refund = g.buildings.refund(b);
-    const sellable = def.category !== 'townhall' && def.category !== 'wonder';
+    const sellable = def.category !== 'townhall' && def.category !== 'wonder' && !b.raising;
     const actions = [
       ready ? `<button class="btn btn-gold grow" data-act="collect">Collect</button>` : '',
       finish ? `<button class="btn btn-gem grow" data-act="finish">${finish.label} <span class="amount">${icons.diamonds}<span data-live="gems"></span></span></button>` : '',

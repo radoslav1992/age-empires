@@ -58,6 +58,7 @@ export class Guide {
       case 'conquered': return this.conquer();
       case 'bronze': return this.research('bronze');
       case 'land': return this.expand();
+      case 'hurried': return this.hurry();
       default: return null;
     }
   }
@@ -177,6 +178,26 @@ export class Guide {
     const middle = ([x, y]: [number, number]) => Math.hypot(x - 2, y - 2);
     const plot = grid.expandable().sort((a, b) => middle(a) - middle(b))[0];
     return this.world({ text: 'Tap a signpost to claim the land around it', spot: { plot } });
+  }
+
+  /** Finds the cheapest work to finish with diamonds, or starts some. */
+  private hurry(): Step {
+    const { state, buildings, roads } = this.game;
+    const jobs = state.buildings.flatMap((b) => { const f = buildings.finishable(b); return f && f.cost <= state.diamonds ? [{ b, cost: f.cost }] : []; });
+    const open = jobs.find((j) => j.b.id === this.screen.building?.id);
+    if (open) return { text: 'Finish it with diamonds. The less time is left, the less it costs', spot: { act: 'finish' } };
+    const job = jobs.sort((a, b) => a.cost - b.cost)[0];
+    if (job) return this.world({ text: 'Work is under way here. Tap it', spot: { building: job.b } });
+    if (!state.diamonds) return { text: 'You are out of diamonds. Sectors and daily gifts bring more', spot: null };
+    const batch = this.ready('supplies');
+    if (batch) return this.world({ text: 'Collect this batch, so that the next one can be hurried', spot: { building: batch } });
+    const shop = this.owned((b) => !!BUILDINGS[b.def].supplyMult);
+    // The batch under way costs more diamonds than are left. A short one is enough to try it.
+    if (shop?.recipe && roads.isConnected(shop)) {
+      if (this.screen.building?.id === shop.id) return { text: 'This batch is a long one. Start a quick one', spot: { act: 'recipe', arg: '0' } };
+      return this.world({ text: `Tap your ${BUILDINGS[shop.def].name}`, spot: { building: shop } });
+    }
+    return this.workshop() ?? this.wait('The next batch is starting');
   }
 
   /** How to get what a price asks for. */

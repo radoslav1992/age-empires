@@ -41,6 +41,16 @@ describe('playing', () => {
     expect((await p.open()).state.coins).toBe(440);
   });
 
+  it('upgrades a home, and finishes it for diamonds', async () => {
+    const p = s.newPlayer();
+    const { state } = await p.open();
+    const hut = state.buildings.find((b) => b.def === 'hut')!;
+    await p.cheat({ era: 1, coins: 5000, supplies: 5000 });
+    const r = await p.act({ t: 'upgrade', id: hut.id }, { t: 'upgrade', id: hut.id }, { t: 'finish', id: hut.id });
+    expect(r.state.buildings.find((b) => b.id === hut.id)).toMatchObject({ def: 'villa', raising: null });
+    expect(r.state).toMatchObject({ supplies: 4880, diamonds: state.diamonds - 1, stats: { hurried: 1 } });
+  });
+
   it('hands out the daily gift once', async () => {
     const p = s.newPlayer();
     const { state } = await p.open();

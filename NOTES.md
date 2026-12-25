@@ -23,22 +23,27 @@
 - **Land:** the 20x20 valley is 25 plots of 4x4, nine unlocked at the start. Expansions need to border the city and cost a free token, gold and supplies (rising), or 60 diamonds.
 - **Unit counters** form a cycle: Clubmen > Archers > Spearmen > Heavy Infantry > Clubmen. Lost units are gone, survivors heal. A battle past 40 rounds goes to the defender.
 - **After the continent:** six harder provinces across the sea open once High Citadel falls. Taking Crown Isle opens the Raider Isles, which are never conquered: raiders come back with one of three armies, growing for the first twelve wins.
-- **Quests** run from the first harvest to Crown Isle, 32 in all. The first 11 introduce the game. Then royal decrees repeat without end: harvest, train, beat the raiders. Quests that ask for something the city already has can be claimed at once; decrees always count from when they start.
+- **Quests** run from the first harvest to twenty wonder levels, 37 in all. The first 12 introduce the game. Then royal decrees repeat without end: harvest, train, beat the raiders. Quests that ask for something the city already has can be claimed at once; decrees always count from when they start.
 - **The suggested army** favours the strongest units and weighs counters against the share of defenders they work on.
 - **Fonts** are system fonts, in keeping with zero external assets.
 - **Starting diamonds:** 60, so the diamond features can be tried without the store.
+- **Great Wonders** are the long-term use for gold. There are four: the Sun Obelisk (gold, supplies and happiness), the Great Library (research speed and storage), the Grand Arena (attack) and the Great Lighthouse (rounds stored while away). The last three need the plans held by Cedar Pass, High Citadel and Gull Harbour. Each has ten levels. Levels 2 to 5 take minutes; 6 to 10 take between 30 minutes and 12 hours, cost steeply more and also need 10 research points. In a simulation of a player who visits three times a day for 12 minutes, all four reached level 10 after about 12 days.
+- **Upgrading in place:** homes, forges and decorations can become the best later version that fits the same ground and has been learnt. The price is the new building's price less half of the old one's, so it is never cheaper or dearer than selling and building again. The old building keeps working until the new one is ready. Its new workers are needed from the start.
+- **While something is being raised** it cannot be sold. It can be moved, and diamonds finish it at the usual rate.
 - **Daily gift:** one a day, seven steps, then the week begins again. A missed day starts it over. Days change at midnight UTC, and the first gift is ready the day after the city is founded. Amounts grow with the age.
 - **Invitations:** a new player who starts from a friend's link gets 25 diamonds at once. The friend gets 25 when that player reaches the Bronze Age, for at most ten players. Waiting for the Bronze Age makes it slow work to farm with throwaway guests.
 - Registering moves the guest city into the new account. Signing in keeps the guest city for when the player signs out.
 
 ## Showing new players around
 
-- **The guide** (`src/game/Guide.ts`) works out the next tap during the first 11 quests; `src/ui/Pointer.ts` rings it and says why. It looks at the city and the open panels afresh every time and keeps no script, so players can wander off, spend their gold on something else or build where no road leads. It never blocks a tap.
+- **The guide** (`src/game/Guide.ts`) works out the next tap during the first 12 quests; `src/ui/Pointer.ts` rings it and says why. It looks at the city and the open panels afresh every time and keeps no script, so players can wander off, spend their gold on something else or build where no road leads. It never blocks a tap.
 - It covers what a quest needs but does not mention: gold and supplies that run out, missing technologies, roads that lead nowhere, a panel in the way. In the first battle it points at the move the built-in tactics would make.
 - A new city opens with a short welcome that offers to show the player around or leave them alone. "Hide tips" in the quest panel does the same later. The browser remembers the choice; it is not part of the city.
+- Guests are reminded once, on reaching the Bronze Age, that their city lives only in this browser, with a button to create an account.
+- The pictures in the welcome are drawn one at a time after the city appears, so they do not hold up the first view.
 - When a starter quest is done, its panel says in one sentence what the player has learned.
-- The first quest is now collecting gold, because it shows a reward after one tap. "Claim new land" follows the Bronze Age, as nothing explained the signposts before. Saved cities are moved to the matching quest when they load (save version 2).
-- At one tap a second the way through all 11 quests takes about a minute and a half, of which half a minute goes by while Clubmen train. People who read will need longer.
+- The first quest is now collecting gold, because it shows a reward after one tap. "Claim new land" follows the Bronze Age, as nothing explained the signposts before. The last starter quest finishes a job with diamonds, so players know what they are for. Saved cities are moved to the matching quest when they load (save version 3).
+- At one tap a second the way through all 12 quests takes about a minute and a half, of which half a minute goes by while Clubmen train. People who read will need longer.
 
 ## Server
 - `worker/` is the API, `migrations/` the D1 schema. Both sides run the same rules from `src/game/`.

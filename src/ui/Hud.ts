@@ -1,7 +1,10 @@
-import { ERAS, HAPPY_THRESHOLD, RP_CAP } from '../game/data';
+import { ERAS, HAPPY_THRESHOLD } from '../game/data';
 import type { Game } from '../game/Game';
 import { el, fmt, fmtTime, onAct } from './dom';
 import { icons, type IconName } from './icons';
+
+/** Bars that show how full the store of research points is. */
+const PIPS = 10;
 
 export type HudAction = 'build' | 'research' | 'map' | 'harvest' | 'shop' | 'account' | 'sound' | 'diamonds' | 'hall' | 'share' | 'gift';
 
@@ -18,20 +21,20 @@ export class Hud {
       `<div class="flex items-center gap-1.5 lg:well" title="${title}"><span class="text-[1.05rem]">${icons[icon]}</span><span class="font-semibold tabular-nums" data-n="${key}" aria-label="${title}"></span></div>`;
     this.top = el(`
       <div class="absolute inset-x-0 top-0 z-10 pointer-events-auto lintel safe-top">
-        <div class="safe-x flex flex-wrap items-center gap-x-3 gap-y-0 text-[0.95rem] sm:gap-x-6 lg:gap-x-3 sm:flex-nowrap short:flex-nowrap">
+        <div class="safe-x flex flex-wrap items-center gap-x-3 max-[22.4rem]:gap-x-2 gap-y-0 text-[0.95rem] sm:gap-x-6 lg:gap-x-3 sm:flex-nowrap short:flex-nowrap">
           <button class="hidden min-h-11 font-display text-lg md:block text-gilt whitespace-nowrap" data-act="hall" data-n="era"></button>
           ${stat('coins', 'coins', 'Gold')}
           ${stat('supplies', 'supplies', 'Supplies')}
           <button class="flex min-h-11 items-center" data-act="diamonds" title="Diamonds" aria-label="Get diamonds">
             <span class="flex items-center gap-1.5 lg:well"><span class="text-[1.05rem]">${icons.diamonds}</span><span class="font-semibold tabular-nums" data-n="diamonds"></span>
-            <span class="btn-gold grid h-5 w-5 place-items-center rounded text-sm font-bold leading-none">+</span></span>
+            <span class="btn-gold grid h-5 w-5 max-[22.4rem]:hidden place-items-center rounded text-sm font-bold leading-none">+</span></span>
           </button>
           <div class="order-last flex basis-full items-center gap-x-5 pb-1.5 sm:order-none sm:basis-auto sm:pb-0 sm:gap-x-6 lg:gap-x-3">
             ${stat('pop', 'population', 'Free workers of total population')}
             ${stat('happy', 'happy', 'Happiness. 120% or more earns 20% extra gold and supplies')}
             <div class="flex items-center gap-1.5 lg:well" title="Research points">
               <span class="text-[1.05rem]">${icons.rp}</span>
-              <span class="hidden gap-[3px] lg:flex" data-pips>${'<i class="h-3.5 w-1.5 rounded-sm"></i>'.repeat(RP_CAP)}</span>
+              <span class="hidden gap-[3px] lg:flex" data-pips>${'<i class="h-3.5 w-1.5 rounded-sm"></i>'.repeat(PIPS)}</span>
               <span class="font-semibold tabular-nums" data-n="rp"></span>
               <span class="text-xs text-mist tabular-nums" data-n="rpnext"></span>
             </div>
@@ -122,10 +125,11 @@ export class Hud {
     this.set('pop', `${pop.free}/${pop.total}`);
     this.set('happy', `${happy}%`);
     this.nodes.get('happy')!.style.color = happy >= HAPPY_THRESHOLD ? '#b7e07a' : '';
-    this.set('rp', `${state.rp}/${RP_CAP}`);
+    const cap = resources.rpCap();
+    this.set('rp', `${state.rp}/${cap}`);
     const next = resources.nextRpMs(now);
     this.set('rpnext', next === null ? '' : fmtTime(next));
-    this.top.querySelectorAll<HTMLElement>('[data-pips] i').forEach((p, i) => (p.style.background = i < state.rp ? '#b48be6' : 'var(--color-abyss)'));
+    this.top.querySelectorAll<HTMLElement>('[data-pips] i').forEach((p, i) => (p.style.background = i < (state.rp / cap) * PIPS ? '#b48be6' : 'var(--color-abyss)'));
   }
 
   private set(key: string, v: string): void {

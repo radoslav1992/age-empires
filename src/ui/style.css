@@ -82,7 +82,7 @@
   .marker.ready > div { animation: bob 1.5s ease-in-out infinite; }
   .marker.warn .bubble { background: #ffd9d2; }
   .marker.idle .bubble { @apply w-9 h-9 text-lg; background: var(--color-mist); }
-  .marker .timer { @apply rounded-md bg-abyss/90 px-2 pt-0.5 pb-1 text-xs font-semibold tabular-nums text-center min-w-14; }
+  .marker .timer { @apply rounded-md bg-abyss/90 px-2 pt-0.5 pb-1 text-xs font-semibold tabular-nums text-center min-w-14 whitespace-nowrap; }
 
   .floater { @apply absolute left-0 top-0 font-bold text-lg flex items-center gap-1 whitespace-nowrap; text-shadow: 0 0 4px var(--color-abyss), 0 2px 0 var(--color-abyss); animation: float 1.1s ease-out forwards; }
 

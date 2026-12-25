@@ -109,7 +109,10 @@ async function play(): Promise<void> {
   document.addEventListener('visibilitychange', () => { if (document.hidden) seen(); });
 
   if (import.meta.env.DEV) Object.assign(window, { __game: game, __engine: engine, __view: view, __link: city });
-  reveal(() => { if (notice) game.bus.emit('toast', notice); });
+  reveal(() => {
+    ui.greet();
+    if (notice) game.bus.emit('toast', notice);
+  });
 }
 
 const shared = /^\/c\/([^/]*)/.exec(location.pathname);

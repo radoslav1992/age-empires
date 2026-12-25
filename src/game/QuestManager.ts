@@ -1,4 +1,4 @@
-import { decree, FIRST_STEPS, QUESTS } from './data';
+import { BUILDINGS, decree, FIRST_STEPS, QUESTS } from './data';
 import { START_PLOTS } from './GameState';
 import type { EventBus } from './EventBus';
 import type { ResourceManager } from './ResourceManager';
@@ -34,7 +34,8 @@ export class QuestManager {
       case 'army': return state.army[q.of as UnitId];
       case 'tech': return state.techs[q.of!]?.done ? 1 : 0;
       case 'province': return state.conquered.includes(q.of!) ? 1 : 0;
-      case 'wonder': return resources.wonderLevel();
+      case 'wonder': return resources.wonderLevel(q.of ?? 'obelisk');
+      case 'wonders': return state.buildings.reduce((n, b) => n + (BUILDINGS[b.def].category === 'wonder' ? resources.wonderLevel(b.def) : 0), 0);
       case 'population': return resources.population().total;
       case 'happiness': return resources.happiness();
       case 'land': return state.plots.length - START_PLOTS;

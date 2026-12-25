@@ -4,10 +4,12 @@ import { bush, cypress } from './foliage';
 import { MeshKit, type Model } from './MeshKit';
 import { C, barrel, crate, doorAt, fence, logs, onWall, pot, sack, thatchRoof, windowAt } from './parts';
 import { townHall } from './townhall';
+import { WONDERS } from './wonders';
 
-type Builder = (k: MeshKit, level: number, variant: number) => void;
+export type Builder = (k: MeshKit, level: number, variant: number) => void;
 
 const BUILDERS: Record<string, Builder> = {
+  ...WONDERS,
   // --- Stone Age ---------------------------------------------------------------
 hut(k, _level, v) {
     const hut = (x: number, z: number, s: number, ry: number) => k.at(x, 0, z, ry, () => {
@@ -178,41 +180,6 @@ hut(k, _level, v) {
     for (let i = 0; i < 8; i++) { const a = (i / 8) * 6.283; k.cyl(0.008, 0.022, 0.46, Math.cos(a) * 0.42, 0.22, Math.sin(a) * 0.42, '#d4e8ea', 5, { rough: 0.1, rz: -Math.cos(a) * 0.1, rx: Math.sin(a) * 0.1 }); }
     for (const x of [-0.77, 0.77]) for (const z of [-0.77, 0.77]) { k.cyl(0.11, 0.08, 0.14, x, 0.045, z, C.terra, 9, { tex: 'plain' }); bush(k, x, z, 0.13, C.leaf, 0.16, 1); }
   },
-  obelisk(k, level) {
-    // Each level adds a tier, a taller shaft and more gilding.
-    k.box(2.88, 0.08, 2.88, 0, 0, 0, C.limeDark, { tex: 'paving' });
-    const tiers = 2 + Math.min(level, 3);
-    let y = 0.08;
-    for (let i = 0; i < tiers; i++) {
-      const w = 2.5 - i * 0.36;
-      k.box(w, 0.2, w, 0, y, 0, i % 2 ? C.marble : '#cdbf9d', { tex: 'ashlar' }).box(w + 0.05, 0.03, w + 0.05, 0, y + 0.175, 0, C.marble, { tex: 'plain' });
-      k.box(w + 0.02, 0.035, w + 0.02, 0, y + 0.1, 0, i % 2 ? C.bronze : C.blue, { slot: i % 2 ? 'metal' : 'matte' });
-      y += 0.2;
-    }
-    const steps = tiers * 3;
-    for (let i = 0; i < steps; i++) { const h = ((i + 1) / steps) * tiers * 0.2, out = 1.42 - (i / steps) * (0.18 * tiers + 0.02); k.box(0.5, h, 0.07, 0, 0.08, out, C.marble, { tex: 'plain' }); }
-    for (const s of [-1, 1]) k.box(0.07, 0.16 * tiers, 0.36, s * 0.3, 0.08, 1.24 - tiers * 0.05, C.limeDark);
-    const h = 1.1 + level * 0.28, base = 0.34 + level * 0.02;
-    k.box(base * 1.9, 0.1, base * 1.9, 0, y, 0, C.stoneLight, { tex: 'ashlar' }).box(base * 1.7, 0.08, base * 1.7, 0, y + 0.1, 0, C.marble, { tex: 'plain' });
-    y += 0.18;
-    k.hip(base * 1.45, base * 1.45, h, 0, y, 0, '#d8c8a2', 0.68, { tex: 'ashlar' });
-    for (let i = 1; i <= Math.min(level + 1, 4); i++) { const t = i / 5.2, s = base * 1.45 * (1 - 0.32 * t) + 0.02; k.box(s, 0.05, s, 0, y + h * t, 0, C.gold, { slot: 'metal' }); }
-    // Carved signs down the two faces that catch the eye.
-    for (let i = 0; i < 6 + level * 2; i++) {
-      const t = 0.1 + (i / (6 + level * 2)) * 0.82, o = (base * 1.45 * (1 - 0.32 * t)) / 2 + 0.002, w = 0.05 + k.rnd() * 0.07;
-      k.box(w, 0.035 + k.rnd() * 0.03, 0.012, (k.rnd() - 0.5) * 0.1, y + h * t, o, '#8b7549', { tex: 'plain' }).box(0.012, 0.035 + k.rnd() * 0.03, w, o, y + h * t, (k.rnd() - 0.5) * 0.1, '#8b7549', { tex: 'plain' });
-    }
-    y += h;
-    k.cone(base * 0.72, 0.36, 0, y, 0, C.gold, 4, { ry: Math.PI / 4, slot: 'metal' });
-    k.ball(0.12 + level * 0.018, 0, y + 0.52, 0, '#ffd76a', 1, { slot: 'glow' });
-    if (level >= 2) k.ring(0.28 + level * 0.025, 0.02, 0, y + 0.52, 0, C.gold, { rx: 0, ry: Math.PI / 4, slot: 'metal' });
-    if (level >= 3) k.ring(0.38, 0.016, 0, y + 0.52, 0, C.gold, { slot: 'metal' });
-    for (const x of [-1.22, 1.22]) for (const z of [-1.22, 1.22]) {
-      const ph = 0.4 + Math.min(level, 5) * 0.1;
-      k.box(0.26, 0.06, 0.26, x, 0.08, z, C.limeDark).hip(0.19, 0.19, ph, x, 0.14, z, C.marble, 0.7, { tex: 'plain' }).cone(0.1, 0.13, x, 0.14 + ph, z, C.gold, 4, { ry: Math.PI / 4, slot: 'metal' });
-      if (level >= 4) k.cone(0.05, 0.16, x, 0.27 + ph, z, '#ffb03b', 5, { slot: 'glow' });
-    }
-  },
   // --- Iron Age ----------------------------------------------------------------
   townhouse(k, _level, v) {
     const wall = [C.plaster, '#dcc69c', '#d9cfc2'][v], roof = [C.slate, '#8f5744', '#6b6459'][v], low = [ '#8f5744', C.slate, '#8f5744'][v], tex = v === 1 ? 'tile' as const : 'slate' as const;
@@ -358,7 +325,7 @@ export const variantOf = (def: string, id: number): number => (VARIED.has(def) ?
 
 export function buildingModel(id: string, opts: { era: Era; theme: string; level?: number; variant?: number }): Model {
   const v = VARIED.has(id) ? opts.variant ?? 0 : 0;
-  const key = id === 'townhall' ? `${id}:${opts.era}:${opts.theme}` : id === 'obelisk' ? `${id}:${opts.level ?? 1}` : `${id}:${v}`;
+  const key = id === 'townhall' ? `${id}:${opts.era}:${opts.theme}` : id in WONDERS ? `${id}:${opts.level ?? 1}` : `${id}:${v}`;
   let model = cache.get(key);
   if (!model) {
     if (id === 'townhall') model = townHall(opts.era, opts.theme);
@@ -371,6 +338,16 @@ export function buildingModel(id: string, opts: { era: Era; theme: string; level
     cache.set(key, model);
   }
   return model;
+}
+
+/** Top of a wonder, for whatever floats above it. */
+export function modelHeight(id: string, level: number): number {
+  let top = 0;
+  for (const g of Object.values(buildingModel(id, { era: 0, theme: 'classic', level }))) {
+    if (!g.boundingBox) g.computeBoundingBox();
+    top = Math.max(top, g.boundingBox!.max.y);
+  }
+  return top;
 }
 
 /** Swaps the two street sides of a square building. */

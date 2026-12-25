@@ -55,7 +55,7 @@ class Newcomer {
       expect(screen.dialog ?? screen.placing, 'the city is covered').toBeNull();
       const b = spot.building;
       if (clock.at(this.t, () => game.buildings.readyCycles(b))) this.do({ t: 'collect', id: b.id });
-      else if (!b.built || b.queue.length) this.taps--;
+      else if ((!b.built || b.queue.length) && game.quests.current().stat !== 'hurried') this.taps--;
       else Object.assign(screen, { building: b, land: false, menu: null });
     } else this.press(spot.act, spot.arg);
     return true;
@@ -89,6 +89,7 @@ class Newcomer {
       case 'close': Object.assign(screen, { dialog: null, sector: null, menu: null, building: null, land: false }); break;
       case 'claim': this.do({ t: 'claim' }); break;
       case 'invest': case 'unlock': expect(screen.dialog).toBe('research'); this.do({ t: act, tech: arg }); break;
+      case 'finish': this.do({ t: 'finish', id: screen.building!.id }); break;
       case 'recipe': this.do({ t: 'recipe', id: screen.building!.id, recipe: Number(arg) }); break;
       case 'train': this.do({ t: 'train', id: screen.building!.id, unit: arg as UnitId }); break;
       case 'province': screen.sector = { id: arg, picking: false }; break;
@@ -173,6 +174,24 @@ describe('the guide', () => {
     expect(p.said.some((x) => x.startsWith('You are out of research points'))).toBe(true);
   });
 
+  it('shows what diamonds are for', () => {
+    // Nothing is running, so there is nothing to hurry yet.
+    const idle = new Newcomer(at('hurried', { era: 1 }));
+    idle.until(() => idle.game.state.quest > quest('hurried'));
+    expect(idle.game.state.diamonds).toBeGreaterThan(50);
+    // The only work is a long batch, which costs more diamonds than are left.
+    const slow = new Newcomer(at('hurried', { era: 1, diamonds: 3 }));
+    const spot = slow.game.grid.findSpot(BUILDINGS.workshop, 9, 10, (x, y) => slow.game.roads.wouldConnect(BUILDINGS.workshop, x, y))!;
+    slow.do({ t: 'place', def: 'workshop', ...spot });
+    slow.t += 10_000;
+    slow.do({ t: 'recipe', id: slow.game.state.buildings.at(-1)!.id, recipe: 2 });
+    slow.until(() => slow.game.state.quest > quest('hurried'));
+    expect(slow.said).toContain('This batch is a long one. Start a quick one');
+    // Without diamonds there is only advice.
+    const broke = new Newcomer(at('hurried', { era: 1, diamonds: 0 }));
+    expect(broke.look()).toEqual({ text: 'You are out of diamonds. Sectors and daily gifts bring more', spot: null });
+  });
+
   it('gets players back on track after a random start', () => {
     for (let seed = 1; seed <= 60; seed++) {
       const rng = seededRng(seed), pick = <T,>(list: T[]) => list[Math.floor(rng() * list.length)];
@@ -212,7 +231,17 @@ describe('cities from before the guide', () => {
     expect(QUESTS[old(2)].stat).toBe('workshops');
     expect(QUESTS[old(9)].stat).toBe('bronze');
     expect(QUESTS[old(10)]).toMatchObject({ stat: 'built', of: 'villa' });
-    expect(old(31)).toBe(QUESTS.length);
+    expect(QUESTS[old(30)]).toMatchObject({ stat: 'province', of: 'crown' });
+    expect(QUESTS[old(31)].stat, 'decrees wait until the wonders are up').toBe('wonders');
     expect(upgradeState({ ...createNewState(START), quest: 5 }).quest, 'only once').toBe(5);
+    expect(upgradeState({ ...createNewState(START), quest: 30 }).quest, 'only once').toBe(30);
+    const second = (n: number) => upgradeState({ ...createNewState(START), version: 2, quest: n }).quest;
+    expect(QUESTS[second(10)].stat).toBe('land');
+    expect(QUESTS[second(11)]).toMatchObject({ stat: 'built', of: 'villa' });
+    expect(QUESTS[second(20)]).toMatchObject({ stat: 'tech', of: 'iron' });
+    expect(QUESTS[second(21)]).toMatchObject({ stat: 'built', of: 'townhouse' });
+    expect(QUESTS[second(26)]).toMatchObject({ stat: 'province', of: 'citadel' });
+    expect(QUESTS[second(27)]).toMatchObject({ stat: 'province', of: 'gull' });
+    expect(QUESTS[second(28)].stat).toBe('population');
   });
 });

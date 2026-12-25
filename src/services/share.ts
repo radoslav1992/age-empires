@@ -8,7 +8,7 @@ export const INVITE_LIMIT = 10;
 
 export const SHARE_CODE = /^[0-9a-f]{12}$/;
 
-type PublicBuilding = Pick<PlacedBuilding, 'id' | 'def' | 'x' | 'y' | 'startedAt' | 'finishAt' | 'built' | 'level'>;
+type PublicBuilding = Pick<PlacedBuilding, 'id' | 'def' | 'x' | 'y' | 'startedAt' | 'finishAt' | 'built' | 'level' | 'raising'>;
 
 /** The part of a city that visitors can see. Leaves out gold, armies, research and purchases. */
 export interface PublicCity {
@@ -22,7 +22,7 @@ export interface VisitReply { name: string | null; city: PublicCity; now: number
 
 export const publicCity = (s: GameState): PublicCity => ({
   era: s.era, plots: s.plots, conquered: s.conquered, themes: { townhall: s.themes.townhall, biome: s.themes.biome },
-  buildings: s.buildings.map(({ id, def, x, y, startedAt, finishAt, built, level }) => ({ id, def, x, y, startedAt, finishAt, built, level })),
+  buildings: s.buildings.map(({ id, def, x, y, startedAt, finishAt, built, level, raising }) => ({ id, def, x, y, startedAt, finishAt, built, level, raising })),
 });
 
 /** A whole city around the public part, so the usual 3D view can show it. */

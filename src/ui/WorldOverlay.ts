@@ -29,7 +29,7 @@ export class WorldOverlay {
     if (this.game.buildings.readyCycles(b, now)) return BUILDINGS[b.def].supplyMult ? 'supplies' : 'coins';
     if (!this.game.roads.isConnected(b)) return 'warn';
     if (BUILDINGS[b.def].supplyMult && b.recipe === null) return 'idle';
-    if (b.queue.length) return 'timer';
+    if (b.queue.length || b.raising) return 'timer';
     return null;
   }
 
@@ -52,8 +52,9 @@ export class WorldOverlay {
         this.root.append(m.node);
       }
       if (kind === 'timer') {
-        const end = b.built ? b.queue[0].finishAt : b.finishAt;
-        const total = b.built ? UNITS[b.queue[0].unit].trainMs : b.finishAt - b.startedAt;
+        const [unit] = b.queue;
+        const end = unit ? unit.finishAt : b.finishAt;
+        const total = unit ? UNITS[unit.unit].trainMs : b.finishAt - b.startedAt;
         m.node.querySelector('span')!.textContent = fmtTime(end - now);
         m.node.querySelector<HTMLElement>('i')!.style.transform = `scaleX(${Math.min(1, Math.max(0, 1 - (end - now) / total))})`;
       }

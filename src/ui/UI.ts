@@ -5,7 +5,7 @@ import type { CityController } from '../game/CityController';
 import type { CityView } from '../game/CityView';
 import { createBattle, type BattleResult } from '../game/battle';
 import { clock } from '../game/clock';
-import { BUILDING_LIST, ERAS, PLOT, RAIDERS, UNITS, UNIT_IDS } from '../game/data';
+import { BUILDING_LIST, BUILDINGS, ERAS, PLOT, RAIDERS, UNITS, UNIT_IDS } from '../game/data';
 import type { Engine } from '../game/Engine';
 import type { Game } from '../game/Game';
 import { Guide, type Screen } from '../game/Guide';
@@ -89,6 +89,7 @@ export class UI {
     onAct(this.notice.body, (act) => {
       if (act === 'daily' && game.dispatch({ t: 'daily' })) audio.play('shower');
       if (act === 'alone') this.setTips(false);
+      if (act === 'account') { this.notice.close(); this.account.open(); }
     });
     this.guide = new Guide(game);
     this.pointer = new Pointer(root, view, () => (onScreen(this.quests.root) ? this.quests.root : this.hud.top).getBoundingClientRect(), (b) => this.overlay.has(b));
@@ -119,7 +120,11 @@ export class UI {
     else if (game.offline) this.waiting.push(() => this.welcomeBack());
     if (d.gift) this.waiting.push(() => this.friendNotice(d.gift));
     if (game.daily.isReady()) this.waiting.push(() => this.dailyNotice());
-    if (!this.notice.isOpen) this.waiting.shift()?.();
+  }
+
+  /** Called once the city is on screen, so that dialogs do not hold it up. */
+  greet(): void {
+    if (!this.notice.isOpen && !this.account.isOpen) this.waiting.shift()?.();
   }
 
   /** Opens the form behind a password reset link. */
@@ -153,6 +158,7 @@ export class UI {
     bus.on('resources', () => { this.dirty = true; });
     bus.on('tech', () => { this.dirty = true; });
     bus.on('toast', (t) => this.toast(t.text, t.tone));
+    bus.on('building:raising', () => audio.play('build'));
     bus.on('building:completed', () => audio.play('done'));
     bus.on('building:collected', ({ coins }) => { if (!this.collecting) audio.play(coins ? 'coin' : 'supplies'); });
     bus.on('building:removed', (b) => {
@@ -338,12 +344,13 @@ export class UI {
   private battleNotice(r: BattleResult): void {
     const p = this.d.game.campaign.province(r.province)!;
     const won = r.outcome === 'won';
+    const plans = BUILDING_LIST.find((b) => b.province === p.id);
     const losses = UNIT_IDS.filter((u) => r.lost[u]).map((u) => `${r.lost[u]} ${UNITS[u].name}`).join(', ');
     const advice = UNIT_IDS.filter((u) => p.army[u]).map((foe) => `${Object.values(UNITS).find((u) => u.strongAgainst === foe)!.name} beat ${UNITS[foe].name}`).join(', ');
     this.d.audio.play(won ? 'victory' : 'defeat');
     this.showNotice(won ? (p.id === RAIDERS ? 'The raiders are beaten' : `${p.name} is yours`) : r.outcome === 'retreat' ? 'You withdrew' : 'The battle is lost', `
       <p class="text-mist">${r.unattended ? 'You left during the battle, so your captains finished it. ' : ''}${losses ? `Lost: ${losses}.` : 'Every unit came home.'}</p>
-      ${won ? (r.reward ? `<div class="mt-3 flex flex-wrap gap-4 text-lg">${rewardHtml(r.reward)}</div>` : '') : r.outcome === 'lost' ? `<p class="mt-2">Try units that counter the defenders: ${advice}.</p>` : ''}`, 'Return to city');
+      ${won ? (r.reward ? `<div class="mt-3 flex flex-wrap gap-4 text-lg">${rewardHtml(r.reward)}</div>${plans ? `<p class="mt-3">The plans for the ${plans.name} are yours. Look under Wonders in the build menu.</p>` : ''}` : '') : r.outcome === 'lost' ? `<p class="mt-2">Try units that counter the defenders: ${advice}.</p>` : ''}`, 'Return to city');
   }
 
   // --- Notices --------------------------------------------------------------------------------
@@ -367,26 +374,31 @@ export class UI {
     this.showNotice('Welcome to your valley', `
       <p>A few families have settled here, and they need someone to lead them. Build them a city, learn new crafts and win the lands around it.</p>
       <ol class="mt-4 grid grid-cols-3 gap-2 text-center text-sm">${ERAS.map((e, i) => `
-        <li><img src="${buildingThumb('townhall', i as Era, themes.townhall)}" alt="" class="niche mx-auto h-24 w-24 short:h-16 short:w-16" />${e.name}</li>`).join('')}</ol>`,
+        <li><img data-hall="${i}" alt="" class="niche mx-auto h-24 w-24 short:h-16 short:w-16" />${e.name}</li>`).join('')}</ol>`,
     'Show me around', '', '<button class="btn btn-quiet mt-1 w-full" data-close data-act="alone">I’ll find my own way</button>');
+    // These are the first pictures drawn, which takes a slow phone a second. One at a time keeps the page alive.
+    this.notice.body.querySelectorAll<HTMLImageElement>('[data-hall]').forEach((img, i) => window.setTimeout(() => (img.src = buildingThumb('townhall', i as Era, themes.townhall)), 250 + i * 120));
   }
 
   private eraNotice(era: Era): void {
     const { game } = this.d;
-    const art = BUILDING_LIST.filter((b) => b.era === era && !b.tech && !b.premium).map((b) => [buildingThumb(b.id, era), b.name]);
+    const art = BUILDING_LIST.filter((b) => b.era === era && !b.tech && !b.province && !b.premium).map((b) => [buildingThumb(b.id, era), b.name]);
     for (const u of Object.values(UNITS)) if (u.era === era && !u.tech) art.push([unitThumb(u.id), u.name]);
     this.showNotice(`Welcome to the ${ERAS[era].name}`, `
-      <img src="${buildingThumb('townhall', era, game.state.themes.townhall)}" alt="" class="mx-auto h-40 w-40 short:h-20 short:w-20" />
+      <img src="${buildingThumb('townhall', era, game.state.themes.townhall)}" alt="" class="mx-auto h-40 w-40 max-sm:h-28 max-sm:w-28 short:hidden" />
       <p class="text-center">Your Town Hall is now a ${ERAS[era].townHall}. New this age:</p>
-      <div class="mt-2 grid grid-cols-4 gap-2 text-center text-xs">${art.map(([src, name]) => `<div><img src="${src}" alt="" class="mx-auto h-16 w-16" />${name}</div>`).join('')}</div>`, 'Continue building');
+      <div class="mt-2 grid grid-cols-4 gap-2 text-center text-xs">${art.map(([src, name]) => `<div><img src="${src}" alt="" class="mx-auto h-16 w-16" />${name}</div>`).join('')}</div>
+      <p class="mt-3 text-center text-sm text-mist">Older buildings can be upgraded where they stand. Select one to see what it can become.</p>`, 'Continue building', '',
+    this.d.user.guest ? '<p class="mt-4 text-center text-sm">You are playing as a guest, so this city is only in this browser.</p><button class="btn mt-2 w-full" data-act="account">Create an account to keep it</button>' : '');
   }
 
   private welcomeBack(): void {
     const o = this.d.game.offline!;
     this.showNotice('Welcome back', `
-      <p>You were away for ${fmtTime(o.awayMs)}. Your people kept working and set this aside:</p>
+      <p>You were away for ${fmtTime(o.awayMs)}.${o.raised.map((b) => ` The ${BUILDINGS[b.def].name} now stands at level ${b.level}.`).join('')}</p>
+      ${o.coins + o.supplies ? `<p class="mt-2">Your people kept working and set this aside:</p>
       <div class="mt-3 flex gap-5 text-xl">${costHtml({ coins: o.coins, supplies: o.supplies })}</div>
-      <p class="mt-3 text-sm text-mist">Drag across the floating icons to harvest it.</p>`, 'Enter the city');
+      <p class="mt-3 text-sm text-mist">Drag across the floating icons to harvest it.</p>` : ''}`, 'Enter the city');
   }
 
   private friendNotice(diamonds: number): void {

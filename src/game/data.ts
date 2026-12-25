@@ -1,4 +1,4 @@
-import type { BuildingDef, Era, ProvinceDef, QuestDef, Reward, TechDef, UnitId } from './types';
+import type { BuildingDef, Cost, Era, ProvinceDef, QuestDef, Reward, TechDef, UnitId } from './types';
 
 export const GRID = 20;
 export const PLOT = 4;
@@ -6,7 +6,7 @@ export const PLOTS = GRID / PLOT;
 
 export const RP_CAP = 10;
 export const RP_REGEN_MS = 60_000;
-/** Buildings bank at most this many finished cycles before they need a harvest. */
+/** Buildings bank at most this many finished cycles before they need a harvest. The Great Lighthouse adds to it. */
 export const MAX_BANKED_CYCLES = 20;
 export const COLLECT_ALL_COST = 5;
 export const PREMIUM_PLOT_COST = 60;
@@ -37,24 +37,27 @@ const defs: BuildingDef[] = [
   { id: 'townhall', name: 'Town Hall', blurb: 'The heart of your city. Every road must lead here.', category: 'townhall', era: 0, w: 3, h: 3, cost: {}, buildMs: 0, needsRoad: false, unique: true },
   { id: 'road', name: 'Road', blurb: 'Links buildings to the Town Hall. Upgrades with each age.', category: 'road', era: 0, w: 1, h: 1, cost: { coins: 5 }, buildMs: 0, needsRoad: false },
 
-  { id: 'hut', name: 'Thatch Hut', blurb: 'Shelters a few families who pay in shells and coin.', category: 'residential', era: 0, w: 2, h: 2, cost: { coins: 60 }, buildMs: 4_000, population: 14, coins: { amount: 18, ms: 30_000 }, needsRoad: true },
+  { id: 'hut', name: 'Thatch Hut', blurb: 'Shelters a few families who pay in shells and coin.', category: 'residential', era: 0, w: 2, h: 2, cost: { coins: 60 }, buildMs: 4_000, population: 14, coins: { amount: 18, ms: 30_000 }, needsRoad: true, next: 'villa' },
   { id: 'workshop', name: 'Flint Workshop', blurb: 'Knaps flint and cures hides into supplies.', category: 'production', era: 0, w: 2, h: 2, cost: { coins: 120 }, buildMs: 6_000, population: -10, supplyMult: 1, needsRoad: true },
-  { id: 'totem', name: 'Totem', blurb: 'A carved guardian. Needs no road.', category: 'culture', era: 0, w: 1, h: 1, cost: { coins: 40, supplies: 10 }, buildMs: 3_000, happiness: 14, needsRoad: false },
-  { id: 'circle', name: 'Stone Circle', blurb: 'Standing stones for solstice feasts.', category: 'culture', era: 0, w: 2, h: 2, cost: { coins: 150, supplies: 80 }, buildMs: 8_000, happiness: 42, needsRoad: true, tech: 'circles' },
+  { id: 'totem', name: 'Totem', blurb: 'A carved guardian. Needs no road.', category: 'culture', era: 0, w: 1, h: 1, cost: { coins: 40, supplies: 10 }, buildMs: 3_000, happiness: 14, needsRoad: false, next: 'olive' },
+  { id: 'circle', name: 'Stone Circle', blurb: 'Standing stones for solstice feasts.', category: 'culture', era: 0, w: 2, h: 2, cost: { coins: 150, supplies: 80 }, buildMs: 8_000, happiness: 42, needsRoad: true, tech: 'circles', next: 'fountain' },
   { id: 'warcamp', name: 'War Camp', blurb: 'Trains Clubmen.', category: 'military', era: 0, w: 2, h: 2, cost: { coins: 150, supplies: 20 }, buildMs: 6_000, population: -10, trains: ['club'], needsRoad: true, tech: 'warfare' },
 
-  { id: 'villa', name: 'Terracotta Villa', blurb: 'Limestone walls around a sunny courtyard.', category: 'residential', era: 1, w: 2, h: 2, cost: { coins: 300, supplies: 120 }, buildMs: 12_000, population: 30, coins: { amount: 90, ms: 60_000 }, needsRoad: true },
-  { id: 'smithy', name: 'Bronze Smithy', blurb: 'Pours bronze day and night.', category: 'production', era: 1, w: 3, h: 2, cost: { coins: 450, supplies: 200 }, buildMs: 15_000, population: -22, supplyMult: 3.2, needsRoad: true },
+  { id: 'villa', name: 'Terracotta Villa', blurb: 'Limestone walls around a sunny courtyard.', category: 'residential', era: 1, w: 2, h: 2, cost: { coins: 300, supplies: 120 }, buildMs: 12_000, population: 30, coins: { amount: 90, ms: 60_000 }, needsRoad: true, next: 'townhouse' },
+  { id: 'smithy', name: 'Bronze Smithy', blurb: 'Pours bronze day and night.', category: 'production', era: 1, w: 3, h: 2, cost: { coins: 450, supplies: 200 }, buildMs: 15_000, population: -22, supplyMult: 3.2, needsRoad: true, next: 'foundry' },
   { id: 'yard', name: 'Training Yard', blurb: 'Trains Spearmen, and Archers once researched.', category: 'military', era: 1, w: 3, h: 2, cost: { coins: 400, supplies: 250 }, buildMs: 15_000, population: -18, trains: ['spear', 'archer'], needsRoad: true },
-  { id: 'olive', name: 'Olive Tree', blurb: 'Shade and gossip. Needs no road.', category: 'culture', era: 1, w: 1, h: 1, cost: { coins: 140, supplies: 60 }, buildMs: 5_000, happiness: 28, needsRoad: false, tech: 'olives' },
-  { id: 'fountain', name: 'Forum Fountain', blurb: 'Running water, the envy of the coast.', category: 'culture', era: 1, w: 2, h: 2, cost: { coins: 500, supplies: 250 }, buildMs: 15_000, happiness: 95, needsRoad: true, tech: 'aqueducts' },
-  { id: 'obelisk', name: 'Sun Obelisk', blurb: 'Great Wonder. Each level lifts gold, supplies and happiness city-wide.', category: 'wonder', era: 1, w: 3, h: 3, cost: { coins: 1500, supplies: 1200 }, buildMs: 30_000, needsRoad: true, tech: 'monuments', unique: true },
+  { id: 'olive', name: 'Olive Tree', blurb: 'Shade and gossip. Needs no road.', category: 'culture', era: 1, w: 1, h: 1, cost: { coins: 140, supplies: 60 }, buildMs: 5_000, happiness: 28, needsRoad: false, tech: 'olives', next: 'banner' },
+  { id: 'fountain', name: 'Forum Fountain', blurb: 'Running water, the envy of the coast.', category: 'culture', era: 1, w: 2, h: 2, cost: { coins: 500, supplies: 250 }, buildMs: 15_000, happiness: 95, needsRoad: true, tech: 'aqueducts', next: 'chapel' },
+  { id: 'obelisk', name: 'Sun Obelisk', blurb: 'Its light falls on every home and workshop.', category: 'wonder', era: 1, w: 3, h: 3, cost: { coins: 1500, supplies: 1200 }, buildMs: 30_000, needsRoad: true, tech: 'monuments', unique: true },
+  { id: 'library', name: 'Great Library', blurb: 'The monks of Cedar Pass brought their scrolls along.', category: 'wonder', era: 1, w: 3, h: 3, cost: { coins: 2200, supplies: 1600 }, buildMs: 30_000, needsRoad: true, province: 'cedar', unique: true },
 
   { id: 'townhouse', name: 'Timber House', blurb: 'Three storeys of oak beams and warm windows.', category: 'residential', era: 2, w: 2, h: 2, cost: { coins: 1000, supplies: 450 }, buildMs: 20_000, population: 55, coins: { amount: 320, ms: 120_000 }, needsRoad: true },
   { id: 'foundry', name: 'Iron Foundry', blurb: 'Water-driven hammers and a tall brick stack.', category: 'production', era: 2, w: 3, h: 2, cost: { coins: 1400, supplies: 700 }, buildMs: 25_000, population: -40, supplyMult: 9, needsRoad: true },
   { id: 'barracks', name: 'Stone Barracks', blurb: 'Trains Heavy Infantry behind thick walls.', category: 'military', era: 2, w: 3, h: 3, cost: { coins: 1300, supplies: 900 }, buildMs: 25_000, population: -32, trains: ['heavy', 'archer', 'spear'], needsRoad: true },
   { id: 'banner', name: 'Heraldic Banner', blurb: 'Your colours in the wind. Needs no road.', category: 'culture', era: 2, w: 1, h: 1, cost: { coins: 350, supplies: 180 }, buildMs: 8_000, happiness: 48, needsRoad: false, tech: 'heraldry' },
   { id: 'chapel', name: 'Hill Chapel', blurb: 'Bells that carry across the valley.', category: 'culture', era: 2, w: 2, h: 2, cost: { coins: 1600, supplies: 900 }, buildMs: 30_000, happiness: 180, needsRoad: true, tech: 'orders' },
+  { id: 'arena', name: 'Grand Arena', blurb: 'Where soldiers become heroes, in front of everyone.', category: 'wonder', era: 2, w: 3, h: 3, cost: { coins: 5000, supplies: 3500 }, buildMs: 45_000, needsRoad: true, province: 'citadel', unique: true },
+  { id: 'lighthouse', name: 'Great Lighthouse', blurb: 'Ships come and go all night, and the stores never overflow.', category: 'wonder', era: 2, w: 3, h: 3, cost: { coins: 7000, supplies: 5000 }, buildMs: 60_000, needsRoad: true, province: 'gull', unique: true },
 
   { id: 'goldvilla', name: 'Golden Villa', blurb: 'Houses more, pays more, and earns extra in every age.', category: 'residential', era: 0, w: 2, h: 2, cost: { diamonds: 150 }, buildMs: 5_000, population: 60, coins: { amount: 130, ms: 60_000 }, needsRoad: true, premium: true },
   { id: 'goldgarden', name: 'Golden Garden', blurb: 'Gilded hedges and a mirror pool. Needs no road.', category: 'culture', era: 0, w: 2, h: 2, cost: { diamonds: 120 }, buildMs: 5_000, happiness: 220, needsRoad: false, premium: true },
@@ -63,12 +66,34 @@ const defs: BuildingDef[] = [
 export const BUILDINGS: Record<string, BuildingDef> = Object.fromEntries(defs.map((d) => [d.id, d]));
 export const BUILDING_LIST = defs;
 
+/** What each level of a wonder adds. */
 export const WONDER = {
-  maxLevel: 5,
-  bonusPerLevel: 0.06,
-  happinessPerLevel: 40,
-  upgradeCost: (level: number) => ({ coins: 1200 * (level + 1), supplies: 900 * (level + 1) }),
+  maxLevel: 10,
+  obelisk: { income: 0.06, happiness: 40 },
+  library: { speed: 0.1, points: 1 },
+  arena: { attack: 0.03 },
+  lighthouse: { rounds: 6 },
 };
+const WONDER_PRICE: Record<string, [coins: number, supplies: number]> = { obelisk: [1200, 900], library: [1500, 1100], arena: [1800, 1400], lighthouse: [2200, 1700] };
+const MIN = 60_000;
+const RAISE_MS = [0, 0, 1 * MIN, 2 * MIN, 5 * MIN, 10 * MIN, 30 * MIN, 60 * MIN, 180 * MIN, 360 * MIN, 720 * MIN];
+
+/** Price and time of the step up to `level`. The last five levels are the long game: each costs three times the one before, and a little more in gold, which cities have in plenty. */
+export function wonderStep(id: string, level: number): { cost: Cost; ms: number } {
+  const price = (base: number, growth: number) => Math.round((base * (level <= 5 ? level : 5 * growth ** (level - 5))) / 100) * 100;
+  const coins = price(WONDER_PRICE[id][0], 3.5), supplies = price(WONDER_PRICE[id][1], 3);
+  return { cost: level <= 5 ? { coins, supplies } : { coins, supplies, rp: 10 }, ms: RAISE_MS[level] };
+}
+
+export function wonderEffect(id: string, level: number): string {
+  const { obelisk, library, arena, lighthouse } = WONDER;
+  switch (id) {
+    case 'library': return `Research points arrive ${Math.round(library.speed * 100 * level)}% faster, and ${library.points * level} more fit in store`;
+    case 'arena': return `+${Math.round(arena.attack * 100 * level)}% attack for all units`;
+    case 'lighthouse': return `Buildings store ${lighthouse.rounds * level} more rounds while you are away`;
+    default: return `+${Math.round(obelisk.income * 100 * level)}% gold and supplies, +${obelisk.happiness * level} happiness`;
+  }
+}
 
 export interface UnitDef {
   id: UnitId;
@@ -145,7 +170,7 @@ export function raiders(wins: number): ProvinceDef {
 }
 
 /** How many of the first quests introduce the game. `Guide` leads the way through them. */
-export const FIRST_STEPS = 11;
+export const FIRST_STEPS = 12;
 
 export const QUESTS: QuestDef[] = [
   { title: 'Collect your first gold', hint: 'Tap a floating coin, or drag across several at once.', lesson: 'Your buildings fill up again on their own, even while you are away.', stat: 'collected', target: 2, reward: { coins: 80, rp: 1 } },
@@ -159,8 +184,9 @@ export const QUESTS: QuestDef[] = [
   { title: 'Conquer your first sector', hint: 'Open the Map and take Reed Marsh by treaty or battle.', lesson: 'Every sector pays a reward and opens the way to the next.', stat: 'conquered', target: 1, reward: { coins: 250, supplies: 100, rp: 3 }, help: 'map' },
   { title: 'Reach the Bronze Age', hint: 'Research Bronze Working to raise a new Town Hall.', lesson: 'Each age brings new homes, workshops and units.', stat: 'bronze', target: 1, reward: { coins: 500, supplies: 300, diamonds: 40 }, help: 'research' },
   { title: 'Claim new land', hint: 'Tap a signpost at the edge of your city.', lesson: 'Some technologies and sectors give you land for free.', stat: 'land', target: 1, reward: { coins: 300, supplies: 150, rp: 2 } },
+  { title: 'Hurry a job', hint: 'Diamonds finish any work at once. Tap a busy building to see the price.', lesson: 'Quests, sectors and daily gifts bring more diamonds.', stat: 'hurried', target: 1, reward: { coins: 200, diamonds: 10 } },
 
-  { title: 'Build 2 Terracotta Villas', hint: 'Bronze Age homes hold more people and pay far more than huts.', stat: 'built', of: 'villa', target: 2, reward: { coins: 300, supplies: 100 }, help: 'build' },
+  { title: 'Build 2 Terracotta Villas', hint: 'They pay far more than huts. Tap a hut to turn it into one, or build new ones.', stat: 'built', of: 'villa', target: 2, reward: { coins: 300, supplies: 100 }, help: 'build' },
   { title: 'Open a Bronze Smithy', hint: 'It needs 22 free workers. Pick a timer once it stands.', stat: 'built', of: 'smithy', target: 1, reward: { supplies: 250, rp: 2 }, help: 'build' },
   { title: 'Research 5 technologies', hint: 'One research point arrives every minute.', stat: 'techs', target: 5, reward: { coins: 500, rp: 2 }, help: 'research' },
   { title: 'Have 4 Spearmen ready', hint: 'Build a Training Yard, then tap it to train.', stat: 'army', of: 'spear', target: 4, reward: { coins: 400, supplies: 200 }, help: 'build' },
@@ -170,6 +196,7 @@ export const QUESTS: QuestDef[] = [
   { title: 'Raise the Sun Obelisk', hint: 'Research Monument Building, then connect the wonder by road.', stat: 'wonder', target: 1, reward: { coins: 800, supplies: 600, diamonds: 15 }, help: 'build' },
   { title: 'Take Cedar Pass', hint: 'Flint Hills and the Copper Coast come first.', stat: 'province', of: 'cedar', target: 1, reward: { coins: 1000, supplies: 600, rp: 3 }, help: 'map' },
   { title: 'Reach the Iron Age', hint: 'Research Iron Smelting.', stat: 'tech', of: 'iron', target: 1, reward: { coins: 1500, supplies: 1000, diamonds: 40 }, help: 'research' },
+  { title: 'Found the Great Library', hint: 'Cedar Pass gave you the plans. Research points will arrive faster.', stat: 'wonder', of: 'library', target: 1, reward: { coins: 1000, supplies: 600, rp: 5 }, help: 'build' },
 
   { title: 'Build 2 Timber Houses', hint: 'Each holds 55 people.', stat: 'built', of: 'townhouse', target: 2, reward: { coins: 1200, supplies: 600 }, help: 'build' },
   { title: 'Light an Iron Foundry', hint: 'It needs 40 free workers and outproduces everything else.', stat: 'built', of: 'foundry', target: 1, reward: { supplies: 1200, rp: 3 }, help: 'build' },
@@ -177,11 +204,14 @@ export const QUESTS: QuestDef[] = [
   { title: 'Research Plate Armour', hint: 'All your units hit 20% harder.', stat: 'tech', of: 'plate', target: 1, reward: { coins: 2000, supplies: 1000 }, help: 'research' },
   { title: 'Raise the obelisk to level 3', hint: 'Tap the Sun Obelisk to raise it.', stat: 'wonder', target: 3, reward: { coins: 2000, supplies: 1500, diamonds: 20 } },
   { title: 'Take the High Citadel', hint: 'The Iron March stands in the way.', stat: 'province', of: 'citadel', target: 1, reward: { coins: 4000, supplies: 2500, diamonds: 25 }, help: 'map' },
+  { title: 'Open the Grand Arena', hint: 'A wonder that makes every unit hit harder.', stat: 'wonder', of: 'arena', target: 1, reward: { coins: 3000, supplies: 2000, diamonds: 10 }, help: 'build' },
   { title: 'Land at Gull Harbour', hint: 'Open the Map and look across the sea.', stat: 'province', of: 'gull', target: 1, reward: { coins: 4000, supplies: 3000 }, help: 'map' },
+  { title: 'Light the Great Lighthouse', hint: 'A wonder that lets buildings store more while you are away.', stat: 'wonder', of: 'lighthouse', target: 1, reward: { coins: 4000, supplies: 3000, diamonds: 10 }, help: 'build' },
   { title: 'Grow to 500 residents', hint: 'Claim more land if you run out of room.', stat: 'population', target: 500, reward: { coins: 5000, supplies: 3000, diamonds: 20 }, help: 'build' },
   { title: 'Research every technology', hint: 'The last ones raise gold and supplies for good.', stat: 'techs', target: TECHS.length, reward: { coins: 6000, supplies: 4000, diamonds: 30 }, help: 'research' },
-  { title: 'Finish the Sun Obelisk', hint: `Tap it to raise it to level ${WONDER.maxLevel}.`, stat: 'wonder', target: WONDER.maxLevel, reward: { coins: 8000, supplies: 5000 } },
+  { title: 'Raise the obelisk to level 5', hint: 'Every level takes longer than the one before. The obelisk shines on meanwhile.', stat: 'wonder', target: 5, reward: { coins: 8000, supplies: 5000 } },
   { title: 'Rule Crown Isle', hint: 'Storm Cape and Ember Mountain guard the crossing.', stat: 'province', of: 'crown', target: 1, reward: { coins: 15000, supplies: 10000, diamonds: 60 }, help: 'map' },
+  { title: 'Raise 20 levels of wonders', hint: `All four count together. Each can reach level ${WONDER.maxLevel}.`, stat: 'wonders', target: 20, reward: { coins: 20000, supplies: 15000, diamonds: 60 } },
 ];
 
 /** Royal decrees follow the last quest without end. Each round of three asks for a little more, up to a limit. */

@@ -51,7 +51,7 @@ export function applyAction(game: Game, a: Action): boolean {
     case 'sell': return game.buildings.sell(b);
     case 'collect': return game.buildings.collect(b) !== null;
     case 'finish': return game.buildings.finishNow(b);
-    case 'upgrade': return game.buildings.upgradeWonder(b);
+    case 'upgrade': return game.buildings.upgrade(b);
     case 'recipe': return game.buildings.setRecipe(b, a.recipe);
     case 'train': return game.buildings.train(b, a.unit);
   }

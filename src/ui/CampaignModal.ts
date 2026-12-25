@@ -1,7 +1,7 @@
 import { paintAtlas, VIEW } from '../assets/atlas';
 import { unitThumb } from '../assets/thumbnails';
 import type { AudioEngine } from '../audio/AudioEngine';
-import { ARMY_LIMIT, ERAS, PROVINCES, RAIDERS, UNITS, UNIT_IDS } from '../game/data';
+import { ARMY_LIMIT, BUILDING_LIST, ERAS, PROVINCES, RAIDERS, UNITS, UNIT_IDS } from '../game/data';
 import type { Game } from '../game/Game';
 import type { Army, ProvinceDef, UnitId } from '../game/types';
 import { costHtml, onAct, rewardHtml } from './dom';
@@ -160,6 +160,7 @@ export class CampaignModal extends Modal {
     const st = g.campaign.status(p);
     const foes = UNIT_IDS.filter((u) => p.army[u]).map((u) => `<span class="flex items-center gap-1"><img src="${unitThumb(u, 'enemy')}" alt="" class="niche h-11 w-11" />${p.army[u]} ${UNITS[u].name}</span>`).join('');
     const have = UNIT_IDS.reduce((n, u) => n + g.state.army[u], 0);
+    const plans = BUILDING_LIST.find((b) => b.province === p.id);
     let action = '';
     if (st === 'conquered') action = `<p class="flex items-center gap-2 font-semibold text-gilt">${icons.flag} This sector flies your banner.</p>`;
     else if (st === 'locked') action = `<p class="text-mist">Take ${p.requires.filter((r) => !g.state.conquered.includes(r)).map((r) => PROVINCES.find((x) => x.id === r)!.name).join(' and ')} first.</p>`;
@@ -186,7 +187,7 @@ export class CampaignModal extends Modal {
       <h3 class="font-display text-2xl leading-tight">${p.name}</h3>
       <p class="mt-1 text-sm text-mist short:hidden">${p.lore}</p>
       ${st === 'conquered' ? '' : `<div class="mt-2 flex flex-wrap gap-x-4 text-sm">${foes}</div>`}
-      <div class="mt-2 mb-4 flex flex-wrap items-center gap-x-3 gap-y-1"><span class="text-sm text-mist">Reward</span>${rewardHtml(p.reward)}</div>
+      <div class="mt-2 mb-4 flex flex-wrap items-center gap-x-3 gap-y-1"><span class="text-sm text-mist">Reward</span>${rewardHtml(p.reward)}${plans ? `<span class="amount">${icons.build}Plans for the ${plans.name}</span>` : ''}</div>
       ${action}`;
   }
 }

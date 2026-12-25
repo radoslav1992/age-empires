@@ -1,7 +1,7 @@
 import { BUILDINGS, PLOTS } from './data';
 import type { GameState, PlacedBuilding } from './types';
 
-export const SAVE_VERSION = 2;
+export const SAVE_VERSION = 3;
 
 /** The city starts with three by three plots. */
 export const START_PLOTS = 9;
@@ -19,7 +19,7 @@ export function createNewState(now: number): GameState {
   let id = 1;
   const make = (def: string, x: number, y: number, readyMs = 0): PlacedBuilding => ({
     id: id++, def, x, y, startedAt: now, finishAt: now, built: true,
-    progress: readyMs, anchor: now, recipe: null, level: 1, queue: [],
+    progress: readyMs, anchor: now, recipe: null, level: 1, queue: [], raising: null,
   });
 
   // A tiny Stone Age settlement: hall, a short path, one hut that is ready to harvest.
@@ -33,7 +33,7 @@ export function createNewState(now: number): GameState {
     buildings, nextId: id,
     army: { club: 0, spear: 0, archer: 0, heavy: 0 },
     conquered: [], battle: null, quest: 0, questFrom: 0,
-    stats: { huts: 0, roads: 0, collected: 0, workshops: 0, productions: 0, culture: 0, techs: 0, trained: 0, conquered: 0, bronze: 0, raids: 0 },
+    stats: { huts: 0, roads: 0, collected: 0, workshops: 0, productions: 0, culture: 0, techs: 0, trained: 0, conquered: 0, bronze: 0, raids: 0, hurried: 0 },
     themes: { owned: ['classic', 'valley'], townhall: 'classic', biome: 'valley' },
     // The first gift waits for the second day, so it is a reason to come back.
     daily: { day: dayOf(now), streak: 0 },
@@ -44,15 +44,21 @@ export function createNewState(now: number): GameState {
 /** Version 1 asked for huts and a road before the first harvest, and had no quest about land. */
 const questFromV1 = (n: number) => [1, 2, 3][n] ?? (n < 10 ? n : n + 1);
 
+/** Version 2 had no quests about diamonds or about any wonder but the obelisk. Those in the decrees go to the new last quest. */
+const questFromV2 = (n: number) => Math.min(36, n + Number(n > 10) + Number(n > 20) + Number(n > 26) + Number(n > 27));
+
 /** Fills in fields added since the city was stored and drops buildings that no longer exist. */
 export function upgradeState(data: GameState): GameState {
   if (!Array.isArray(data.buildings) || !data.buildings.some((b) => b.def === 'townhall')) throw new Error('Stored city is damaged');
   const base = createNewState(data.lastSeen);
+  let { quest } = data;
+  if (data.version < 2) quest = questFromV1(quest);
+  if (data.version < 3) quest = questFromV2(quest);
   return {
     ...base, ...data,
     version: SAVE_VERSION,
-    quest: data.version < 2 ? questFromV1(data.quest) : data.quest,
-    buildings: data.buildings.filter((b) => BUILDINGS[b.def]),
+    quest,
+    buildings: data.buildings.filter((b) => BUILDINGS[b.def]).map((b) => ({ ...b, raising: b.raising ?? null })),
     army: { ...base.army, ...data.army },
     stats: { ...base.stats, ...data.stats },
     themes: { ...base.themes, ...data.themes },

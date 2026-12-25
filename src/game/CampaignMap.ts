@@ -29,7 +29,7 @@ export class CampaignMap {
     const size = UNIT_IDS.reduce((n, u) => n + army[u], 0);
     if (this.state.battle || this.status(p) !== 'open' || size < 1 || size > ARMY_LIMIT) return false;
     if (UNIT_IDS.some((u) => army[u] > this.state.army[u])) return false;
-    this.state.battle = { province: p.id, army, seed, bonus: this.resources.techBonus('attack') };
+    this.state.battle = { province: p.id, army, seed, bonus: this.resources.attackBonus() };
     return true;
   }
 
