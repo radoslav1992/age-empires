@@ -27,6 +27,8 @@ export class BattleView implements Stage, InputTarget {
   auto = false;
   busy = false;
   private closed = false;
+  /** What a captain would do now. New players are pointed to it. */
+  private advice: { text: string; at: Hex } | null = null;
   private squads = new Map<number, Squad>();
   private marks: THREE.InstancedMesh;
   private tweens = new Tweens();
@@ -151,6 +153,12 @@ export class BattleView implements Stage, InputTarget {
     return out;
   }
 
+  tip(): { text: string; x: number; y: number } | null {
+    if (!this.advice || this.busy || this.auto) return null;
+    const w = this.world(this.advice.at);
+    return { text: this.advice.text, ...this.project(w.x, w.y + 0.2, w.z) };
+  }
+
   // --- Stage ---------------------------------------------------------------------
 
   resize(w: number, h: number): void {
@@ -230,6 +238,8 @@ export class BattleView implements Stage, InputTarget {
       }
       for (const id of this.battle.targets(u).keys()) cells.push([this.battle.unit(id)!, '#ff3d2a']);
     }
+    const plan = u.side === 'player' ? this.battle.plan() : null;
+    this.advice = !plan ? null : 'foe' in plan ? { text: 'Tap this enemy to strike', at: this.battle.unit(plan.foe)! } : { text: 'Tap here to move closer', at: plan.hex };
     const m = new THREE.Matrix4();
     const c = new THREE.Color();
     cells.forEach(([h, color], i) => {

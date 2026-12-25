@@ -71,10 +71,12 @@ export class WorldOverlay {
     }
   }
 
-  /** Harvestable building whose bubble covers the point. */
+  has(b: PlacedBuilding): boolean { return this.markers.has(b.id); }
+
+  /** The building whose icon covers the point. */
   hit = (x: number, y: number): PlacedBuilding | null => {
     for (const m of this.markers.values()) {
-      if ((m.kind === 'coins' || m.kind === 'supplies') && Math.hypot(m.x - x, m.y - 24 - y) < 30) return m.b;
+      if (Math.hypot(m.x - x, m.y - 24 - y) < 30) return m.b;
     }
     return null;
   };

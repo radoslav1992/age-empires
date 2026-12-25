@@ -27,6 +27,13 @@ export function fmtTime(ms: number): string {
   return h < 24 ? `${h}h ${m % 60}m` : `${Math.floor(h / 24)}d ${h % 24}h`;
 }
 
+const TOUCH = window.matchMedia('(pointer: coarse)').matches;
+export const TAP = TOUCH ? 'Tap' : 'Click';
+/** Instructions are written for fingers. */
+export const say = (text: string) => (TOUCH ? text : text.replace(/\bTap\b/g, 'Click').replace(/\btap\b/g, 'click'));
+
+export const onScreen = (n: Element) => n.getClientRects().length > 0 && getComputedStyle(n).visibility !== 'hidden';
+
 /** Price list; amounts the player cannot cover turn red when state is given. */
 export function costHtml(cost: Cost, state?: GameState): string {
   const out = (['coins', 'supplies', 'diamonds'] as const)

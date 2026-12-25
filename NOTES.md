@@ -1,7 +1,7 @@
 # Design notes and assumptions
 
 ## Layout of the code
-- `src/game/` rules (no DOM or WebGL in `Game`, `CityGrid`, `RoadGraph`, `BuildingManager`, `ResourceManager`, `EraManager`, `TechTree`, `CampaignMap`, `HexBattleEngine`, `QuestManager`) plus the 3D runtime (`Engine`, `IsoCamera`, `CityView`, `BattleView`, `Particles`, input).
+- `src/game/` rules (no DOM or WebGL in `Game`, `CityGrid`, `RoadGraph`, `BuildingManager`, `ResourceManager`, `EraManager`, `TechTree`, `CampaignMap`, `HexBattleEngine`, `QuestManager`, `Guide`) plus the 3D runtime (`Engine`, `IsoCamera`, `CityView`, `BattleView`, `Particles`, input).
 - All balance numbers live in `src/game/data.ts`.
 - `src/assets/` builds every mesh and texture in code. Menu pictures are renders of the same models.
 - Rules publish events on `EventBus`; views and UI subscribe.
@@ -23,13 +23,22 @@
 - **Land:** the 20x20 valley is 25 plots of 4x4, nine unlocked at the start. Expansions need to border the city and cost a free token, gold and supplies (rising), or 60 diamonds.
 - **Unit counters** form a cycle: Clubmen > Archers > Spearmen > Heavy Infantry > Clubmen. Lost units are gone, survivors heal. A battle past 40 rounds goes to the defender.
 - **After the continent:** six harder provinces across the sea open once High Citadel falls. Taking Crown Isle opens the Raider Isles, which are never conquered: raiders come back with one of three armies, growing for the first twelve wins.
-- **Quests** run from the first hut to Crown Isle, 31 in all. Then royal decrees repeat without end: harvest, train, beat the raiders. Quests that ask for something the city already has can be claimed at once; decrees always count from when they start.
+- **Quests** run from the first harvest to Crown Isle, 32 in all. The first 11 introduce the game. Then royal decrees repeat without end: harvest, train, beat the raiders. Quests that ask for something the city already has can be claimed at once; decrees always count from when they start.
 - **The suggested army** favours the strongest units and weighs counters against the share of defenders they work on.
 - **Fonts** are system fonts, in keeping with zero external assets.
 - **Starting diamonds:** 60, so the diamond features can be tried without the store.
 - **Daily gift:** one a day, seven steps, then the week begins again. A missed day starts it over. Days change at midnight UTC, and the first gift is ready the day after the city is founded. Amounts grow with the age.
 - **Invitations:** a new player who starts from a friend's link gets 25 diamonds at once. The friend gets 25 when that player reaches the Bronze Age, for at most ten players. Waiting for the Bronze Age makes it slow work to farm with throwaway guests.
 - Registering moves the guest city into the new account. Signing in keeps the guest city for when the player signs out.
+
+## Showing new players around
+
+- **The guide** (`src/game/Guide.ts`) works out the next tap during the first 11 quests; `src/ui/Pointer.ts` rings it and says why. It looks at the city and the open panels afresh every time and keeps no script, so players can wander off, spend their gold on something else or build where no road leads. It never blocks a tap.
+- It covers what a quest needs but does not mention: gold and supplies that run out, missing technologies, roads that lead nowhere, a panel in the way. In the first battle it points at the move the built-in tactics would make.
+- A new city opens with a short welcome that offers to show the player around or leave them alone. "Hide tips" in the quest panel does the same later. The browser remembers the choice; it is not part of the city.
+- When a starter quest is done, its panel says in one sentence what the player has learned.
+- The first quest is now collecting gold, because it shows a reward after one tap. "Claim new land" follows the Bronze Age, as nothing explained the signposts before. Saved cities are moved to the matching quest when they load (save version 2).
+- At one tap a second the way through all 11 quests takes about a minute and a half, of which half a minute goes by while Clubmen train. People who read will need longer.
 
 ## Server
 - `worker/` is the API, `migrations/` the D1 schema. Both sides run the same rules from `src/game/`.
@@ -83,7 +92,7 @@ Sending to any address needs the Workers Paid plan. Links use the address the pl
 - Pixel ratio is capped at 2. If frames stay above 24 ms, `Engine` lowers the drawing resolution in steps, and undoes a step that did not help.
 
 ## Tests
-`npm test` builds the game and then runs `tests/`: the rules on their own, and the real Worker against an empty local database with a stand-in for Stripe. GitHub runs it for pull requests and for `main`.
+`npm test` builds the game and then runs `tests/`: the rules on their own, a newcomer who only does what the guide says, also after 60 random starts, and the real Worker against an empty local database with a stand-in for Stripe. GitHub runs it for pull requests and for `main`.
 
 ## Deploying to Cloudflare
 - Connect the repository under Workers & Pages. The Worker name must be `age-empires`, the build command `npm run build` and the deploy command `npx wrangler deploy`. No secrets are needed.

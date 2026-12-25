@@ -8,6 +8,7 @@ import { clock } from '../game/clock';
 import { BUILDING_LIST, ERAS, PLOT, RAIDERS, UNITS, UNIT_IDS } from '../game/data';
 import type { Engine } from '../game/Engine';
 import type { Game } from '../game/Game';
+import { Guide, type Screen } from '../game/Guide';
 import type { InputController } from '../game/InputController';
 import type { Placement } from '../game/Placement';
 import type { Army, Era, PlacedBuilding, ProvinceDef } from '../game/types';
@@ -20,10 +21,11 @@ import { AccountModal, type AccountHooks } from './AccountModal';
 import { BattleUI } from './BattleUI';
 import { BuildDrawer } from './BuildDrawer';
 import { CampaignModal } from './CampaignModal';
-import { costHtml, el, fmtTime, onAct, rewardHtml } from './dom';
+import { costHtml, el, fmtTime, onAct, onScreen, rewardHtml } from './dom';
 import { Hud, type HudAction } from './Hud';
 import { InfoSheet } from './InfoSheet';
 import { Modal } from './Modal';
+import { Pointer } from './Pointer';
 import { QuestAdvisor } from './QuestAdvisor';
 import { ShareModal } from './ShareModal';
 import { ShopModal } from './ShopModal';
@@ -37,6 +39,8 @@ export interface UIDeps {
   /** Diamonds from invited friends, already in the city. */
   gift: number;
 }
+
+const TIPS = 'aoe.tips';
 
 /** Composes all panels and routes events between them, the 3D views and the rules. */
 export class UI {
@@ -57,12 +61,16 @@ export class UI {
   private battle: { view: BattleView; ui: BattleUI } | null = null;
   private collecting = false;
   private dirty = true;
+  private guide: Guide;
+  private pointer: Pointer;
+  private guidedAt = 0;
+  private tips = { on: localStorage.getItem(TIPS) !== 'off', toggle: () => this.setTips(!this.tips.on) };
 
   constructor(private d: UIDeps) {
     const { root, game, view, placement, audio, store } = d;
     this.overlay = new WorldOverlay(root, game, view);
     this.hud = new Hud(root, game, (a) => this.action(a));
-    this.quests = new QuestAdvisor(root, game, () => audio.play('coin'));
+    this.quests = new QuestAdvisor(root, game, () => audio.play('coin'), this.tips);
     this.drawer = new BuildDrawer(root, game, (id) => this.beginPlacement(id), () => this.layout());
     this.sheet = new InfoSheet(root, game, placement, {
       close: () => this.select(null),
@@ -78,7 +86,12 @@ export class UI {
     this.share = new ShareModal(root, game, d.engine, d.user);
     this.notice = new Modal(root, 'Notice', 'max-w-md');
     this.notice.onClose = () => this.waiting.shift()?.();
-    onAct(this.notice.body, (act) => { if (act === 'daily' && game.dispatch({ t: 'daily' })) audio.play('shower'); });
+    onAct(this.notice.body, (act) => {
+      if (act === 'daily' && game.dispatch({ t: 'daily' })) audio.play('shower');
+      if (act === 'alone') this.setTips(false);
+    });
+    this.guide = new Guide(game);
+    this.pointer = new Pointer(root, view, () => (onScreen(this.quests.root) ? this.quests.root : this.hud.top).getBoundingClientRect(), (b) => this.overlay.has(b));
     root.append(this.toasts);
 
     d.controller.iconAt = this.overlay.hit;
@@ -96,9 +109,11 @@ export class UI {
     d.engine.onFrame(() => {
       this.hud.frame();
       if (this.battle) this.battle.ui.frame(); else this.overlay.frame();
+      this.lead();
     });
     this.refresh(clock.now());
     this.layout();
+    if (game.state.quest === 0 && !game.state.stats.collected && this.tips.on) this.waiting.push(() => this.welcome());
     // The page was closed during a battle.
     if (game.state.battle) game.dispatch({ t: 'battle', moves: null });
     else if (game.offline) this.waiting.push(() => this.welcomeBack());
@@ -175,7 +190,37 @@ export class UI {
     const { game } = this.d;
     this.hud.badge('research', game.tech.hasActionable());
     this.hud.badge('map', game.campaign.hasOpenSector() && Object.values(game.state.army).some((n) => n > 0));
-    this.hud.hint(this.quests.hint());
+    this.hud.hint(this.tips.on && game.quests.isIntro() ? null : this.quests.hint());
+  }
+
+  // --- Showing new players around ----------------------------------------------------------
+
+  private setTips(on: boolean): void {
+    this.tips.on = on;
+    localStorage.setItem(TIPS, on ? 'on' : 'off');
+    this.dirty = true;
+  }
+
+  private lead(): void {
+    const on = this.tips.on && this.d.game.quests.isIntro();
+    if (this.battle) { this.pointer.at(on ? this.battle.view.tip() : null); return; }
+    const t = performance.now();
+    if (t - this.guidedAt > 100) {
+      this.guidedAt = t;
+      this.pointer.show(on ? this.guide.step(this.screen()) : null);
+    }
+    this.pointer.frame();
+  }
+
+  private screen(): Screen {
+    const { placement } = this.d;
+    const other = [this.notice, this.account, this.share, this.shop].some((m) => m.isOpen);
+    return {
+      dialog: other ? 'other' : this.campaign.isOpen ? 'map' : this.tech.isOpen ? 'research' : null,
+      sector: this.campaign.isOpen ? this.campaign.sector : null,
+      menu: this.drawer.openTab, placing: placement.state, building: this.sheet.building, land: this.sheet.showsLand,
+      small: window.innerHeight < 640,
+    };
   }
 
   private action(a: HudAction): void {
@@ -311,10 +356,19 @@ export class UI {
     window.setTimeout(() => n.remove(), 2600);
   }
 
-  private showNotice(title: string, html: string, button: string, act = ''): void {
+  private showNotice(title: string, html: string, button: string, act = '', after = ''): void {
     this.notice.setTitle(title);
-    this.notice.body.innerHTML = `${html}<button class="btn btn-gold mt-5 w-full" data-close ${act && `data-act="${act}"`}>${button}</button>`;
+    this.notice.body.innerHTML = `${html}<button class="btn btn-gold mt-5 w-full" data-close ${act && `data-act="${act}"`}>${button}</button>${after}`;
     this.notice.open();
+  }
+
+  private welcome(): void {
+    const { themes } = this.d.game.state;
+    this.showNotice('Welcome to your valley', `
+      <p>A few families have settled here, and they need someone to lead them. Build them a city, learn new crafts and win the lands around it.</p>
+      <ol class="mt-4 grid grid-cols-3 gap-2 text-center text-sm">${ERAS.map((e, i) => `
+        <li><img src="${buildingThumb('townhall', i as Era, themes.townhall)}" alt="" class="niche mx-auto h-24 w-24 short:h-16 short:w-16" />${e.name}</li>`).join('')}</ol>`,
+    'Show me around', '', '<button class="btn btn-quiet mt-1 w-full" data-close data-act="alone">I’ll find my own way</button>');
   }
 
   private eraNotice(era: Era): void {

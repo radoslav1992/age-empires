@@ -15,7 +15,7 @@ export class Modal {
         <section class="panel modal outline-none ${size}" tabindex="-1">
           <header class="flex items-center gap-3 px-4 pt-3 pb-2 sm:px-5">
             <h2 class="font-display text-xl sm:text-2xl grow" data-title>${title}</h2>
-            ${closable ? `<button class="btn btn-quiet btn-icon" data-close aria-label="Close">${icons.close}</button>` : ''}
+            ${closable ? `<button class="btn btn-quiet btn-icon" data-close data-act="close" aria-label="Close">${icons.close}</button>` : ''}
           </header>
           <div class="modal-body scroll" data-body></div>
         </section>

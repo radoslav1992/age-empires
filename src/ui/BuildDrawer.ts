@@ -5,18 +5,18 @@ import type { BuildingDef, Category } from '../game/types';
 import { costHtml, el, fmt, fmtTime, onAct } from './dom';
 import { icons } from './icons';
 
-const TABS: { id: string; label: string; has: (d: BuildingDef) => boolean }[] = [
-  { id: 'homes', label: 'Homes', has: (d) => d.category === 'residential' },
-  { id: 'production', label: 'Production', has: (d) => d.category === 'production' },
-  { id: 'culture', label: 'Culture', has: (d) => d.category === 'culture' },
-  { id: 'military', label: 'Military', has: (d) => d.category === 'military' },
-  { id: 'roads', label: 'Roads', has: (d) => d.category === 'road' },
-  { id: 'wonder', label: 'Wonder', has: (d) => d.category === 'wonder' },
+const TABS: { id: Category; label: string }[] = [
+  { id: 'residential', label: 'Homes' },
+  { id: 'production', label: 'Production' },
+  { id: 'culture', label: 'Culture' },
+  { id: 'military', label: 'Military' },
+  { id: 'road', label: 'Roads' },
+  { id: 'wonder', label: 'Wonder' },
 ];
 
 export class BuildDrawer {
   readonly root: HTMLElement;
-  private tab = 'homes';
+  private tab: Category = 'residential';
   private list: HTMLElement;
 
   constructor(parent: HTMLElement, private game: Game, private onPick: (id: string) => void, private onClose: () => void) {
@@ -34,7 +34,7 @@ export class BuildDrawer {
     this.list.addEventListener('wheel', (e) => { if (!e.deltaX) this.list.scrollLeft += e.deltaY; }, { passive: true });
     onAct(this.root, (act, arg) => {
       if (act === 'close') this.close();
-      if (act === 'tab') { this.tab = arg; this.render(); this.list.scrollLeft = 0; }
+      if (act === 'tab') { this.tab = arg as Category; this.render(); this.list.scrollLeft = 0; }
       if (act === 'pick') { this.close(); this.onPick(arg); }
     });
     parent.append(this.root);
@@ -42,8 +42,10 @@ export class BuildDrawer {
 
   get isOpen(): boolean { return !this.root.classList.contains('hidden'); }
 
-  open(category?: Category): void {
-    if (category) this.tab = { residential: 'homes', production: 'production', culture: 'culture', military: 'military', road: 'roads', wonder: 'wonder', townhall: 'homes' }[category];
+  /** The tab on show, or null while the menu is closed. */
+  get openTab(): Category | null { return this.isOpen ? this.tab : null; }
+
+  open(): void {
     this.root.classList.remove('hidden');
     this.render();
   }
@@ -57,11 +59,10 @@ export class BuildDrawer {
   render(): void {
     if (!this.isOpen) return;
     this.root.querySelectorAll<HTMLElement>('[role=tab]').forEach((t) => t.setAttribute('aria-selected', String(t.dataset.arg === this.tab)));
-    const has = TABS.find((t) => t.id === this.tab)!.has;
     const era = this.game.state.era;
     // Current era first, then premium, older eras, and finally what is still locked.
     const rank = (d: BuildingDef) => (!this.game.buildings.isUnlocked(d) ? 10 + d.era : d.premium ? 3 : era - d.era);
-    const defs = BUILDING_LIST.filter(has).sort((a, b) => rank(a) - rank(b));
+    const defs = BUILDING_LIST.filter((d) => d.category === this.tab).sort((a, b) => rank(a) - rank(b));
     this.list.innerHTML = defs.map((d) => this.card(d)).join('');
   }
 

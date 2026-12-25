@@ -1,4 +1,5 @@
-import { decree, QUESTS } from './data';
+import { decree, FIRST_STEPS, QUESTS } from './data';
+import { START_PLOTS } from './GameState';
 import type { EventBus } from './EventBus';
 import type { ResourceManager } from './ResourceManager';
 import type { GameState, QuestDef, UnitId } from './types';
@@ -10,6 +11,11 @@ export class QuestManager {
 
   current(): QuestDef {
     return QUESTS[this.state.quest] ?? decree(this.state.quest - QUESTS.length);
+  }
+
+  /** Still being shown around. */
+  isIntro(): boolean {
+    return this.state.quest < FIRST_STEPS;
   }
 
   progress(): number {
@@ -31,6 +37,7 @@ export class QuestManager {
       case 'wonder': return resources.wonderLevel();
       case 'population': return resources.population().total;
       case 'happiness': return resources.happiness();
+      case 'land': return state.plots.length - START_PLOTS;
       default: return state.stats[q.stat];
     }
   }

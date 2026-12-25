@@ -4,10 +4,8 @@ import { BUILDINGS, ERAS, PREMIUM_PLOT_COST, QUEUE_LIMIT, SUPPLY_RECIPES, TECHS,
 import type { Game } from '../game/Game';
 import type { Placement } from '../game/Placement';
 import type { PlacedBuilding, UnitId } from '../game/types';
-import { costHtml, el, fmt, fmtTime, LiveView, onAct } from './dom';
+import { costHtml, el, fmt, fmtTime, LiveView, onAct, TAP } from './dom';
 import { icons } from './icons';
-
-const TAP = window.matchMedia('(pointer: coarse)').matches ? 'Tap' : 'Click';
 
 export interface SheetHooks { close(): void; move(b: PlacedBuilding): void; sound(ok: boolean): void }
 
@@ -27,6 +25,9 @@ export class InfoSheet {
   }
 
   get isOpen(): boolean { return !this.root.classList.contains('hidden'); }
+
+  /** The panel for unclaimed land is showing. */
+  get showsLand(): boolean { return !!this.plot; }
 
   showBuilding(b: PlacedBuilding): void { this.reset(); this.building = b; this.render(); }
   showPlot(px: number, py: number): void { this.reset(); this.plot = [px, py]; this.render(); }
@@ -155,7 +156,7 @@ export class InfoSheet {
         live.time = fmtTime(b.queue[0].finishAt - now);
         live.p = Math.min(1, 1 - (b.queue[0].finishAt - now) / UNITS[b.queue[0].unit].trainMs);
         body += `<div class="mt-2 flex justify-between text-sm"><span>Training ${UNITS[b.queue[0].unit].name}${b.queue.length > 1 ? `, ${b.queue.length - 1} more waiting` : ''}</span><span data-live="time" class="tabular-nums"></span></div><div class="bar mt-1"><i data-bar="p"></i></div>`;
-      } else body += '<p class="mt-2 text-sm text-mist">Tap a unit to train it.</p>';
+      } else body += `<p class="mt-2 text-sm text-mist">${TAP} a unit to train it.</p>`;
     } else if (def.category === 'wonder') {
       const pct = Math.round(WONDER.bonusPerLevel * 100);
       const max = b.level >= WONDER.maxLevel;

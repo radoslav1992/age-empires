@@ -192,8 +192,8 @@ export class HexBattleEngine {
     } while (!this.unit(this.order[this.turn]));
   }
 
-  /** Plays the active unit with the built-in tactics (used by enemies and Auto-Battle). */
-  private autoTurn(): BattleEvent[] {
+  /** What the built-in tactics would do with the active unit: an enemy to attack, or else a hex to move to. */
+  plan(): { foe: number } | { hex: Hex } | null {
     const u = this.active;
     let best: number | null = null;
     let bestScore = -Infinity;
@@ -203,7 +203,7 @@ export class HexBattleEngine {
       const score = damage + (damage >= foe.hp ? 60 : 0) + (strong ? 10 : 0) - foe.hp * 0.1;
       if (score > bestScore) { bestScore = score; best = id; }
     }
-    if (best !== null) return this.attack(best);
+    if (best !== null) return { foe: best };
 
     const dist = this.distanceField(this.alive(u.side === 'player' ? 'enemy' : 'player'));
     let goal: Hex | null = null;
@@ -211,7 +211,14 @@ export class HexBattleEngine {
     for (const k of this.reachable(u).keys()) {
       if (dist[k] < goalDist) { goalDist = dist[k]; goal = { c: k % COLS, r: Math.floor(k / COLS) }; }
     }
-    const events = goal ? this.moveTo(goal) : [];
+    return goal && { hex: goal };
+  }
+
+  /** Plays the active unit with the built-in tactics (used by enemies and Auto-Battle). */
+  private autoTurn(): BattleEvent[] {
+    const plan = this.plan();
+    if (plan && 'foe' in plan) return this.attack(plan.foe);
+    const events = plan ? this.moveTo(plan.hex) : [];
     this.endTurn();
     if (this.round > MAX_ROUNDS) this.checkWinner(events);
     return events;

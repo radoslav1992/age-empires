@@ -87,6 +87,8 @@ export class CampaignModal extends Modal {
     this.render();
   }
 
+  get sector(): { id: string; picking: boolean } { return { id: this.selected, picking: this.picking }; }
+
   private choose(id: string): void { this.show(id); this.render(); }
 
   private show(id: string): void {
