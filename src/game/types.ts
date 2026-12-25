@@ -64,6 +64,8 @@ export interface PlacedBuilding {
   queue: QueuedUnit[];
   /** What it is being turned into until `finishAt`, while it goes on working. A wonder names itself. */
   raising: string | null;
+  /** Quarter turns clockwise. An odd number swaps the sides of the footprint. */
+  turn: number;
 }
 
 export interface TechDef {

@@ -1,6 +1,6 @@
 import { clock } from './clock';
 import { BUILDINGS, ERAS, GRID, QUEUE_LIMIT, SUPPLY_RECIPES, TOWNHALL_CYCLE_MS, UNITS, WONDER, wonderStep } from './data';
-import type { CityGrid } from './CityGrid';
+import { footprint, type CityGrid } from './CityGrid';
 import type { EventBus } from './EventBus';
 import type { ResourceManager } from './ResourceManager';
 import type { RoadGraph } from './RoadGraph';
@@ -34,17 +34,17 @@ export class BuildingManager {
     return null;
   }
 
-  place(id: string, x: number, y: number): PlacedBuilding | null {
+  place(id: string, x: number, y: number, turn = 0): PlacedBuilding | null {
     const def = BUILDINGS[id];
     if (!def) return null;
     const why = this.blocker(def);
     if (why) { this.bus.emit('toast', { text: why, tone: 'bad' }); return null; }
-    if (!this.grid.canPlace(def, x, y)) { this.bus.emit('toast', { text: 'Something is in the way', tone: 'bad' }); return null; }
+    if (!this.grid.canPlace(def, x, y, turn)) { this.bus.emit('toast', { text: 'Something is in the way', tone: 'bad' }); return null; }
     if (!this.resources.spend(def.cost)) return null;
     const now = clock.now();
     const b: PlacedBuilding = {
       id: this.state.nextId++, def: id, x, y, startedAt: now, finishAt: now + def.buildMs,
-      built: def.buildMs === 0, progress: 0, anchor: null, recipe: null, level: 1, queue: [], raising: null,
+      built: def.buildMs === 0, progress: 0, anchor: null, recipe: null, level: 1, queue: [], raising: null, turn,
     };
     this.state.buildings.push(b);
     this.grid.occupy(b);
@@ -54,10 +54,10 @@ export class BuildingManager {
     return b;
   }
 
-  move(b: PlacedBuilding, x: number, y: number): boolean {
-    if (!this.grid.canPlace(BUILDINGS[b.def], x, y, b.id)) return false;
+  move(b: PlacedBuilding, x: number, y: number, turn = b.turn): boolean {
+    if (!this.grid.canPlace(BUILDINGS[b.def], x, y, turn, b.id)) return false;
     this.grid.vacate(b);
-    b.x = x; b.y = y;
+    b.x = x; b.y = y; b.turn = turn;
     this.grid.occupy(b);
     this.refreshNetwork();
     this.bus.emit('building:moved', b);
@@ -304,7 +304,8 @@ export class BuildingManager {
     this.bus.emit('network');
   }
 
-  static center(b: { x: number; y: number }, def: BuildingDef): { x: number; z: number } {
-    return { x: b.x + def.w / 2 - GRID / 2, z: b.y + def.h / 2 - GRID / 2 };
+  static center(b: { x: number; y: number; turn: number }, def: BuildingDef): { x: number; z: number } {
+    const { w, h } = footprint(def, b.turn);
+    return { x: b.x + w / 2 - GRID / 2, z: b.y + h / 2 - GRID / 2 };
   }
 }

@@ -42,6 +42,8 @@ export class InfoSheet {
     if (act === 'close') return this.hooks.close();
     if (act === 'place') { this.placement.confirm(); return; }
     if (act === 'cancel') { this.placement.cancel(); return; }
+    if (act === 'turn') { this.placement.turn(); return; }
+    if (act === 'lay' || act === 'erase') { this.placement.setRemoving(act === 'erase'); this.hooks.sound(true); return; }
     if (this.plot && act === 'expand') {
       const [px, py] = this.plot;
       const ok = g.dispatch({ t: 'expand', x: px, y: py, with: arg as 'token' | 'coins' | 'diamonds' });
@@ -79,21 +81,25 @@ export class InfoSheet {
     const s = this.placement.state!;
     const def = BUILDINGS[s.defId];
     const road = this.placement.paintsRoad;
-    const note = !s.ok ? 'Move to a free, unlocked spot'
+    const note = s.removing ? `${TAP} or drag over the tiles to remove`
+      : !s.ok ? 'Move to a free, unlocked spot'
       : road ? `${TAP} or drag to lay road`
       : !s.linked ? 'No road here yet. It will wait until you connect one'
       : TAP === 'Tap' ? 'Tap the footprint again to place it' : 'Click where it should stand';
+    const mode = (act: string, label: string, on: boolean) => `<button class="btn grow ${on ? 'ring-3 ring-gilt' : ''}" data-act="${act}" aria-pressed="${on}">${label}</button>`;
     return [`
-      <div class="flex items-center gap-3">
-        <img src="${buildingThumb(def.id, this.game.state.era, this.game.state.themes.townhall)}" alt="" class="h-14 w-14 short:h-10 short:w-10" />
+      <div class="flex items-center gap-3 max-[24rem]:gap-2">
+        <img src="${buildingThumb(def.id, this.game.state.era, this.game.state.themes.townhall)}" alt="" class="h-14 w-14 max-[24rem]:hidden short:h-10 short:w-10" />
         <div class="grow min-w-0">
-          <div class="font-display text-lg leading-tight">${s.moving ? 'Move' : ''} ${def.name}</div>
-          <div class="text-sm leading-snug ${s.ok && s.linked ? 'text-mist' : 'text-[#ffb3a6]'}">${note}</div>
+          <div class="font-display text-lg leading-tight">${road ? (s.removing ? 'Remove roads' : 'Lay roads') : `${s.moving ? 'Move ' : ''}${def.name}`}</div>
+          <div class="text-sm leading-snug ${s.removing || (s.ok && s.linked) ? 'text-mist' : 'text-[#ffb3a6]'}">${note}</div>
         </div>
-        ${road ? '<button class="btn btn-gold" data-act="cancel">Done</button>' : `
+        ${road ? `<button class="btn btn-gold" data-act="cancel">Done</button>` : `
           <button class="btn btn-icon" data-act="cancel" aria-label="Cancel">${icons.close}</button>
+          ${this.placement.canTurn ? `<button class="btn btn-icon" data-act="turn" aria-label="Turn" title="Turn (R)">${icons.turn}</button>` : ''}
           <button class="btn btn-gold btn-icon w-14" data-act="place" aria-label="Place here" ${s.ok ? '' : 'disabled'}>${icons.check}</button>`}
-      </div>`, {}];
+      </div>
+      ${road ? `<div class="mt-2.5 flex gap-2">${mode('lay', 'Lay', !s.removing)}${mode('erase', 'Remove', s.removing)}</div>` : ''}`, {}];
   }
 
   // --- Land -------------------------------------------------------------------------

@@ -6,6 +6,7 @@ import type { Model, Slot } from '../assets/MeshKit';
 import { frameTexture } from '../assets/textures';
 import { BIOMES, WATER_Y, heightAt, rockModel, signModel, terrainGeometry, terrainHash, treeModels, tuftModel } from '../assets/terrain';
 import { BuildingManager } from './BuildingManager';
+import { footprint } from './CityGrid';
 import { clock } from './clock';
 import { BUILDINGS, GRID, PLOT } from './data';
 import type { Engine, Stage } from './Engine';
@@ -15,7 +16,7 @@ import { IsoCamera } from './IsoCamera';
 import { Particles } from './Particles';
 import { Townsfolk } from './Townsfolk';
 import { Tweens, easeOutBack } from './Tweens';
-import type { PlacedBuilding } from './types';
+import type { BuildingDef, PlacedBuilding } from './types';
 
 interface Entity { root: THREE.Group; body: THREE.Group; b: PlacedBuilding }
 interface Scatter { x: number; z: number; y: number; s: number; r: number; kind: number; plot: string | null }
@@ -31,6 +32,13 @@ const SMOKE: Record<string, [number, number, number][]> = {
   townhouse: [[-0.62, 2.55, -0.5]],
   hut: [[-0.2, 1.3, -0.2]],
 };
+
+const UP = new THREE.Vector3(0, 1, 0);
+const facing = (turn: number) => (-turn * Math.PI) / 2;
+function cellsOf(b: { x: number; y: number; turn: number }, def: BuildingDef, color: string): [number, number, string][] {
+  const { w, h } = footprint(def, b.turn);
+  return Array.from({ length: w * h }, (_, i) => [b.x + (i % w), b.y + Math.floor(i / w), color]);
+}
 
 /** Renders the city from game state. Holds no rules of its own. */
 export class CityView implements Stage {
@@ -147,7 +155,7 @@ export class CityView implements Stage {
 
   // --- Placement preview -------------------------------------------------------------
 
-  showGhost(defId: string, x: number, y: number, ok: boolean, level = 1): void {
+  showGhost(defId: string, x: number, y: number, turn: number, ok: boolean, level = 1): void {
     const def = BUILDINGS[defId];
     const key = `${defId}:${ok}`;
     if (this.ghostKey !== key) {
@@ -159,11 +167,16 @@ export class CityView implements Stage {
       }
       this.gridLines.visible = true;
     }
-    const c = BuildingManager.center({ x, y }, def);
+    const c = BuildingManager.center({ x, y, turn }, def);
     this.ghost?.position.set(c.x, 0.06, c.z);
-    const cells: [number, number, string][] = [];
-    for (let dy = 0; dy < def.h; dy++) for (let dx = 0; dx < def.w; dx++) cells.push([x + dx, y + dy, ok ? '#5dff62' : '#ff4a38']);
-    this.setMarks(cells);
+    if (this.ghost) this.ghost.rotation.y = facing(turn);
+    this.setMarks(cellsOf({ x, y, turn }, def, ok ? '#5dff62' : '#ff4a38'));
+  }
+
+  /** Marks the tile that would be taken away. */
+  showEraser(x: number, y: number, hit: boolean): void {
+    if (this.ghostKey !== 'eraser') { this.clearGhost(); this.ghostKey = 'eraser'; this.gridLines.visible = true; }
+    this.setMarks([[x, y, hit ? '#ff4a38' : '#ffffff']]);
   }
 
   clearGhost(): void {
@@ -177,10 +190,7 @@ export class CityView implements Stage {
   highlight(b: PlacedBuilding | null): void {
     if (this.ghostKey) return;
     if (!b) return this.setMarks([]);
-    const def = BUILDINGS[b.def];
-    const cells: [number, number, string][] = [];
-    for (let dy = 0; dy < def.h; dy++) for (let dx = 0; dx < def.w; dx++) cells.push([b.x + dx, b.y + dy, '#ffd24a']);
-    this.setMarks(cells);
+    this.setMarks(cellsOf(b, BUILDINGS[b.def], '#ffd24a'));
   }
 
   highlightPlot(px: number, py: number): void {
@@ -317,6 +327,7 @@ export class CityView implements Stage {
   private positionEntity(e: Entity): void {
     const c = BuildingManager.center(e.b, BUILDINGS[e.b.def]);
     e.root.position.set(c.x, 0, c.z);
+    e.root.rotation.y = facing(e.b.turn);
   }
 
   private bounce(e: Entity): void {
@@ -340,8 +351,8 @@ export class CityView implements Stage {
       for (const [px, sy, pz] of SMOKE[e.b.def] ?? []) {
         // Hearths breathe now and then, furnaces without a pause.
         if (!BUILDINGS[e.b.def].supplyMult && Math.random() < 0.45) continue;
-        const [sx, sz] = variantOf(e.b.def, e.b.id) === 1 ? [pz, px] : [px, pz];
-        this.particles.burst({ x: x + sx, y: sy, z: z + sz, count: 1, colors: [BUILDINGS[e.b.def].supplyMult ? '#8f8a84' : '#c9c5bd'], speed: 0.1, up: 0.5, gravity: -0.08, life: 3, size: 0.12, puff: true, spread: 0.05 });
+        const s = new THREE.Vector3(...(variantOf(e.b.def, e.b.id) === 1 ? [pz, sy, px] : [px, sy, pz]) as [number, number, number]).applyAxisAngle(UP, facing(e.b.turn));
+        this.particles.burst({ x: x + s.x, y: sy, z: z + s.z, count: 1, colors: [BUILDINGS[e.b.def].supplyMult ? '#8f8a84' : '#c9c5bd'], speed: 0.1, up: 0.5, gravity: -0.08, life: 3, size: 0.12, puff: true, spread: 0.05 });
       }
     }
   }
@@ -369,7 +380,7 @@ export class CityView implements Stage {
       open: (x, y) => grid.isUnlocked(x, y),
       buildings: state.buildings.filter((b) => b.def !== 'road').map((b) => {
         const def = BUILDINGS[b.def];
-        return { x: b.x, y: b.y, w: def.w, h: def.h, wear: def.category === 'culture' ? 0.62 : 1 };
+        return { x: b.x, y: b.y, ...footprint(def, b.turn), wear: def.category === 'culture' ? 0.62 : 1 };
       }),
       roads: paths.map((b) => ({ x: b.x, y: b.y, links: DIRS.filter(([dx, dy]) => { const near = grid.at(b.x + dx, b.y + dy); return near?.def === 'road' || (state.era > 0 && near?.def === 'townhall'); }) })),
     });

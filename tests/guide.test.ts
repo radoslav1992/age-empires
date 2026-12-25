@@ -34,7 +34,7 @@ class Newcomer {
 
   private hold(defId: string, x: number, y: number): void {
     const { grid, roads } = this.game, def = BUILDINGS[defId];
-    this.screen.placing = { defId, x, y, ok: grid.canPlace(def, x, y), linked: !def.needsRoad || roads.wouldConnect(def, x, y), moving: null };
+    this.screen.placing = { defId, x, y, ok: grid.canPlace(def, x, y), linked: !def.needsRoad || roads.wouldConnect(def, x, y), moving: null, turn: 0, removing: false };
   }
 
   /** Follows one step, then lets a second pass. Returns false when the guide has nothing to say. */
@@ -217,7 +217,7 @@ describe('the guide', () => {
     const step = (change: Partial<Screen>) => { Object.assign(screen, { dialog: null, menu: null, placing: null, building: null }, change); return p.look()?.spot ?? null; };
     expect(step({ menu: 'culture' })).toEqual({ act: 'close' });
     expect(step({ dialog: 'map' })).toEqual({ act: 'close' });
-    expect(step({ placing: { defId: 'hut', x: 4, y: 4, ok: true, linked: false, moving: null } })).toEqual({ act: 'cancel' });
+    expect(step({ placing: { defId: 'hut', x: 4, y: 4, ok: true, linked: false, moving: null, turn: 0, removing: false } })).toEqual({ act: 'cancel' });
     expect(step({ dialog: 'other' }), 'the shop is none of its business').toBeNull();
     expect(step({})).toEqual({ act: 'research' });
   });

@@ -19,7 +19,7 @@ export function createNewState(now: number): GameState {
   let id = 1;
   const make = (def: string, x: number, y: number, readyMs = 0): PlacedBuilding => ({
     id: id++, def, x, y, startedAt: now, finishAt: now, built: true,
-    progress: readyMs, anchor: now, recipe: null, level: 1, queue: [], raising: null,
+    progress: readyMs, anchor: now, recipe: null, level: 1, queue: [], raising: null, turn: 0,
   });
 
   // A tiny Stone Age settlement: hall, a short path, one hut that is ready to harvest.
@@ -58,7 +58,7 @@ export function upgradeState(data: GameState): GameState {
     ...base, ...data,
     version: SAVE_VERSION,
     quest,
-    buildings: data.buildings.filter((b) => BUILDINGS[b.def]).map((b) => ({ ...b, raising: b.raising ?? null })),
+    buildings: data.buildings.filter((b) => BUILDINGS[b.def]).map((b) => ({ ...b, raising: b.raising ?? null, turn: b.turn ?? 0 })),
     army: { ...base.army, ...data.army },
     stats: { ...base.stats, ...data.stats },
     themes: { ...base.themes, ...data.themes },

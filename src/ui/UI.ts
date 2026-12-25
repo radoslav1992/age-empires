@@ -71,7 +71,7 @@ export class UI {
     this.overlay = new WorldOverlay(root, game, view);
     this.hud = new Hud(root, game, (a) => this.action(a));
     this.quests = new QuestAdvisor(root, game, () => audio.play('coin'), this.tips);
-    this.drawer = new BuildDrawer(root, game, (id) => this.beginPlacement(id), () => this.layout());
+    this.drawer = new BuildDrawer(root, game, (id) => this.beginPlacement(id), () => placement.beginErase(this.middle()), () => this.layout());
     this.sheet = new InfoSheet(root, game, placement, {
       close: () => this.select(null),
       move: (b) => { this.select(null); placement.beginMove(b); },
@@ -251,6 +251,7 @@ export class UI {
   }
 
   private key(e: KeyboardEvent): void {
+    if (e.key.toLowerCase() === 'r' && !e.ctrlKey && !e.metaKey && !e.altKey && this.d.placement.state) this.d.placement.turn();
     if (e.key !== 'Escape') return;
     const open = [this.notice, this.account, this.share, this.shop, this.campaign, this.tech].find((m) => m.isOpen);
     if (open) { if (open.canDismiss) open.close(); } else if (this.d.placement.state) this.d.placement.cancel();
@@ -260,10 +261,15 @@ export class UI {
 
   // --- City selection ---------------------------------------------------------------------
 
+  /** The cell in the middle of the part of the screen that panels leave free. */
+  private middle(): { x: number; y: number } {
+    const { engine, view } = this.d;
+    return view.cellAt(engine.width / 2, engine.height * 0.45);
+  }
+
   private beginPlacement(id: string): void {
-    const { engine, view, placement } = this.d;
-    const c = view.cellAt(engine.width / 2, engine.height * 0.45);
-    placement.begin(id, c);
+    const { view, placement } = this.d;
+    placement.begin(id, this.middle());
     const s = placement.state;
     if (s) view.iso.focusOn(s.x - 9, s.y - 9);
   }

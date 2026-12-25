@@ -1,4 +1,4 @@
-import { CityGrid } from './CityGrid';
+import { CityGrid, footprint } from './CityGrid';
 import { BUILDINGS, PROVINCES, TECHS, UNIT_IDS, UNITS } from './data';
 import type { Game } from './Game';
 import type { PlacementState } from './Placement';
@@ -115,6 +115,7 @@ export class Guide {
     const cell = this.nextRoad(to);
     if (!cell) return to ? this.world({ text: 'No road can reach this. Tap it and choose Move', spot: { building: to } }) : { text: 'There is no room for a road. Sell or move something', spot: null };
     if (this.screen.placing?.defId !== 'road') return this.build('road', Infinity);
+    if (this.screen.placing.removing) return { text: 'Switch to laying road', spot: { act: 'lay' } };
     return { text: to ? `Tap here to bring the road to your ${BUILDINGS[to.def].name}` : 'Tap here to lay road. You can also drag', spot: { cell } };
   }
 
@@ -246,8 +247,8 @@ export class Guide {
       const end = ends.find((c) => c.straight) ?? ends[0];
       if (end) return [end.x, end.y];
     }
-    const def = to && BUILDINGS[to.def];
-    const goal = new Set(def ? CityGrid.perimeter(to.x, to.y, def.w, def.h).map(String) : []);
+    const ground = to && footprint(BUILDINGS[to.def], to.turn);
+    const goal = new Set(to ? CityGrid.perimeter(to.x, to.y, ground!.w, ground!.h).map(String) : []);
     const seen = new Set<string>();
     // `first` is the first cell on the way that still needs paving.
     const queue: { x: number; y: number; first: [number, number] | null }[] = [];

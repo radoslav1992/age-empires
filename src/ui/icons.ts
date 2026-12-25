@@ -28,6 +28,7 @@ export const icons = {
   check: svg('<path d="M4.500 12.500l5 5L19.500 7" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" fill="none"/>'),
   lock: svg('<path d="M7.500 11V8a4.500 4.500 0 0 1 9 0v3" stroke="#a5c0b8" stroke-width="2.200" fill="none"/><rect x="5" y="10.500" width="14" height="10" rx="2" fill="#a5c0b8"/>'),
   move: svg('<path d="M12 2l3.500 4h-2.200v4.700H18V8.500l4 3.500-4 3.500v-2.200h-4.700V18h2.200L12 22l-3.500-4h2.200v-4.700H6v2.200L2 12l4-3.500v2.200h4.700V6H8.500z" fill="currentColor"/>'),
+  turn: svg('<path d="M19 12a7 7 0 1 1-2.300-5.200" fill="none" stroke="currentColor" stroke-width="2.600" stroke-linecap="round"/><path d="M20.500 2.500v6.500H14z" fill="currentColor"/>'),
   flag: svg('<path d="M5 2v20" stroke="#8b5c36" stroke-width="2.200" stroke-linecap="round"/><path d="M6 3h13l-3 4.500 3 4.500H6z" fill="#f4b73b"/>'),
 };
 export type IconName = keyof typeof icons;

@@ -19,7 +19,7 @@ export class BuildDrawer {
   private tab: Category = 'residential';
   private list: HTMLElement;
 
-  constructor(parent: HTMLElement, private game: Game, private onPick: (id: string) => void, private onClose: () => void) {
+  constructor(parent: HTMLElement, private game: Game, private onPick: (id: string) => void, private onErase: () => void, private onClose: () => void) {
     this.root = el(`
       <section class="absolute inset-x-0 bottom-0 z-20 hidden pointer-events-auto" aria-label="Build menu">
         <div class="panel mx-auto max-w-5xl rounded-b-none pt-3">
@@ -36,6 +36,7 @@ export class BuildDrawer {
       if (act === 'close') this.close();
       if (act === 'tab') { this.tab = arg as Category; this.render(); this.list.scrollLeft = 0; }
       if (act === 'pick') { this.close(); this.onPick(arg); }
+      if (act === 'eraser') { this.close(); this.onErase(); }
     });
     parent.append(this.root);
   }
@@ -63,7 +64,19 @@ export class BuildDrawer {
     // Current era first, then premium, older eras, and finally what is still locked.
     const rank = (d: BuildingDef) => (!this.game.buildings.isUnlocked(d) ? 10 + d.era : d.premium ? 3 : era - d.era);
     const defs = BUILDING_LIST.filter((d) => d.category === this.tab).sort((a, b) => rank(a) - rank(b));
-    this.list.innerHTML = defs.map((d) => this.card(d)).join('');
+    this.list.innerHTML = defs.map((d) => this.card(d)).join('') + (this.tab === 'road' ? this.eraser() : '');
+  }
+
+  private eraser(): string {
+    const none = !this.game.state.buildings.some((b) => b.def === 'road');
+    return `
+      <button class="btn w-44 shrink-0 disabled:opacity-75 flex-col items-stretch justify-start gap-1 p-2.5 text-left short:w-60" data-act="eraser" ${none ? 'disabled' : ''}>
+        <span class="flex flex-col short:flex-row short:gap-2">
+          <span class="relative niche mx-auto h-24 w-24 short:mx-0 short:h-16 short:w-16"><img src="${buildingThumb('road', this.game.state.era)}" alt="" class="opacity-60 grayscale" /><span class="absolute inset-0 grid place-items-center text-4xl text-[#ff5a45] short:text-2xl">${icons.close}</span></span>
+          <span class="grow"><span class="block">Remove roads</span><span class="mt-1 block text-sm font-normal leading-snug">Drag across the tiles you want gone</span></span>
+        </span>
+        <span class="mt-auto border-t border-white/15 pt-1.5 text-sm font-normal text-mist">Gives back half the gold</span>
+      </button>`;
   }
 
   private card(d: BuildingDef): string {

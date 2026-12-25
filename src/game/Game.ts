@@ -86,7 +86,7 @@ export class Game {
       const b = gone.get(n.id);
       if (!b || b.def !== n.def) { added.push(n); return n; }
       gone.delete(n.id);
-      if (b.x !== n.x || b.y !== n.y) moved.push(b);
+      if (b.x !== n.x || b.y !== n.y || b.turn !== n.turn) moved.push(b);
       if (b.built !== n.built || b.level !== n.level || b.raising !== n.raising) rebuilt.push(b);
       return Object.assign(b, n);
     });
@@ -133,8 +133,8 @@ export class Game {
     return sum;
   }
 
-  place(def: string, x: number, y: number): boolean {
-    if (!this.buildings.place(def, x, y)) return false;
+  place(def: string, x: number, y: number, turn = 0): boolean {
+    if (!this.buildings.place(def, x, y, turn)) return false;
     if (def === 'road') this.state.stats.roads++;
     return true;
   }

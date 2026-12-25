@@ -51,6 +51,18 @@ describe('playing', () => {
     expect(r.state).toMatchObject({ supplies: 4880, diamonds: state.diamonds - 1, stats: { hurried: 1 } });
   });
 
+  it('turns buildings, but only by quarters', async () => {
+    const p = s.newPlayer();
+    const { state } = await p.open();
+    const hut = state.buildings.find((b) => b.def === 'hut')!;
+    const r = await p.act({ t: 'move', id: hut.id, x: hut.x, y: hut.y, turn: 3 });
+    expect(r.state.buildings.find((b) => b.id === hut.id)!.turn).toBe(3);
+    for (const turn of [4, -1, 1.5, '1']) {
+      const odd = await p.act({ t: 'move', id: hut.id, x: hut.x, y: hut.y, turn: turn as number });
+      expect(odd.state.buildings.find((b) => b.id === hut.id)!.turn, `turn ${turn}`).toBe(3);
+    }
+  });
+
   it('hands out the daily gift once', async () => {
     const p = s.newPlayer();
     const { state } = await p.open();

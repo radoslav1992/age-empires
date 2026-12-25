@@ -1,5 +1,5 @@
 import { BUILDINGS, GRID } from './data';
-import { CityGrid } from './CityGrid';
+import { CityGrid, footprint } from './CityGrid';
 import type { BuildingDef, GameState, PlacedBuilding } from './types';
 
 /** Breadth-first search from the Town Hall across road tiles. */
@@ -34,13 +34,14 @@ export class RoadGraph {
     return x >= 0 && y >= 0 && x < GRID && y < GRID && this.linked.has(y * GRID + x);
   }
 
-  wouldConnect(def: BuildingDef, x: number, y: number): boolean {
-    return CityGrid.perimeter(x, y, def.w, def.h).some(([cx, cy]) => this.isLinkedRoad(cx, cy));
+  wouldConnect(def: BuildingDef, x: number, y: number, turn = 0): boolean {
+    const { w, h } = footprint(def, turn);
+    return CityGrid.perimeter(x, y, w, h).some(([cx, cy]) => this.isLinkedRoad(cx, cy));
   }
 
   isConnected(b: PlacedBuilding): boolean {
     const def = BUILDINGS[b.def];
     if (b.def === 'road') return this.isLinkedRoad(b.x, b.y);
-    return !def.needsRoad || this.wouldConnect(def, b.x, b.y);
+    return !def.needsRoad || this.wouldConnect(def, b.x, b.y, b.turn);
   }
 }

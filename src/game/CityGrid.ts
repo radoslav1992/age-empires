@@ -2,6 +2,9 @@ import { BUILDINGS, GRID, PLOT, PLOTS } from './data';
 import { plotKey } from './GameState';
 import type { BuildingDef, GameState, PlacedBuilding } from './types';
 
+/** The ground a building covers once it has been turned. */
+export const footprint = (def: BuildingDef, turn = 0): { w: number; h: number } => (turn % 2 ? { w: def.h, h: def.w } : { w: def.w, h: def.h });
+
 /** Tracks which cells are unlocked and which building occupies each one. */
 export class CityGrid {
   private cells: (PlacedBuilding | null)[] = new Array(GRID * GRID).fill(null);
@@ -34,9 +37,10 @@ export class CityGrid {
     return !b || b.id === ignoreId;
   }
 
-  canPlace(def: BuildingDef, x: number, y: number, ignoreId?: number): boolean {
-    for (let dy = 0; dy < def.h; dy++)
-      for (let dx = 0; dx < def.w; dx++) if (!this.isFree(x + dx, y + dy, ignoreId)) return false;
+  canPlace(def: BuildingDef, x: number, y: number, turn = 0, ignoreId?: number): boolean {
+    const { w, h } = footprint(def, turn);
+    for (let dy = 0; dy < h; dy++)
+      for (let dx = 0; dx < w; dx++) if (!this.isFree(x + dx, y + dy, ignoreId)) return false;
     return true;
   }
 
@@ -78,7 +82,7 @@ export class CityGrid {
   }
 
   private fill(b: PlacedBuilding, value: PlacedBuilding | null): void {
-    const def = BUILDINGS[b.def];
-    for (let dy = 0; dy < def.h; dy++) for (let dx = 0; dx < def.w; dx++) this.cells[(b.y + dy) * GRID + b.x + dx] = value;
+    const { w, h } = footprint(BUILDINGS[b.def], b.turn);
+    for (let dy = 0; dy < h; dy++) for (let dx = 0; dx < w; dx++) this.cells[(b.y + dy) * GRID + b.x + dx] = value;
   }
 }

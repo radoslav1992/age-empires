@@ -48,7 +48,7 @@ function rich(): { state: GameState; game: Game; put(def: string, x: number, y: 
   // One long road through the starting land.
   s.buildings = s.buildings.filter((b) => b.def === 'townhall');
   const hall = s.buildings[0], y = hall.y + BUILDINGS.townhall.h;
-  const blank = { startedAt: START, finishAt: START, built: true, progress: 0, anchor: null, recipe: null, level: 1, queue: [], raising: null };
+  const blank = { startedAt: START, finishAt: START, built: true, progress: 0, anchor: null, recipe: null, level: 1, queue: [], raising: null, turn: 0 };
   for (let x = 4; x < 16; x++) s.buildings.push({ id: s.nextId++, def: 'road', x, y, ...blank });
   const g = at(s, START);
   return {
@@ -114,6 +114,33 @@ describe('upgrading in place', () => {
     expect(g.buildings.upgradeOf(totem)).toBeNull();
     s.techs = { olives: { rp: 1, done: true } };
     expect(g.buildings.upgradeOf(totem)!.def.id).toBe('olive');
+  });
+});
+
+describe('turning a building', () => {
+  it('swaps the sides of its footprint', () => {
+    const { state: s, game: g, put } = rich();
+    const forge = put('smithy', 4, 1), y = forge.y;
+    const covers = () => [0, 1, 2].flatMap((dy) => [0, 1, 2].filter((dx) => g.grid.at(4 + dx, y + dy) === forge).map((dx) => `${dx}${dy}`));
+    expect(covers()).toEqual(['00', '10', '20', '01', '11', '21']);
+    expect(g.dispatch({ t: 'move', id: forge.id, x: 4, y, turn: 1 }, START)).toBe(true);
+    expect(covers()).toEqual(['00', '10', '01', '11', '02', '12']);
+    expect(g.roads.isConnected(forge)).toBe(true);
+    expect(g.dispatch({ t: 'move', id: forge.id, x: 4, y }, START), 'keeps its side').toBe(true);
+    expect(forge.turn).toBe(1);
+    // The ground it gave up is free again, and the ground it took is not.
+    expect(g.dispatch({ t: 'place', def: 'totem', x: 6, y }, START)).toBe(true);
+    expect(g.dispatch({ t: 'place', def: 'totem', x: 4, y: y + 2 }, START)).toBe(false);
+    expect(g.dispatch({ t: 'move', id: forge.id, x: 4, y, turn: 2 }, START), 'the totem is in the way').toBe(false);
+    expect(digest(structuredClone(at(structuredClone(s), START).state))).toBe(digest(s));
+  });
+
+  it('decides which roads it touches', () => {
+    const { game: g, put } = rich();
+    const near = put('smithy', 4, 1).y;
+    // One cell short of the road, unless its long side points that way.
+    expect(g.roads.wouldConnect(BUILDINGS.smithy, 10, near - 4, 0)).toBe(false);
+    expect(g.roads.wouldConnect(BUILDINGS.smithy, 10, near - 4, 1)).toBe(true);
   });
 });
 
