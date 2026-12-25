@@ -16,12 +16,14 @@ import { ApiError } from '../services/api';
 import type { User } from '../services/user';
 import type { CityLink } from '../services/CityLink';
 import type { StoreService } from '../services/StoreService';
+import type { FriendNews, Helped } from '../services/friends';
 import { INVITE_DIAMONDS } from '../services/share';
 import { AccountModal, type AccountHooks } from './AccountModal';
 import { BattleUI } from './BattleUI';
 import { BuildDrawer } from './BuildDrawer';
 import { CampaignModal } from './CampaignModal';
-import { costHtml, el, fmtTime, onAct, onScreen, rewardHtml } from './dom';
+import { costHtml, el, esc, fmtTime, onAct, onScreen, rewardHtml } from './dom';
+import { FriendsModal } from './FriendsModal';
 import { Hud, type HudAction } from './Hud';
 import { InfoSheet } from './InfoSheet';
 import { Modal } from './Modal';
@@ -38,6 +40,7 @@ export interface UIDeps {
   placement: Placement; audio: AudioEngine; link: CityLink; store: StoreService; user: User; mail: boolean; account: AccountHooks;
   /** Diamonds from invited friends, already in the city. */
   gift: number;
+  news: FriendNews;
 }
 
 const TIPS = 'aoe.tips';
@@ -54,6 +57,7 @@ export class UI {
   private shop: ShopModal;
   private account: AccountModal;
   private share: ShareModal;
+  private friends: FriendsModal;
   private notice: Modal;
   /** Notices waiting for the one on screen to be closed. */
   private waiting: (() => void)[] = [];
@@ -84,6 +88,10 @@ export class UI {
     });
     this.account = new AccountModal(root, game, d.user, d.mail, d.account);
     this.share = new ShareModal(root, game, d.engine, d.user);
+    this.friends = new FriendsModal(root, game, d.link, d.user, audio, {
+      share: () => this.share.open(), account: () => this.account.open(), waiting: (n) => this.hud.badge('friends', n > 0),
+    });
+    this.hud.badge('friends', d.news.waiting > 0);
     this.notice = new Modal(root, 'Notice', 'max-w-md');
     this.notice.onClose = () => this.waiting.shift()?.();
     onAct(this.notice.body, (act) => {
@@ -119,6 +127,7 @@ export class UI {
     // The page was closed during a battle.
     if (game.state.battle) game.dispatch({ t: 'battle', moves: null });
     else if (game.offline) this.waiting.push(() => this.welcomeBack());
+    else if (d.news.helped) this.waiting.push(() => this.showNotice('Your friends were here', this.helpedHtml(d.news.helped), 'Enter the city'));
     if (d.gift) this.waiting.push(() => this.friendNotice(d.gift));
     if (game.daily.isReady()) this.waiting.push(() => this.dailyNotice());
   }
@@ -222,7 +231,7 @@ export class UI {
 
   private screen(): Screen {
     const { placement } = this.d;
-    const other = [this.notice, this.account, this.share, this.shop].some((m) => m.isOpen);
+    const other = [this.notice, this.account, this.share, this.friends, this.shop].some((m) => m.isOpen);
     return {
       dialog: other ? 'other' : this.campaign.isOpen ? 'map' : this.tech.isOpen ? 'research' : null,
       sector: this.campaign.isOpen ? this.campaign.sector : null,
@@ -241,6 +250,7 @@ export class UI {
     else if (a === 'diamonds') this.shop.open('diamonds');
     else if (a === 'account') this.account.open();
     else if (a === 'share') this.share.open();
+    else if (a === 'friends') this.friends.open();
     else if (a === 'gift') this.dailyNotice();
     else if (a === 'sound') this.hud.showSounds(!this.hud.soundsOpen);
     else if (a === 'effects' || a === 'music') {
@@ -259,7 +269,7 @@ export class UI {
   private key(e: KeyboardEvent): void {
     if (e.key.toLowerCase() === 'r' && !e.ctrlKey && !e.metaKey && !e.altKey && this.d.placement.state) this.d.placement.turn();
     if (e.key !== 'Escape') return;
-    const open = [this.notice, this.account, this.share, this.shop, this.campaign, this.tech].find((m) => m.isOpen);
+    const open = [this.notice, this.account, this.share, this.friends, this.shop, this.campaign, this.tech].find((m) => m.isOpen);
     if (this.hud.soundsOpen) this.hud.showSounds(false);
     else if (open) { if (open.canDismiss) open.close(); } else if (this.d.placement.state) this.d.placement.cancel();
     else if (this.drawer.isOpen) this.drawer.close();
@@ -375,7 +385,9 @@ export class UI {
 
   private toast(text: string, tone: 'good' | 'bad' | 'info'): void {
     const color = tone === 'bad' ? '#842a1d' : tone === 'good' ? '#3f6b22' : 'var(--color-abyss)';
-    const n = el(`<div class="rounded-lg px-4 py-2.5 text-center font-semibold" style="background:${color};box-shadow:0 4px 14px rgb(8 26 32 / .4);animation:rise .18s ease-out">${text}</div>`);
+    const n = el(`<div class="rounded-lg px-4 py-2.5 text-center font-semibold" style="background:${color};box-shadow:0 4px 14px rgb(8 26 32 / .4);animation:rise .18s ease-out"></div>`);
+    // Can contain names other players chose.
+    n.textContent = text;
     while (this.toasts.children.length > 1) this.toasts.firstElementChild!.remove();
     this.toasts.append(n);
     window.setTimeout(() => n.remove(), 2600);
@@ -405,7 +417,7 @@ export class UI {
     this.showNotice(`Welcome to the ${ERAS[era].name}`, `
       <img src="${buildingThumb('townhall', era, game.state.themes.townhall)}" alt="" class="mx-auto h-40 w-40 max-sm:h-28 max-sm:w-28 short:hidden" />
       <p class="text-center">Your Town Hall is now a ${ERAS[era].townHall}. New this age:</p>
-      <div class="mt-2 grid grid-cols-4 gap-2 text-center text-xs">${art.map(([src, name]) => `<div><img src="${src}" alt="" class="mx-auto h-16 w-16" />${name}</div>`).join('')}</div>
+      <div class="mt-2 flex flex-wrap justify-center gap-2 text-center text-xs">${art.map(([src, name]) => `<div class="w-22"><img src="${src}" alt="" class="mx-auto h-16 w-16" />${name}</div>`).join('')}</div>
       <p class="mt-3 text-center text-sm text-mist">Older buildings can be upgraded where they stand. Select one to see what it can become.</p>`, 'Continue building', '',
     this.d.user.guest ? '<p class="mt-4 text-center text-sm">You are playing as a guest, so this city is only in this browser.</p><button class="btn mt-2 w-full" data-act="account">Create an account to keep it</button>' : '');
   }
@@ -416,7 +428,15 @@ export class UI {
       <p>You were away for ${fmtTime(o.awayMs)}.${o.raised.map((b) => ` The ${BUILDINGS[b.def].name} now stands at level ${b.level}.`).join('')}</p>
       ${o.coins + o.supplies ? `<p class="mt-2">Your people kept working and set this aside:</p>
       <div class="mt-3 flex gap-5 text-xl">${costHtml({ coins: o.coins, supplies: o.supplies })}</div>
-      <p class="mt-3 text-sm text-mist">Drag across the floating icons to harvest it.</p>` : ''}`, 'Enter the city');
+      <p class="mt-3 text-sm text-mist">Drag across the floating icons to harvest it.</p>` : ''}${this.helpedHtml(this.d.news.helped)}`, 'Enter the city');
+  }
+
+  /** Who lent a hand since the last visit. */
+  private helpedHtml(h: Helped | null): string {
+    if (!h) return '';
+    const names = h.names.filter((n) => n !== null).map(esc), n = h.names.length;
+    const who = !names.length ? (n === 1 ? 'A friend' : `${n} friends`) : n === 1 ? names[0] : n === 2 && names.length === 2 ? names.join(' and ') : `${names[0]} and ${n - 1} more`;
+    return `<p class="mt-4 first:mt-0">${who} lent your city a hand and brought:</p><div class="mt-3 flex gap-5 text-xl">${costHtml({ coins: h.coins, supplies: h.supplies })}</div>`;
   }
 
   private friendNotice(diamonds: number): void {

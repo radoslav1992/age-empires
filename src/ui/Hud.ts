@@ -6,7 +6,7 @@ import { icons, type IconName } from './icons';
 /** Bars that show how full the store of research points is. */
 const PIPS = 10;
 
-export type HudAction = 'build' | 'research' | 'map' | 'harvest' | 'shop' | 'account' | 'sound' | 'effects' | 'music' | 'diamonds' | 'hall' | 'share' | 'gift';
+export type HudAction = 'build' | 'research' | 'map' | 'harvest' | 'shop' | 'account' | 'sound' | 'effects' | 'music' | 'diamonds' | 'hall' | 'share' | 'friends' | 'gift';
 
 /** Resource lintel along the top and the action bar along the bottom. */
 export class Hud {
@@ -69,6 +69,7 @@ export class Hud {
     this.side = el(`
       <div class="side absolute z-10 flex flex-col gap-3 pointer-events-auto">
         <button class="btn btn-icon text-2xl" data-act="share" title="Share your city" aria-label="Share your city">${icons.share}</button>
+        <button class="btn btn-icon relative text-2xl" data-act="friends" title="Friends and rankings" aria-label="Friends and rankings">${icons.friends}</button>
         <button class="btn btn-gold btn-icon pulse-hint hidden text-2xl" data-act="gift" title="Daily gift" aria-label="Collect the daily gift">${icons.gift}</button>
       </div>`);
 
@@ -109,7 +110,7 @@ export class Hud {
   giftReady(v: boolean): void { this.side.querySelector('[data-act=gift]')!.classList.toggle('hidden', !v); }
 
   badge(act: HudAction, on: boolean): void {
-    const b = this.bottom.querySelector(`[data-act=${act}]`)!;
+    const b = (this.bottom.querySelector(`[data-act=${act}]`) ?? this.side.querySelector(`[data-act=${act}]`))!;
     const dot = b.querySelector('.badge');
     if (on && !dot) b.append(el('<span class="badge"></span>'));
     if (!on) dot?.remove();

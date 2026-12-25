@@ -4,6 +4,7 @@ import { clock } from '../src/game/clock';
 import { BUILDING_LIST, BUILDINGS, DAILY_GIFTS, ERAS, PROVINCES, QUESTS, raiders, TECHS, UNIT_IDS, UNITS, WONDER, wonderStep } from '../src/game/data';
 import { Game } from '../src/game/Game';
 import { createNewState, upgradeState } from '../src/game/GameState';
+import { cityScore } from '../src/game/score';
 import type { GameState, PlacedBuilding } from '../src/game/types';
 import { publicCity, visitorState } from '../src/services/share';
 
@@ -292,6 +293,18 @@ describe('battles', () => {
       return digest(city);
     });
     expect(results[0]).toBe(results[1]);
+  });
+});
+
+describe('points', () => {
+  it('grow with what is built up, and never with gold', () => {
+    const { state: s, game: g, put } = rich();
+    const before = cityScore(s);
+    expect(before).toBe(g.resources.population().total + PROVINCES.length * 100 + TECHS.length * 50);
+    put('merchant', 4, 1); put('cathedral', 6, 1, { level: 4 });
+    expect(cityScore(s)).toBe(g.resources.population().total + PROVINCES.length * 100 + TECHS.length * 50 + 400);
+    s.coins = 0;
+    expect(cityScore(s)).toBeGreaterThan(before);
   });
 });
 

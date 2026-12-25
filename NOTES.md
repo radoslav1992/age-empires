@@ -11,7 +11,9 @@
 - **Buildings:** `MeshKit` cuts large faces up and bakes soft contact shading into the vertices. Homes come in three variants, chosen by building number.
 - **Ground:** grass, dirt, sand, rock and roads are blended in the shader. A small plan of the city tells it where people walk, so the grass wears away around buildings and roads.
 - **People** on the roads are decoration. They never touch the rules or the saved city, and stay away when the device asks for reduced motion.
-- **Interface:** `theme.ts` builds panels and buttons from the same surfaces, one material per age: timber, painted plaster, ironstone. Text on all three was checked for contrast.
+- **Interface:** `theme.ts` builds panels and buttons from the same surfaces, one material per age: timber, painted plaster, ironstone, claret velvet. Text on all four was checked for contrast.
+- **Turned buildings** show their back walls, so those have windows too.
+- **Music** is composed while it plays (`src/audio/Music.ts`): short motifs that repeat and vary, with instruments that change by age, and a march for battles. Pieces are separated by 9 to 23 seconds of quiet. It has its own switch next to the one for sounds and stops while the page is hidden. Pitch, rhythm and loudness were measured on recordings, but nobody has judged it by ear yet.
 - **Campaign maps** are painted once, when a map is first opened (`atlas.ts`).
 
 ## Assumptions
@@ -19,15 +21,17 @@
 - **Production repeats** the chosen timer until changed. Each building banks up to 20 finished cycles, online or offline, then waits to be harvested. This is what caps offline income.
 - **Roads:** a building must touch a road that leads to the Town Hall. Touching the hall itself does not count. 1x1 decorations and the Golden Garden need no road. Cutting a road pauses production and keeps its progress.
 - **Happiness** = culture points / total population. Reaching 120% gives +20% gold and supplies. Low happiness has no penalty.
+- **Roads and turning:** dragging with the remove tool takes up roads. Any building can be turned while it is placed or moved. One with unequal sides then swaps width and depth.
+- **Four ages:** Stone, Bronze, Iron and Renaissance. The Renaissance (save version 4) brings merchant houses, windmills, the Star Fort, the Playhouse and Musketeers, with provinces on a third map, the New World. A player who never stops needs about an hour and a half to reach it, and World's End takes over two hours.
 - **Research points** regenerate one per minute up to 10. Points from quests and battles may exceed 10.
 - **Land:** the 20x20 valley is 25 plots of 4x4, nine unlocked at the start. Expansions need to border the city and cost a free token, gold and supplies (rising), or 60 diamonds.
-- **Unit counters** form a cycle: Clubmen > Archers > Spearmen > Heavy Infantry > Clubmen. Lost units are gone, survivors heal. A battle past 40 rounds goes to the defender.
+- **Unit counters** form a cycle: Clubmen > Archers > Spearmen > Heavy Infantry > Clubmen. Musketeers stand outside it: nothing counters them, but shots do less harm to units in a forest. Lost units are gone, survivors heal. A battle past 40 rounds goes to the defender.
 - **After the continent:** six harder provinces across the sea open once High Citadel falls. Taking Crown Isle opens the Raider Isles, which are never conquered: raiders come back with one of three armies, growing for the first twelve wins.
-- **Quests** run from the first harvest to twenty wonder levels, 37 in all. The first 12 introduce the game. Then royal decrees repeat without end: harvest, train, beat the raiders. Quests that ask for something the city already has can be claimed at once; decrees always count from when they start.
+- **Quests** run from the first harvest to twenty wonder levels, 49 in all. The first 12 introduce the game. Then royal decrees repeat without end: harvest, train, beat the raiders. Quests that ask for something the city already has can be claimed at once; decrees always count from when they start.
 - **The suggested army** favours the strongest units and weighs counters against the share of defenders they work on.
 - **Fonts** are system fonts, in keeping with zero external assets.
 - **Starting diamonds:** 60, so the diamond features can be tried without the store.
-- **Great Wonders** are the long-term use for gold. There are four: the Sun Obelisk (gold, supplies and happiness), the Great Library (research speed and storage), the Grand Arena (attack) and the Great Lighthouse (rounds stored while away). The last three need the plans held by Cedar Pass, High Citadel and Gull Harbour. Each has ten levels. Levels 2 to 5 take minutes; 6 to 10 take between 30 minutes and 12 hours, cost steeply more and also need 10 research points. In a simulation of a player who visits three times a day for 12 minutes, all four reached level 10 after about 12 days.
+- **Great Wonders** are the long-term use for gold. There are five: the Sun Obelisk (gold, supplies and happiness), the Great Library (research speed and storage), the Grand Arena (attack), the Great Lighthouse (rounds stored while away) and the Grand Cathedral (extra workers who need no homes). The cathedral needs Architecture, a Renaissance technology. The library, the arena and the lighthouse need the plans held by Cedar Pass, High Citadel and Gull Harbour. Each has ten levels. Levels 2 to 5 take minutes; 6 to 10 take between 30 minutes and 12 hours, cost steeply more and also need 10 research points. In a simulation of a player who visits three times a day for 12 minutes, the first four reached level 10 after about 12 days. This was measured before the Renaissance was added.
 - **Upgrading in place:** homes, forges and decorations can become the best later version that fits the same ground and has been learnt. The price is the new building's price less half of the old one's, so it is never cheaper or dearer than selling and building again. The old building keeps working until the new one is ready. Its new workers are needed from the start.
 - **While something is being raised** it cannot be sold. It can be moved, and diamonds finish it at the usual rate.
 - **Daily gift:** one a day, seven steps, then the week begins again. A missed day starts it over. Days change at midnight UTC, and the first gift is ready the day after the city is founded. Amounts grow with the age.
@@ -69,6 +73,15 @@
 - **Installing:** the manifest and icons let phones add the game to the home screen. There is no offline mode, because playing needs the server.
 - **Security headers** are in `public/_headers`. The content security policy only allows this site's own files. If you switch on Cloudflare Web Analytics, add `https://static.cloudflareinsights.com` to `script-src` and `https://cloudflareinsights.com` to `connect-src`, and mention it on the privacy page.
 
+## Friends and rankings
+- **Becoming friends** takes one side: whoever has a link to a city can add its owner, and starting from an invitation does it too. The other side sees a "New" mark in the list. Either side can end it while visiting the other's city. Up to 50 friends each.
+- **Friends can visit each other** at `/f/<id>`, even after the link was switched off. They see what any visitor sees, plus points.
+- **Helping** is once a day (UTC) per friend. The helper is paid at once; the owner receives their share and a notice when they next open the game. Each side gets 30 gold and 20 supplies times the daily scale of its own age, so helping never moves goods from one city to another. Help waits up to seven days.
+- **Points** (`src/game/score.ts`) count what has been built up: residents, technologies, sectors and wonder levels. Spending gold never costs any. The server calculates them when a city is saved.
+- **The world ranking** is off until a player with an account switches it on, because it shows their ruler name to everyone. It lists the best 50.
+- **There is no tool to moderate names** or report players. To hide a name from the ranking, set `ranked = 0` for that user in `scores`; the player could switch it on again.
+- **Without migration 0004** the game works as before, and only the friends panel shows an error.
+
 ## Privacy and terms
 `privacy.html` and `terms.html` describe what the code does today, so change them together with it. They were not written by a lawyer: have them checked before taking money. Set `OPERATOR_NAME` and `OPERATOR_EMAIL` as build variables in Cloudflare (Settings > Build) to show who runs the game. Without them the pages say that is still missing, and the build prints a warning.
 
@@ -101,5 +114,5 @@ Sending to any address needs the Workers Paid plan. Links use the address the pl
 
 ## Deploying to Cloudflare
 - Connect the repository under Workers & Pages. The Worker name must be `age-empires`, the build command `npm run build` and the deploy command `npx wrangler deploy`. No secrets are needed.
-- Apply migrations before deploying code that needs them: `npm run db:remote` for the live database and `npm run db:preview` for the preview one. The API token Cloudflare creates for builds has no D1 permission, so this is a step you run yourself. 0001 to 0003 are applied to both.
+- Apply migrations before deploying code that needs them: `npm run db:remote` for the live database and `npm run db:preview` for the preview one. The API token Cloudflare creates for builds has no D1 permission, so this is a step you run yourself. 0001 to 0003 are applied to both, 0004 to neither yet.
 - Branch previews use the `previews` part of `wrangler.jsonc` and a database of their own, `age-empires-preview`. Settings are not inherited, so a new binding has to be added in both places.

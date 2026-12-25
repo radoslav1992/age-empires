@@ -17,8 +17,8 @@ export interface PublicCity {
 }
 
 export interface ShareReply { code: string | null; friends: number }
-/** `name` is null for guests, who have not chosen one. */
-export interface VisitReply { name: string | null; city: PublicCity; now: number; mine: boolean; hasCity: boolean }
+/** `name` is null for guests, who have not chosen one. `me` is the visitor, if they have a city, and `friend` the owner, if they are friends. */
+export interface VisitReply { name: string | null; city: PublicCity; now: number; mine: boolean; me: string | null; friend: { id: string; helped: boolean } | null }
 
 export const publicCity = (s: GameState): PublicCity => ({
   era: s.era, plots: s.plots, conquered: s.conquered, themes: { townhall: s.themes.townhall, biome: s.themes.biome },

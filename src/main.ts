@@ -13,6 +13,7 @@ import { api, ApiError } from './services/api';
 import { AuthService } from './services/AuthService';
 import { CityLink } from './services/CityLink';
 import { watchInstall } from './services/install';
+import type { FriendNews } from './services/friends';
 import type { CheckoutMode } from './services/packs';
 import { INVITE_DIAMONDS, visitorState, type VisitReply } from './services/share';
 import { StoreService } from './services/StoreService';
@@ -21,7 +22,7 @@ import { el } from './ui/dom';
 import { UI } from './ui/UI';
 import { showVisit } from './ui/VisitUI';
 
-interface Session { user: User; state: GameState; rev: number; now: number; checkout: CheckoutMode; mail: boolean; gift: number; invited: boolean }
+interface Session { user: User; state: GameState; rev: number; now: number; checkout: CheckoutMode; mail: boolean; gift: number; invited: boolean; news: FriendNews }
 
 const canvas = document.querySelector<HTMLCanvasElement>('#scene')!;
 const uiRoot = document.querySelector<HTMLElement>('#ui')!;
@@ -47,9 +48,9 @@ function reveal(then?: () => void): void {
   }));
 }
 
-/** Someone else's city, opened from their link. Nothing here reaches the visitor's own city. */
-async function visit(code: string): Promise<void> {
-  const reply = await api<VisitReply>('visit', { code });
+/** Someone else's city, opened from its link (/c/code) or by a friend (/f/id). */
+async function visit(by: string, code: string): Promise<void> {
+  const reply = await api<VisitReply>('visit', by === 'f' ? { friend: code } : { code });
   clock.sync(reply.now);
   const game = new Game(visitorState(reply.city, reply.now));
   const engine = new Engine(canvas);
@@ -79,8 +80,8 @@ async function play(): Promise<void> {
       () => ({ text: 'Your email is confirmed', tone: 'good' as const }),
       (err: Error) => ({ text: err.message, tone: 'bad' as const }));
   }
-  const { user, state, rev, now, checkout, mail, gift, invited } = await api<Session>('session', link?.purpose === 'from' ? { from: link.code } : {});
-  if (invited) notice = { text: `Welcome! Your invitation added ${INVITE_DIAMONDS} diamonds`, tone: 'good' };
+  const { user, state, rev, now, checkout, mail, gift, invited, news } = await api<Session>('session', link?.purpose === 'from' ? { from: link.code } : {});
+  if (invited) notice = { text: `Welcome! Your invitation added ${INVITE_DIAMONDS} diamonds and your first friend`, tone: 'good' };
   clock.sync(now);
   const game = new Game(state);
   const city = new CityLink(game, user.id, rev);
@@ -94,7 +95,7 @@ async function play(): Promise<void> {
   const controller = new CityController(game, view, placement);
   const input = new InputController(canvas, controller);
 
-  const ui = new UI({ root: uiRoot, game, engine, view, input, controller, placement, audio, link: city, store, user, mail, account: auth, gift });
+  const ui = new UI({ root: uiRoot, game, engine, view, input, controller, placement, audio, link: city, store, user, mail, account: auth, gift, news });
   if (link?.purpose === 'reset') ui.chooseNewPassword(link.code);
   if (link?.purpose === 'paid') void ui.awaitPayment(link.code);
   // A link opened in a tab that already runs the game only changes the hash.
@@ -115,8 +116,8 @@ async function play(): Promise<void> {
   });
 }
 
-const shared = /^\/c\/([^/]*)/.exec(location.pathname);
-(shared ? visit(shared[1]) : play()).catch((err: unknown) => {
+const shared = /^\/([cf])\/([^/]*)/.exec(location.pathname);
+(shared ? visit(shared[1], shared[2]) : play()).catch((err: unknown) => {
   console.error(err);
   splash.textContent = err instanceof ApiError ? err.message : 'The 3D view could not start. Turn on WebGL or try another browser.';
   if (shared) splash.append(el('<a class="btn btn-gold font-sans text-base" href="/">Play Age Empires</a>'));

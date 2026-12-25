@@ -4,10 +4,12 @@ import type { AddressInfo } from 'node:net';
 import { createTestHarness } from 'wrangler';
 import type { Action } from '../src/game/actions';
 import type { GameState } from '../src/game/types';
+import type { FriendNews } from '../src/services/friends';
 
 export interface Reply {
   status: number; error?: string; user: { id: string; name: string; email: string | null; guest: boolean }; state: GameState; rev: number;
-  code: string | null; friends: number; gift: number; invited: boolean; name: string | null; city: object; mine: boolean; hasCity: boolean;
+  code: string | null; friends: number; gift: number; invited: boolean; name: string | null; city: object; mine: boolean; me: string | null; friend: { id: string; helped: boolean } | null;
+  news: FriendNews; id: string; reward: { coins: number; supplies: number }; on: boolean; rank: number | null; top: { name: string; score: number; me: boolean }[];
   url?: string; paid: boolean; diamonds: number; checkout: string;
 }
 

@@ -2,6 +2,7 @@ import { createNewState } from '../src/game/GameState';
 import { INVITE_DIAMONDS } from '../src/services/share';
 import type { User } from '../src/services/user';
 import { enc, hex, random, sha256 } from './crypto';
+import { extra, join } from './friends';
 import { HttpError, ipOf, json, limit, type Env } from './http';
 import { mailEnabled, redeemLink, sendLink, sendNotice } from './mail';
 import { ownerOf } from './share';
@@ -92,6 +93,7 @@ export async function createGuest(req: Request, env: Env, cookies: string[], inv
     session.insert,
   ]);
   cookies.push(session.cookie);
+  if (friend) await extra(() => join(env, id, friend.id), undefined);
   return { user: { id, name: 'Guest', email: null, guest: true, verified: false }, invited: friend !== null };
 }
 
