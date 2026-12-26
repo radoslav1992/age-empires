@@ -9,6 +9,9 @@ import type { PlacedBuilding } from './types';
 export class CityController implements InputTarget {
   onSelect: (b: PlacedBuilding | null) => void = () => {};
   onPlot: (px: number, py: number) => void = () => {};
+  onHarbour: () => void = () => {};
+  /** The berth whose floating icon is under a screen point. */
+  berthAt: (x: number, y: number) => number | null = () => null;
   /** The building whose floating icon is under a screen point. */
   iconAt: (x: number, y: number) => PlacedBuilding | null = () => null;
   private lastCell: { x: number; y: number } | null = null;
@@ -58,10 +61,13 @@ export class CityController implements InputTarget {
       return;
     }
     if (this.harvested) return;
-    const b = this.iconAt(x, y) ?? this.view.pick(x, y);
+    const icon = this.iconAt(x, y);
+    if (!icon && this.berthAt(x, y) !== null) return this.onHarbour();
+    const b = icon ?? this.view.pick(x, y);
     if (b) return this.onSelect(b);
     const px = Math.floor(cell.x / PLOT), py = Math.floor(cell.y / PLOT);
     if (this.game.grid.canExpand(px, py)) this.onPlot(px, py);
+    else if (this.view.pickHarbour(x, y)) this.onHarbour();
     else this.onSelect(null);
   }
 
@@ -82,6 +88,8 @@ export class CityController implements InputTarget {
       const cell = this.view.cellAt(x, y);
       b = this.game.grid.at(cell.x, cell.y);
     }
-    return !!b && this.game.buildings.readyCycles(b) > 0 && this.game.dispatch({ t: 'collect', id: b.id });
+    if (b) return this.game.buildings.readyCycles(b) > 0 && this.game.dispatch({ t: 'collect', id: b.id });
+    const berth = this.berthAt(x, y);
+    return berth !== null && this.game.harbour.isHome(this.game.state.harbour.ships[berth] ?? null) && this.game.dispatch({ t: 'unload' });
   }
 }

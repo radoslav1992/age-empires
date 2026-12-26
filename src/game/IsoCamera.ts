@@ -5,6 +5,8 @@ const RIGHT = new THREE.Vector3(1, 0, -1).normalize();
 const BACK = new THREE.Vector3(-1, 0, -1).normalize();
 const SIN_PITCH = DIR.y;
 const LIMIT = 11;
+/** The harbour lies beyond the city, so the view goes further that way. */
+const SOUTH = 14;
 
 /** Orthographic isometric camera with inertia panning and anchored zoom. */
 export class IsoCamera {
@@ -37,7 +39,7 @@ export class IsoCamera {
     const unit = (2 * this.halfHeight) / this.height;
     this.target.addScaledVector(RIGHT, -dx * unit).addScaledVector(BACK, (dy * unit) / SIN_PITCH);
     this.target.x = THREE.MathUtils.clamp(this.target.x, -LIMIT, LIMIT);
-    this.target.z = THREE.MathUtils.clamp(this.target.z, -LIMIT, LIMIT);
+    this.target.z = THREE.MathUtils.clamp(this.target.z, -LIMIT, SOUTH);
     this.apply();
   }
 
@@ -90,7 +92,7 @@ export class IsoCamera {
     if (this.focus) return;
     const after = this.groundAt(this.anchor.x, this.anchor.y);
     this.target.x = THREE.MathUtils.clamp(this.target.x + before.x - after.x, -LIMIT, LIMIT);
-    this.target.z = THREE.MathUtils.clamp(this.target.z + before.z - after.z, -LIMIT, LIMIT);
+    this.target.z = THREE.MathUtils.clamp(this.target.z + before.z - after.z, -LIMIT, SOUTH);
     this.apply();
   }
 

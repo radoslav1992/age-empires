@@ -9,7 +9,7 @@ import type { Game } from './Game';
 const HALF = GRID / 2;
 /** Where the herds live. Sheep come with the Bronze Age, when people start to keep them. */
 const HERDS = [
-  { kind: 'deer', x: 3, z: 12.4, n: 4 }, { kind: 'deer', x: 21, z: 5, n: 5 }, { kind: 'deer', x: -13.5, z: 4, n: 4 },
+  { kind: 'deer', x: 12, z: 12.4, n: 4 }, { kind: 'deer', x: 21, z: 5, n: 5 }, { kind: 'deer', x: -13.5, z: 4, n: 4 },
   { kind: 'sheep', x: 19.5, z: -5, n: 8 }, { kind: 'sheep', x: -4, z: -13, n: 7 },
 ] as const;
 const DUCKS = 7, GULLS = 5, FLOCK = 11;

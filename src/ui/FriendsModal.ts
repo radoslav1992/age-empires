@@ -122,6 +122,6 @@ export class FriendsModal extends Modal {
       <div class="mb-4 flex" role="tablist">${tab('friends', 'Your friends')}${tab('world', 'World ranking')}</div>
       ${this.error ? `<p class="text-sm text-[#ffb3a6]">${esc(this.error)}</p><button class="btn my-2 w-full" data-act="retry">Try again</button>` : ''}
       ${this.tab === 'friends' ? this.friends() : this.ranking()}
-      <p class="mt-4 flex items-start gap-2 text-sm text-mist"><span class="text-lg leading-none">${icons.flag}</span><span>A resident counts 1 point, a technology ${POINTS.tech}, a sector ${POINTS.sector}, and each level of a wonder ${POINTS.wonder}.</span></p>`);
+      <p class="mt-4 flex items-start gap-2 text-sm text-mist"><span class="text-lg leading-none">${icons.flag}</span><span>A resident counts 1 point, a technology ${POINTS.tech}, a sector ${POINTS.sector}, each level of a wonder ${POINTS.wonder}, and each berth in the harbour ${POINTS.harbour}.</span></p>`);
   }
 }

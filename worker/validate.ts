@@ -1,5 +1,5 @@
 import type { Action, TimedAction } from '../src/game/actions';
-import { armyOf, BUILDINGS, THEMES, UNIT_IDS } from '../src/game/data';
+import { armyOf, BUILDINGS, ROUTES, THEMES, UNIT_IDS } from '../src/game/data';
 import type { Army, UnitId } from '../src/game/types';
 
 const int = (v: unknown): v is number => Number.isSafeInteger(v) && (v as number) >= 0;
@@ -26,7 +26,8 @@ function parseAction(raw: unknown): Action | null {
     case 'battle':
       if (a.moves === null) return { t: 'battle', moves: null };
       return Array.isArray(a.moves) && a.moves.length <= MAX_MOVES && a.moves.every((m) => typeof m === 'string' && MOVE.test(m)) ? { t: 'battle', moves: a.moves as string[] } : null;
-    case 'claim': case 'daily': case 'harvest': case 'seen': return { t: a.t };
+    case 'sail': return ROUTES.some((r) => r.id === a.route) ? { t: 'sail', route: a.route as string } : null;
+    case 'quay': case 'unload': case 'claim': case 'daily': case 'harvest': case 'seen': return { t: a.t };
     default: return null;
   }
 }

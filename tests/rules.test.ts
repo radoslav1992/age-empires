@@ -1,7 +1,7 @@
 import { beforeEach, describe, expect, it } from 'vitest';
 import { digest, type Action } from '../src/game/actions';
 import { clock } from '../src/game/clock';
-import { BUILDING_LIST, BUILDINGS, DAILY_GIFTS, ERAS, PROVINCES, QUESTS, raiders, TECHS, UNIT_IDS, UNITS, WONDER, wonderStep } from '../src/game/data';
+import { BUILDING_LIST, BUILDINGS, DAILY_GIFTS, ERAS, HARBOUR, PROVINCES, QUESTS, raiders, ROUTES, TECHS, UNIT_IDS, UNITS, WONDER, wonderStep } from '../src/game/data';
 import { Game } from '../src/game/Game';
 import { createNewState, upgradeState } from '../src/game/GameState';
 import { cityScore } from '../src/game/score';
@@ -252,6 +252,75 @@ describe('time', () => {
   });
 });
 
+describe('the harbour', () => {
+  const HOUR = 60 * MINUTE;
+  const port = (era: 1 | 2 | 3, level: number) => { Object.assign(state, { era, coins: 1e6, supplies: 1e6 }); state.harbour.level = level; state.harbour.ships = Array(level).fill(null); };
+
+  it('waits for the Bronze Age and gains a ship with every level', () => {
+    Object.assign(state, { coins: 1e6, supplies: 1e6 });
+    expect(game.dispatch({ t: 'quay' }, START)).toBe(false);
+    let t = START;
+    HARBOUR.forEach((step, i) => {
+      state.era = step.era;
+      const { coins } = state;
+      expect(game.dispatch({ t: 'quay' }, t)).toBe(true);
+      expect(game.dispatch({ t: 'quay' }, t), 'one level at a time').toBe(false);
+      expect(state.coins).toBe(coins - step.cost.coins!);
+      t += step.ms;
+      clock.at(t, () => game.tick(t));
+      expect(state.harbour).toMatchObject({ level: i + 1, finishAt: null });
+      expect(state.harbour.ships).toEqual(Array(i + 1).fill(null));
+    });
+    expect(game.dispatch({ t: 'quay' }, t)).toBe(false);
+  });
+
+  it('is paid when a ship leaves, and lands what was agreed then', () => {
+    port(1, 1);
+    const { cost, cargo } = game.harbour.terms(ROUTES[1]), { coins, supplies } = state;
+    expect(game.dispatch({ t: 'sail', route: 'ports' }, START)).toBe(true);
+    expect(state.supplies).toBe(supplies - cost.supplies!);
+    expect(game.dispatch({ t: 'sail', route: 'ports' }, START), 'no ship left').toBe(false);
+    expect(game.dispatch({ t: 'unload' }, START + HOUR - 1)).toBe(false);
+    state.era = 2;
+    const before = state.coins;
+    expect(game.dispatch({ t: 'unload' }, START + HOUR)).toBe(true);
+    expect(state.coins - before).toBe(cargo.coins);
+    expect(before).toBeGreaterThanOrEqual(coins);
+    expect(game.dispatch({ t: 'unload' }, START + HOUR), 'only once').toBe(false);
+    expect(state.stats.voyages).toBe(1);
+  });
+
+  it('refuses routes that are unknown or not yet known, and trips nobody can pay for', () => {
+    port(1, 1);
+    expect(game.dispatch({ t: 'sail', route: 'atlantis' }, START)).toBe(false);
+    expect(game.dispatch({ t: 'sail', route: 'jade' }, START)).toBe(false);
+    state.supplies = 0;
+    expect(game.dispatch({ t: 'sail', route: 'ports' }, START)).toBe(false);
+    expect(state.stats.voyages).toBe(0);
+  });
+
+  it('goes on while nobody watches, and says who has come home', () => {
+    port(3, 2);
+    game.dispatch({ t: 'sail', route: 'ports' }, START);
+    game.dispatch({ t: 'sail', route: 'jade' }, START);
+    game.dispatch({ t: 'quay' }, START);
+    const away = structuredClone(state), end = START + 2 * HOUR;
+    for (let t = START; t <= end; t += MINUTE) clock.at(t, () => game.tick(t));
+    const back = at(away, end);
+    expect(digest(away)).toBe(digest(state));
+    expect(away.harbour.level).toBe(3);
+    expect(back.offline!.ships).toBe(1);
+    expect(at(structuredClone(away), end + HOUR).offline?.ships ?? 0, 'told only once').toBe(0);
+  });
+
+  it('always earns more than it costs, and less by the hour the longer the trip', () => {
+    const worth = (c: { coins?: number; supplies?: number }) => (c.coins ?? 0) + 2 * (c.supplies ?? 0);
+    const rate = ROUTES.map((r) => { const { cost, cargo } = game.harbour.terms(r); return (worth(cargo) - worth(cost)) / r.ms; });
+    rate.forEach((r, i) => expect(r, ROUTES[i].name).toBeGreaterThan(0));
+    expect([...rate].sort((a, b) => b - a)).toEqual(rate);
+  });
+});
+
 describe('daily gift', () => {
   const claim = (t: number) => game.dispatch({ t: 'daily' }, t);
 
@@ -305,6 +374,9 @@ describe('points', () => {
     expect(cityScore(s)).toBe(g.resources.population().total + PROVINCES.length * 100 + TECHS.length * 50 + 400);
     s.coins = 0;
     expect(cityScore(s)).toBeGreaterThan(before);
+    const built = cityScore(s);
+    s.harbour.level = 2;
+    expect(cityScore(s)).toBe(built + 100);
   });
 });
 
@@ -319,9 +391,18 @@ describe('saved cities', () => {
 
   it('from before the Renaissance get its quests, not a decree they already had', () => {
     const old = (quest: number) => upgradeState({ ...state, version: 3, quest, army: { club: 2, spear: 1, archer: 0, heavy: 0 } } as unknown as GameState);
-    expect(old(20).quest).toBe(20);
+    expect(QUESTS[old(20).quest].title).toBe('Take Cedar Pass');
     expect(QUESTS[old(60).quest].title).toBe('Enter the Renaissance');
     expect(old(20).army).toEqual({ club: 2, spear: 1, archer: 0, heavy: 0, musket: 0 });
+  });
+
+  it('from before the harbour keep their quest and get an empty bay', () => {
+    const old = (quest: number) => { const { harbour: _, ...rest } = state; return upgradeState({ ...rest, version: 4, quest } as unknown as GameState); };
+    expect(old(5).harbour).toEqual({ level: 0, startedAt: 0, finishAt: null, ships: [] });
+    const titles = { 16: 'Take the Copper Coast', 31: 'Light the Great Lighthouse', 41: 'Land on the Compass Isles', 48: 'Raise 35 levels of wonders' };
+    for (const [n, title] of Object.entries(titles)) expect(QUESTS[old(Number(n)).quest].title).toBe(title);
+    expect(QUESTS[old(17).quest - 1].title).toBe('Send a ship to sea');
+    expect(QUESTS[old(75).quest].title, 'decrees wait for the last quest').toBe('Send 25 ships to sea');
   });
 
   it('from before daily gifts still open', () => {
@@ -331,11 +412,13 @@ describe('saved cities', () => {
 
   it('show visitors the buildings but not the treasury', () => {
     Object.assign(state, { coins: 123_456, diamonds: 777 });
+    state.harbour = { level: 1, startedAt: 0, finishAt: null, ships: [{ route: 'ports', startedAt: START, finishAt: START + DAY, cargo: { coins: 1800 } }] };
     const seen = publicCity(state);
     expect(JSON.stringify(seen)).not.toMatch(/123456|777|coins|army|techs/);
     const visit = at(visitorState(seen, START), START);
     expect(visit.resources.population()).toEqual(game.resources.population());
     expect(visit.state.buildings.length).toBe(state.buildings.length);
+    expect(visit.state.harbour.ships[0]).toMatchObject({ startedAt: START, finishAt: START + DAY });
   });
 });
 

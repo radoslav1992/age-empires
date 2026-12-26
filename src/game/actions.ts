@@ -16,6 +16,10 @@ export type Action =
   | { t: 'theme'; id: string }
   /** Ends the open battle. `moves` is the full log, or null to let the captains fight it out. */
   | { t: 'battle'; moves: string[] | null }
+  /** Starts work on the harbour's next level. */
+  | { t: 'quay' }
+  | { t: 'sail'; route: string }
+  | { t: 'unload' }
   | { t: 'claim' }
   | { t: 'daily' }
   | { t: 'harvest' }
@@ -39,6 +43,9 @@ export function applyAction(game: Game, a: Action): boolean {
     case 'expand': return game.expand(a.x, a.y, a.with);
     case 'theme': return game.applyTheme(a.id);
     case 'battle': return settleBattle(game, a.moves);
+    case 'quay': return game.harbour.build();
+    case 'sail': return game.harbour.sail(a.route);
+    case 'unload': return game.harbour.unload();
     case 'claim': return game.quests.claim();
     case 'daily': return game.daily.claim();
     case 'harvest': return game.collectAll();

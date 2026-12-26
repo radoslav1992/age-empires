@@ -11,6 +11,7 @@
 - **Buildings:** `MeshKit` cuts large faces up and bakes soft contact shading into the vertices. Homes come in three variants, chosen by building number.
 - **Ground:** grass, dirt, sand, rock and roads are blended in the shader. A small plan of the city tells it where people walk, so the grass wears away around buildings and roads.
 - **The valley** (`src/game/Landscape.ts`) grows from noise with fixed seeds, so it is the same for everyone: woods that thin out into bushes, flower meadows, reeds along the river, and hard rock that breaks slopes into ledges. The land has finer triangles near the city than far away. Plants on the city's own land are placed again whenever something is built; the rest only when the season changes.
+- **The harbour** (`src/game/HarbourView.ts`, models in `src/assets/harbour.ts` and `ships.ts`) lies in a straight bay cut into the coast, which trees and plants keep clear of. A ship's place depends only on the clock, so it is right after any absence and the same for visitors. It is in sight for 32 seconds after leaving and before coming home. Under way it carries a painted shadow and a painted wake; only in port does it cast a real shadow, because the shadow map is not drawn again for things that move. With reduced motion ships are simply there or away.
 - **Animals** (`src/game/Wildlife.ts`) are decoration too: deer, sheep from the Bronze Age on, ducks, gulls and now and then a flock overhead. All of them together take less than a tenth of a millisecond per frame. With reduced motion they stand still and nothing flies.
 - **People** on the roads are decoration. They never touch the rules or the saved city, and stay away when the device asks for reduced motion.
 - **Interface:** `theme.ts` builds panels and buttons from the same surfaces, one material per age: timber, painted plaster, ironstone, claret velvet. Text on all four was checked for contrast.
@@ -29,7 +30,8 @@
 - **Land:** the 20x20 valley is 25 plots of 4x4, nine unlocked at the start. Expansions need to border the city and cost a free token, gold and supplies (rising), or 60 diamonds.
 - **Unit counters** form a cycle: Clubmen > Archers > Spearmen > Heavy Infantry > Clubmen. Musketeers stand outside it: nothing counters them, but shots do less harm to units in a forest. Lost units are gone, survivors heal. A battle past 40 rounds goes to the defender.
 - **After the continent:** six harder provinces across the sea open once High Citadel falls. Taking Crown Isle opens the Raider Isles, which are never conquered: raiders come back with one of three armies, growing for the first twelve wins.
-- **Quests** run from the first harvest to twenty wonder levels, 49 in all. The first 12 introduce the game. Then royal decrees repeat without end: harvest, train, beat the raiders. Quests that ask for something the city already has can be claimed at once; decrees always count from when they start.
+- **Quests** run from the first harvest to 25 voyages, 54 in all. The first 12 introduce the game. Then royal decrees repeat without end: harvest, train, beat the raiders. Quests that ask for something the city already has can be claimed at once; decrees always count from when they start.
+- **The harbour** opens with the Bronze Age and grows once per age, to three berths with a ship each. The price of a voyage is paid at departure and the cargo is agreed then, so entering a new age meanwhile changes nothing. Cargo grows with the age (1, 4 and 12 times), research points do not. Short trips earn more by the hour and long ones suit a night away. Overnight one ship adds about a seventh to what a Bronze Age city of six villas sets aside; in the Renaissance three ships on the longest route bring about as much as ten Merchant Houses. Nothing is random or lost at sea, and voyages cannot be hurried with diamonds. "Collect all" unloads ships too, at no extra price.
 - **The suggested army** favours the strongest units and weighs counters against the share of defenders they work on.
 - **Fonts** are system fonts, in keeping with zero external assets.
 - **Starting diamonds:** 60, so the diamond features can be tried without the store.
@@ -69,7 +71,7 @@
 - **Limits:** passwords and visits are limited by IP address, everything a player does in their city by player: 300 requests a minute. The game sends its actions in batches at least 0.3 seconds apart, so it stays below 200.
 
 ## Sharing and growth
-- **A shared city** lives at `/c/<code>`. Visitors get buildings, land, themes, conquered sectors and the ruler's name, and nothing else (`publicCity`). Looking does not create a city. Switching the link off deletes its code for good.
+- **A shared city** lives at `/c/<code>`. Visitors get buildings, land, themes, conquered sectors, the ships in the harbour without their cargo and the ruler's name, and nothing else (`publicCity`). Looking does not create a city. Switching the link off deletes its code for good.
 - **Link previews:** `/` and `/c/*` run through `worker/share.ts`, which fills in full addresses and the city's title. Shared cities are kept out of search engines.
 - **The pictures** in `public/preview` and `public/icons` are renders of this game and its own icon, not outside assets. Render them again if the look changes much.
 - **Installing:** the manifest and icons let phones add the game to the home screen. There is no offline mode, because playing needs the server.
@@ -79,7 +81,7 @@
 - **Becoming friends** takes one side: whoever has a link to a city can add its owner, and starting from an invitation does it too. The other side sees a "New" mark in the list. Either side can end it while visiting the other's city. Up to 50 friends each.
 - **Friends can visit each other** at `/f/<id>`, even after the link was switched off. They see what any visitor sees, plus points.
 - **Helping** is once a day (UTC) per friend. The helper is paid at once; the owner receives their share and a notice when they next open the game. Each side gets 30 gold and 20 supplies times the daily scale of its own age, so helping never moves goods from one city to another. Help waits up to seven days.
-- **Points** (`src/game/score.ts`) count what has been built up: residents, technologies, sectors and wonder levels. Spending gold never costs any. The server calculates them when a city is saved.
+- **Points** (`src/game/score.ts`) count what has been built up: residents, technologies, sectors, wonder levels and berths in the harbour. Spending gold never costs any. The server calculates them when a city is saved.
 - **The world ranking** is off until a player with an account switches it on, because it shows their ruler name to everyone. It lists the best 50.
 - **There is no tool to moderate names** or report players. To hide a name from the ranking, set `ranked = 0` for that user in `scores`; the player could switch it on again.
 - **Without migration 0004** the game works as before, and only the friends panel shows an error.

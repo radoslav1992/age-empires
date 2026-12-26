@@ -1,7 +1,7 @@
 import { armyOf, BUILDINGS, PLOTS } from './data';
 import type { GameState, PlacedBuilding } from './types';
 
-export const SAVE_VERSION = 4;
+export const SAVE_VERSION = 5;
 
 /** The city starts with three by three plots. */
 export const START_PLOTS = 9;
@@ -33,10 +33,11 @@ export function createNewState(now: number): GameState {
     buildings, nextId: id,
     army: armyOf(() => 0),
     conquered: [], battle: null, quest: 0, questFrom: 0,
-    stats: { huts: 0, roads: 0, collected: 0, workshops: 0, productions: 0, culture: 0, techs: 0, trained: 0, conquered: 0, bronze: 0, raids: 0, hurried: 0 },
+    stats: { huts: 0, roads: 0, collected: 0, workshops: 0, productions: 0, culture: 0, techs: 0, trained: 0, conquered: 0, bronze: 0, raids: 0, hurried: 0, voyages: 0 },
     themes: { owned: ['classic', 'valley'], townhall: 'classic', biome: 'valley' },
     // The first gift waits for the second day, so it is a reason to come back.
     daily: { day: dayOf(now), streak: 0 },
+    harbour: { level: 0, startedAt: 0, finishAt: null, ships: [] },
     lastSeen: now,
   };
 }
@@ -47,6 +48,9 @@ const questFromV1 = (n: number) => [1, 2, 3][n] ?? (n < 10 ? n : n + 1);
 /** Version 2 had no quests about diamonds or about any wonder but the obelisk. Those in the decrees go to the new last quest. */
 const questFromV2 = (n: number) => Math.min(36, n + Number(n > 10) + Number(n > 20) + Number(n > 26) + Number(n > 27));
 
+/** Version 4 had no quests about the harbour. Those in the decrees go to the new last quest. */
+const questFromV4 = (n: number) => Math.min(53, n + 2 * Number(n > 16) + Number(n > 31) + Number(n > 41));
+
 /** Fills in fields added since the city was stored and drops buildings that no longer exist. */
 export function upgradeState(data: GameState): GameState {
   if (!Array.isArray(data.buildings) || !data.buildings.some((b) => b.def === 'townhall')) throw new Error('Stored city is damaged');
@@ -56,6 +60,7 @@ export function upgradeState(data: GameState): GameState {
   if (data.version < 3) quest = questFromV2(quest);
   // Version 3 ended before the Renaissance. Players in the decrees go to its first quest.
   if (data.version < 4) quest = Math.min(37, quest);
+  if (data.version < 5) quest = questFromV4(quest);
   return {
     ...base, ...data,
     version: SAVE_VERSION,

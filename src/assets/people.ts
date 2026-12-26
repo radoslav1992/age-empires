@@ -4,10 +4,10 @@ import type { Era } from '../game/types';
 
 export type V3 = readonly [number, number, number];
 
-/** A tapered limb between two points. */
-export function limb(k: MeshKit, a: V3, b: V3, r0: number, r1: number, color: string, o: Opts = {}): void {
+/** A tapered limb between two points. Thin things like ropes do with fewer `sides`, and then have no ends. */
+export function limb(k: MeshKit, a: V3, b: V3, r0: number, r1: number, color: string, o: Opts = {}, sides = 7): void {
   const from = new THREE.Vector3(...a), dir = new THREE.Vector3(...b).sub(from);
-  const g = new THREE.CylinderGeometry(r1, r0, dir.length(), 7);
+  const g = new THREE.CylinderGeometry(r1, r0, dir.length(), sides, 1, sides < 7);
   g.applyQuaternion(new THREE.Quaternion().setFromUnitVectors(new THREE.Vector3(0, 1, 0), dir.clone().normalize()));
   g.translate(from.x + dir.x / 2, from.y + dir.y / 2, from.z + dir.z / 2);
   k.add(g, color, 0, 0, 0, { tex: 'plain', ...o }, 'box', true);

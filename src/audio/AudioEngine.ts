@@ -1,7 +1,7 @@
 import type { Era } from '../game/types';
 import { Music } from './Music';
 
-export type Sound = 'click' | 'build' | 'done' | 'coin' | 'supplies' | 'clash' | 'hit' | 'arrow' | 'shot' | 'step' | 'era' | 'quest' | 'error' | 'victory' | 'defeat' | 'shower';
+export type Sound = 'click' | 'build' | 'done' | 'coin' | 'supplies' | 'clash' | 'hit' | 'arrow' | 'shot' | 'step' | 'era' | 'quest' | 'error' | 'victory' | 'defeat' | 'shower' | 'sail' | 'bell';
 
 const KEY = 'aoe.muted', MUSIC = 'aoe.music';
 
@@ -160,6 +160,13 @@ export class AudioEngine {
   private arrow(t: number): void { this.hiss(t, 0.24, 0.3, 3200, 'bandpass', 3, 900); this.tone(t, 260, 0.05, 0.15, 'triangle', 120); }
   private shot(t: number): void { this.hiss(t, 0.05, 0.9, 2600, 'highpass'); this.hiss(t, 0.42, 0.55, 1500, 'lowpass', 1, 180); this.tone(t, 150, 0.2, 0.7, 'sine', 42); this.hiss(t + 0.09, 0.5, 0.09, 700, 'lowpass'); }
   private step(t: number): void { this.hiss(t, 0.05, 0.12, 420, 'lowpass'); }
+  private bell(t: number): void { for (const o of [0, 0.24]) for (const [f, v] of [[1175, 0.13], [2820, 0.05], [4110, 0.025]]) this.tone(t + o, f, 0.9, v, 'sine', undefined, 0.002); }
+  private sail(t: number): void {
+    this.bell(t);
+    // The sail fills, then water runs along the hull.
+    this.hiss(t + 0.35, 0.16, 0.3, 500, 'lowpass');
+    for (const [o, f] of [[0.55, 900], [1.15, 700], [1.8, 800]]) this.hiss(t + o, 0.75, 0.11, f, 'bandpass', 0.8, f * 0.45);
+  }
   private quest(t: number): void { [659, 784, 988, 1319].forEach((f, i) => this.tone(t + i * 0.08, f, 0.36, 0.13, 'triangle')); }
   private era(t: number): void {
     const seq: [number, number, number][] = [[0, 262, 0.16], [0.17, 262, 0.1], [0.28, 262, 0.1], [0.4, 392, 0.34], [0.76, 330, 0.18], [0.95, 392, 0.18], [1.15, 523, 1.1]];

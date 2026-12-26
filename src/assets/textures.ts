@@ -16,6 +16,33 @@ function finish(c: HTMLCanvasElement, repeat = 1): THREE.CanvasTexture {
   return t;
 }
 
+/** Foam a ship leaves on the water. The bow is at the right edge, and two lines of broken crests spread out from it. */
+export function wakeTexture(): THREE.CanvasTexture {
+  const [c, g] = canvas(384, 208), mid = 104;
+  let seed = 7;
+  const rnd = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
+  const dab = (t: number, y: number, long: number, thick: number, tilt: number, alpha: number) => {
+    g.save();
+    g.translate(372 - t * 360, mid + y);
+    g.rotate(tilt);
+    g.fillStyle = `rgba(232,246,244,${alpha})`;
+    g.beginPath();
+    g.ellipse(0, 0, long, thick, 0, 0, Math.PI * 2);
+    g.fill();
+    g.restore();
+  };
+  for (const s of [-1, 1]) for (let i = 0; i < 210; i++) {
+    const t = rnd() ** 1.25, off = (rnd() - 0.5) * (4 + t * 20);
+    dab(t, s * (10 + t * 66 + off), 3 + rnd() * 8, 0.8 + rnd() * 1.6, -s * (0.17 + rnd() * 0.35), (0.25 + rnd() * 0.55) * (1 - t) ** 1.15);
+  }
+  // Water stirred up along the hull and behind the rudder.
+  for (let i = 0; i < 260; i++) {
+    const t = 0.24 + rnd() * 0.72;
+    dab(t, (rnd() - 0.5) * (18 + t * 26), 2 + rnd() * 6, 0.8 + rnd() * 2, (rnd() - 0.5) * 0.7, (0.12 + rnd() * 0.45) * (1 - t) ** 1.1);
+  }
+  return finish(c);
+}
+
 /** Selection and footprint tile: a rounded frame with a light fill. */
 export function frameTexture(): THREE.CanvasTexture {
   const [c, g] = canvas(64);

@@ -14,6 +14,7 @@ type PublicBuilding = Pick<PlacedBuilding, 'id' | 'def' | 'x' | 'y' | 'startedAt
 export interface PublicCity {
   era: GameState['era']; plots: string[]; conquered: string[]; buildings: PublicBuilding[];
   themes: { townhall: string; biome: string };
+  harbour: GameState['harbour'];
 }
 
 export interface ShareReply { code: string | null; friends: number }
@@ -22,6 +23,7 @@ export interface VisitReply { name: string | null; city: PublicCity; now: number
 
 export const publicCity = (s: GameState): PublicCity => ({
   era: s.era, plots: s.plots, conquered: s.conquered, themes: { townhall: s.themes.townhall, biome: s.themes.biome },
+  harbour: { ...s.harbour, ships: s.harbour.ships.map((v) => v && { ...v, cargo: {} }) },
   buildings: s.buildings.map(({ id, def, x, y, startedAt, finishAt, built, level, raising, turn }) => ({ id, def, x, y, startedAt, finishAt, built, level, raising, turn })),
 });
 

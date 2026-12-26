@@ -98,10 +98,10 @@ export interface ProvinceDef {
 
 export type StatKey =
   | 'huts' | 'roads' | 'collected' | 'workshops' | 'productions'
-  | 'culture' | 'techs' | 'trained' | 'conquered' | 'bronze' | 'raids' | 'hurried';
+  | 'culture' | 'techs' | 'trained' | 'conquered' | 'bronze' | 'raids' | 'hurried' | 'voyages';
 
 /** A running total from `stats`, or something the city has right now. `of` names what is counted. */
-export type QuestGoal = StatKey | 'built' | 'army' | 'tech' | 'province' | 'wonder' | 'wonders' | 'population' | 'happiness' | 'land';
+export type QuestGoal = StatKey | 'built' | 'army' | 'tech' | 'province' | 'wonder' | 'wonders' | 'population' | 'happiness' | 'land' | 'harbour';
 
 export interface QuestDef {
   title: string;
@@ -110,13 +110,19 @@ export interface QuestDef {
   of?: string;
   target: number;
   reward: Reward;
-  /** The action-bar button that leads there. */
-  help?: 'build' | 'research' | 'map';
+  /** The button that leads there. */
+  help?: 'build' | 'research' | 'map' | 'harbour';
   /** Shown with the reward: what the player has just learned. */
   lesson?: string;
   /** Counts from the moment the quest starts. */
   fresh?: boolean;
 }
+
+/** A ship on its way, or back at its berth once `finishAt` has passed. */
+export interface Voyage { route: string; startedAt: number; finishAt: number; cargo: Cost }
+
+/** `ships` has one entry for every level: null while that ship lies in port. `finishAt` is set while the next level is being built. */
+export interface HarbourState { level: number; startedAt: number; finishAt: number | null; ships: (Voyage | null)[] }
 
 /** A battle in progress. The server picks the seed, so the result can be replayed there. */
 export interface BattleRecord { province: string; army: Army; seed: number; bonus: number }
@@ -145,5 +151,6 @@ export interface GameState {
   themes: { owned: string[]; townhall: string; biome: string };
   /** The day the last daily gift was collected, and how many days in a row that makes. */
   daily: { day: number; streak: number };
+  harbour: HarbourState;
   lastSeen: number;
 }

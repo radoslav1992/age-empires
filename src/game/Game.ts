@@ -8,14 +8,15 @@ import { DailyGift } from './DailyGift';
 import { EraManager } from './EraManager';
 import { EventBus } from './EventBus';
 import { plotKey } from './GameState';
+import { Harbour } from './Harbour';
 import { QuestManager } from './QuestManager';
 import { ResourceManager } from './ResourceManager';
 import { RoadGraph } from './RoadGraph';
 import { TechTree } from './TechTree';
 import type { Cost, GameState, PlacedBuilding } from './types';
 
-/** `raised` lists the wonders that gained a level. */
-export interface OfflineReport extends Yield { awayMs: number; raised: PlacedBuilding[] }
+/** `raised` lists the wonders that gained a level, `ships` counts those that came home. */
+export interface OfflineReport extends Yield { awayMs: number; raised: PlacedBuilding[]; ships: number }
 
 /** Wires the rule modules together. Contains no rendering or DOM code. */
 export class Game {
@@ -29,6 +30,7 @@ export class Game {
   readonly campaign: CampaignMap;
   readonly quests: QuestManager;
   readonly daily: DailyGift;
+  readonly harbour: Harbour;
   readonly offline: OfflineReport | null;
 
   constructor(readonly state: GameState) {
@@ -41,6 +43,7 @@ export class Game {
     this.campaign = new CampaignMap(state, this.bus, this.resources);
     this.quests = new QuestManager(state, this.bus, this.resources);
     this.daily = new DailyGift(state, this.bus, this.resources);
+    this.harbour = new Harbour(state, this.bus, this.resources);
     this.offline = this.catchUp();
   }
 
@@ -59,6 +62,7 @@ export class Game {
       this.buildings.tick(t);
     }
     this.buildings.tick(now);
+    this.harbour.tick(now);
     this.resources.regenerate(now);
     this.state.lastSeen = now;
   }
@@ -79,7 +83,7 @@ export class Game {
   /** Replaces the city with the server's version, touching only what differs so the 3D view stays intact. */
   adopt(next: GameState): void {
     const s = this.state;
-    const { era, plots, themes } = s;
+    const { era, plots, themes } = s, harbour = JSON.stringify(s.harbour);
     const gone = new Map(s.buildings.map((b) => [b.id, b]));
     const added: PlacedBuilding[] = [], moved: PlacedBuilding[] = [], rebuilt: PlacedBuilding[] = [];
     const buildings = next.buildings.map((n) => {
@@ -101,6 +105,7 @@ export class Game {
     if (plots.join() !== s.plots.join()) this.bus.emit('plots', s.plots.at(-1)!);
     if (themes.townhall !== s.themes.townhall || themes.biome !== s.themes.biome) this.bus.emit('theme');
     if (era !== s.era) this.bus.emit('era', s.era);
+    if (harbour !== JSON.stringify(s.harbour)) this.bus.emit('harbour');
     this.bus.emit('resources');
   }
 
@@ -113,14 +118,15 @@ export class Game {
     s.rpAnchor = clamp(s.rpAnchor);
     for (const b of s.buildings) if (b.anchor !== null) b.anchor = clamp(b.anchor);
 
-    const before = this.totalPending(clamp(s.lastSeen));
+    const before = this.totalPending(clamp(s.lastSeen)), sailing = s.harbour.ships.length - this.harbour.idle() - this.harbour.home(clamp(s.lastSeen)).length;
     const awayMs = Math.max(0, now - s.lastSeen);
     const rising = s.buildings.filter((b) => b.raising === b.def);
     s.lastSeen = clamp(s.lastSeen);
     this.advance(now);
     const after = this.totalPending(now);
-    const report = { awayMs, coins: after.coins - before.coins, supplies: after.supplies - before.supplies, raised: rising.filter((b) => !b.raising) };
-    return awayMs > 60_000 && report.coins + report.supplies + report.raised.length > 0 ? report : null;
+    const report = { awayMs, coins: after.coins - before.coins, supplies: after.supplies - before.supplies, raised: rising.filter((b) => !b.raising), ships: 0 };
+    report.ships = sailing - (s.harbour.ships.length - this.harbour.idle() - this.harbour.home(now).length);
+    return awayMs > 60_000 && report.coins + report.supplies + report.raised.length + report.ships > 0 ? report : null;
   }
 
   totalPending(now = clock.now()): Yield {
@@ -147,6 +153,7 @@ export class Game {
     }
     if (!this.resources.spend({ diamonds: COLLECT_ALL_COST })) return false;
     ready.forEach((b) => this.buildings.collect(b));
+    this.harbour.unload();
     return true;
   }
 

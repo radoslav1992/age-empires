@@ -24,7 +24,7 @@ export function fmtTime(ms: number): string {
   const m = Math.floor(s / 60);
   if (m < 60) return s % 60 ? `${m}m ${s % 60}s` : `${m}m`;
   const h = Math.floor(m / 60);
-  return h < 24 ? `${h}h ${m % 60}m` : `${Math.floor(h / 24)}d ${h % 24}h`;
+  return h < 24 ? (m % 60 ? `${h}h ${m % 60}m` : `${h}h`) : `${Math.floor(h / 24)}d ${h % 24}h`;
 }
 
 const TOUCH = window.matchMedia('(pointer: coarse)').matches;
@@ -60,6 +60,15 @@ export function onAct(root: HTMLElement, fn: (act: string, arg: string, target: 
  * Re-renders markup only when its structure changes, and patches `data-live` text and `data-bar`
  * widths in place. Buttons therefore never get swapped out in the middle of a press.
  */
+/** Fills in the parts of a panel that change all the time, such as countdowns and bars. */
+export function setLive(root: HTMLElement, live: Record<string, string | number>): void {
+  for (const n of root.querySelectorAll<HTMLElement>('[data-live]')) {
+    const v = String(live[n.dataset.live!] ?? '');
+    if (n.textContent !== v) n.textContent = v;
+  }
+  for (const n of root.querySelectorAll<HTMLElement>('[data-bar]')) n.style.transform = `scaleX(${live[n.dataset.bar!] ?? 0})`;
+}
+
 export class LiveView {
   private last = '';
   constructor(readonly root: HTMLElement) {}
@@ -68,10 +77,6 @@ export class LiveView {
       this.last = html;
       this.root.innerHTML = html;
     }
-    for (const n of this.root.querySelectorAll<HTMLElement>('[data-live]')) {
-      const v = String(live[n.dataset.live!] ?? '');
-      if (n.textContent !== v) n.textContent = v;
-    }
-    for (const n of this.root.querySelectorAll<HTMLElement>('[data-bar]')) n.style.transform = `scaleX(${live[n.dataset.bar!] ?? 0})`;
+    setLive(this.root, live);
   }
 }
