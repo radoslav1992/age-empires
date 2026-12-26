@@ -1,5 +1,6 @@
 import { createHmac } from 'node:crypto';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { SUPPORT_EMAIL } from '../src/services/contact';
 import { FRIEND_LIMIT, helpReward } from '../src/services/friends';
 import { INVITE_DIAMONDS, INVITE_LIMIT } from '../src/services/share';
 import { fakeStripe, startServer, type Server } from './player';
@@ -136,6 +137,16 @@ describe('accounts', () => {
     const p = s.newPlayer();
     await p.open();
     expect((await p.call('delete', { password: '' })).status).toBe(401);
+  });
+});
+
+describe('the rule pages', () => {
+  it('say where to write for help', async () => {
+    for (const page of ['terms', 'privacy']) {
+      const html = await (await s.server.fetch(`http://game.test/${page}`)).text();
+      expect(html).toContain(`<a href="mailto:${SUPPORT_EMAIL}">${SUPPORT_EMAIL}</a>`);
+      expect(html).not.toContain('<!-- operator -->');
+    }
   });
 });
 

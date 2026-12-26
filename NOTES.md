@@ -85,7 +85,9 @@
 - **Without migration 0004** the game works as before, and only the friends panel shows an error.
 
 ## Privacy and terms
-`privacy.html` and `terms.html` describe what the code does today, so change them together with it. They were not written by a lawyer: have them checked before taking money. Set `OPERATOR_NAME` and `OPERATOR_EMAIL` as build variables in Cloudflare (Settings > Build) to show who runs the game. Without them the pages say that is still missing, and the build prints a warning.
+`privacy.html` and `terms.html` describe what the code does today, so change them together with it. They were not written by a lawyer: have them checked before taking money. Set `OPERATOR_NAME` as a build variable in Cloudflare (Settings > Build) to show who runs the game. Without it the pages say that is still missing, and the build prints a warning.
+
+**Support mail** goes to `support@buttonfort.com`, shared by all Button Fort games. Both pages and the account panel show it. A rule under Email Routing for `buttonfort.com` has to forward it to an inbox, or Cloudflare turns the mail away. To change the address, edit `src/services/contact.ts` and the rule.
 
 ## Switching email on
 Until `EMAIL_FROM` is set, no email is sent and the game hides everything that needs it. Once the domain uses Cloudflare DNS:
@@ -115,6 +117,7 @@ Sending to any address needs the Workers Paid plan. Links use the address the pl
 `npm test` builds the game and then runs `tests/`: the rules on their own, a newcomer who only does what the guide says, also after 60 random starts, and the real Worker against an empty local database with a stand-in for Stripe. GitHub runs it for pull requests and for `main`.
 
 ## Deploying to Cloudflare
+- The game was called Age Empires until 26 December 2026. The Worker, both databases, the package and the `integration_identifier` for Stripe keep the old name, because the live site and its saved cities hang on them.
 - Connect the repository under Workers & Pages. The Worker name must be `age-empires`, the build command `npm run build` and the deploy command `npx wrangler deploy`. No secrets are needed.
 - Apply migrations before deploying code that needs them: `npm run db:remote` for the live database and `npm run db:preview` for the preview one. The API token Cloudflare creates for builds has no D1 permission, so this is a step you run yourself. 0001 to 0004 are applied to both.
 - Branch previews use the `previews` part of `wrangler.jsonc` and a database of their own, `age-empires-preview`. Settings are not inherited, so a new binding has to be added in both places.

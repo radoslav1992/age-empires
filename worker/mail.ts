@@ -12,12 +12,12 @@ const MAX_PER_DAY = 5;
 const MAILS: Record<Purpose, { life: number; subject: string; intro: string; button: string; outro: string }> = {
   verify: {
     life: DAY, subject: 'Confirm your email', button: 'Confirm email',
-    intro: 'Confirm this address for your Age Empires account.',
+    intro: 'Confirm this address for your Mud to Marble account.',
     outro: 'The link works for 24 hours. If you did not create an account, ignore this email.',
   },
   reset: {
     life: HOUR, subject: 'Choose a new password', button: 'Choose a new password',
-    intro: 'Someone asked to reset the password of your Age Empires account.',
+    intro: 'Someone asked to reset the password of your Mud to Marble account.',
     outro: 'The link works once, for 1 hour. If this was not you, ignore this email and your password stays the same.',
   },
 };
@@ -46,7 +46,7 @@ export async function sendLink(env: Env, origin: string, user: { id: string; ema
   const link = `${origin}/#${purpose}=${token}`;
   try {
     await env.EMAIL.send({
-      from: { email: env.EMAIL_FROM, name: 'Age Empires' },
+      from: { email: env.EMAIL_FROM, name: 'Mud to Marble' },
       to: user.email,
       subject: m.subject,
       text: `${m.intro}\n\n${m.button}: ${link}\n\n${m.outro}\n`,
@@ -66,7 +66,7 @@ export async function sendLink(env: Env, origin: string, user: { id: string; ema
 /** Tells a player about a change to their account. */
 export async function sendNotice(env: Env, to: string, subject: string, text: string): Promise<void> {
   await env.EMAIL.send({
-    from: { email: env.EMAIL_FROM, name: 'Age Empires' }, to, subject, text: `${text}\n`,
+    from: { email: env.EMAIL_FROM, name: 'Mud to Marble' }, to, subject, text: `${text}\n`,
     html: `<div style="font-family:sans-serif;font-size:16px;line-height:1.5;color:#17363f;max-width:480px"><p>${text}</p></div>`,
   });
 }

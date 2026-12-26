@@ -81,7 +81,7 @@ function openCheckout(env: Env, origin: string, orderId: string, pack: DiamondPa
     'line_items[0][price_data][product_data][name]': `${pack.name}, ${pack.diamonds} diamonds`,
     // Electronically supplied services, the general code for digital goods.
     'line_items[0][price_data][product_data][tax_code]': 'txcd_10000000',
-    'custom_text[submit][message]': 'Diamonds are added to your city at once and can only be used in Age Empires.',
+    'custom_text[submit][message]': 'Diamonds are added to your city at once and can only be used in Mud to Marble.',
     // Stripe then sells in its own name and takes care of VAT and sales tax.
     ...(env.CHECKOUT === 'stripe-managed' ? { 'managed_payments[enabled]': 'true' } : {}),
   }, orderId);

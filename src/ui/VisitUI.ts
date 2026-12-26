@@ -13,7 +13,7 @@ export function showVisit(root: HTMLElement, game: Game, visit: VisitReply, code
   applyTheme(state.era);
   const owner = visit.name ?? 'your friend';
   const title = visit.name ? `${visit.name}’s city` : 'A friend’s city';
-  document.title = `${title} in Age Empires`;
+  document.title = `${title} in Mud to Marble`;
   const fact = (icon: string, text: string) => `<span class="amount font-normal"><span class="text-[1.05rem]">${icon}</span>${text}</span>`;
   const panel = el('<section class="panel pointer-events-auto mx-auto max-w-md px-4 pt-5 pb-4 text-center"></section>');
   const foot = el('<div class="absolute inset-x-0 bottom-0 z-10 safe-x safe-bottom"></div>');
