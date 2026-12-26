@@ -104,7 +104,7 @@ export class ShopModal extends Modal {
         <div class="flex items-center gap-3 border-b border-seam pb-3"><img src="${packThumb(i)}" alt="" class="h-20 w-20" /><div class="grow"><h3 class="font-display text-lg">${pack.name}</h3><span class="amount">${icons.diamonds}${fmt(pack.diamonds)}</span></div><b class="text-lg">${pack.price}</b></div>
         ${this.store.mode === 'test' ? '<p class="my-3 rounded-lg bg-abyss px-3 py-2.5 text-sm">Test checkout. No card is needed and nothing is charged.</p>'
     : needsAccount ? '<p class="my-3 text-sm">Create an account first. A guest city lives only in this browser, and what you pay for could get lost with it.</p>'
-      : '<p class="my-3 text-sm text-mist">You pay on Stripe’s secure page. The diamonds are added at once, so you give up the 14 days to cancel that apply to some online purchases. See the <a class="underline" href="/terms" target="_blank">terms</a>.</p>'}
+      : '<p class="my-3 text-sm text-mist">You pay on Stripe’s secure page, and the diamonds are added at once. If you change your mind within 14 days, we refund the ones you have not spent. See the <a class="underline" href="/terms" target="_blank">terms</a>.</p>'}
         ${needsAccount ? '<button class="btn btn-gold w-full" data-act="account">Create an account</button>'
     : `<button class="btn btn-gold w-full" data-act="pay" ${step === 'paying' ? 'disabled' : ''}>${step === 'paying' ? 'Opening payment…' : `Pay ${pack.price}`}</button>`}
         <button class="btn btn-quiet mt-1 w-full" data-act="cancel" ${step === 'paying' ? 'disabled' : ''}>Cancel</button>
