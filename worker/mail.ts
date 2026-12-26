@@ -63,11 +63,14 @@ export async function sendLink(env: Env, origin: string, user: { id: string; ema
   return true;
 }
 
-/** Tells a player about a change to their account. */
+const esc = (s: string) => s.replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
+
+/** Sends plain text. An empty line starts a new paragraph. */
 export async function sendNotice(env: Env, to: string, subject: string, text: string): Promise<void> {
+  const html = text.split('\n\n').map((p) => `<p>${esc(p).replaceAll('\n', '<br>')}</p>`).join('');
   await env.EMAIL.send({
     from: { email: env.EMAIL_FROM, name: 'Mud to Marble' }, to, subject, text: `${text}\n`,
-    html: `<div style="font-family:sans-serif;font-size:16px;line-height:1.5;color:#17363f;max-width:480px"><p>${text}</p></div>`,
+    html: `<div style="font-family:sans-serif;font-size:16px;line-height:1.5;color:#17363f;max-width:480px">${html}</div>`,
   });
 }
 

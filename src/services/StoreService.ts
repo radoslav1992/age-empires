@@ -1,6 +1,6 @@
 import type { CityReply } from './api';
 import type { CityLink } from './CityLink';
-import type { CheckoutMode, DiamondPack } from './packs';
+import type { CheckoutMode, DiamondPack, Purchase } from './packs';
 
 const CHECKS = 8;
 const CHECK_DELAY = 2500;
@@ -27,5 +27,15 @@ export class StoreService {
       if (reply.paid) return reply.diamonds;
     }
     return 0;
+  }
+
+  /** Purchases that can still be withdrawn from, and those that were. */
+  async purchases(): Promise<Purchase[]> {
+    return (await this.link.call<CityReply & { purchases: Purchase[] }>('purchases', {})).purchases;
+  }
+
+  /** `diamonds` is the number the player agreed to give back. The server refuses if it is no longer right. */
+  async withdraw(order: string, diamonds: number, name: string): Promise<Purchase> {
+    return (await this.link.call<CityReply & { purchase: Purchase }>('withdraw', { order, diamonds, name })).purchase;
   }
 }
