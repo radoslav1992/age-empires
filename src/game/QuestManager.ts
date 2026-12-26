@@ -38,6 +38,7 @@ export class QuestManager {
       case 'wonders': return state.buildings.reduce((n, b) => n + (BUILDINGS[b.def].category === 'wonder' ? resources.wonderLevel(b.def) : 0), 0);
       case 'population': return resources.population().total;
       case 'happiness': return resources.happiness();
+      case 'harbour': return state.harbour.level;
       case 'land': return state.plots.length - START_PLOTS;
       default: return state.stats[q.stat];
     }

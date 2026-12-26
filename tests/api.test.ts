@@ -64,6 +64,18 @@ describe('playing', () => {
     }
   });
 
+  it('sends ships out, but only where there is something', async () => {
+    const p = s.newPlayer();
+    await p.open();
+    await p.cheat({ era: 1, coins: 5000, supplies: 5000, harbour: { level: 1, startedAt: 0, finishAt: null, ships: [null] } });
+    const lost = await p.act({ t: 'sail', route: 'nowhere' }, { t: 'sail' } as never);
+    expect(lost.state.harbour.ships).toEqual([null]);
+    const gone = await p.act({ t: 'sail', route: 'ports' }, { t: 'unload' });
+    expect(gone.state.harbour.ships[0]).toMatchObject({ route: 'ports', cargo: { coins: 1800 } });
+    expect(gone.state.coins).toBe(5000);
+    expect((await p.act({ t: 'quay' })).state.harbour.finishAt, 'the second berth is for the Iron Age').toBeNull();
+  });
+
   it('hands out the daily gift once', async () => {
     const p = s.newPlayer();
     const { state } = await p.open();

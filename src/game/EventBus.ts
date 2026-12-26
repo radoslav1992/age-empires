@@ -1,6 +1,6 @@
 import type { TimedAction } from './actions';
 import type { BattleResult } from './battle';
-import type { Era, PlacedBuilding, Reward } from './types';
+import type { Cost, Era, PlacedBuilding, Reward } from './types';
 
 export interface GameEvents {
   resources: void;
@@ -14,6 +14,11 @@ export interface GameEvents {
   /** Work has begun on a wonder's next level, or on turning a building into a better one. */
   'building:raising': PlacedBuilding;
   'building:collected': { building: PlacedBuilding; coins: number; supplies: number };
+  /** Ships or building work in the harbour have changed. */
+  harbour: void;
+  'harbour:built': void;
+  /** What was brought ashore, and at which berths. */
+  cargo: { berth: number; cargo: Cost }[];
   network: void;
   plots: string;
   tech: string;

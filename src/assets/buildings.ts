@@ -2,7 +2,7 @@ import * as THREE from 'three';
 import type { Era } from '../game/types';
 import { bush, cypress } from './foliage';
 import { MeshKit, type Model } from './MeshKit';
-import { C, barrel, crate, doorAt, fence, logs, onWall, pot, sack, thatchRoof, windowAt } from './parts';
+import { C, barrel, crate, doorAt, fence, logs, onWall, pot, sack, thatchRoof, timberFloor, windowAt } from './parts';
 import { townHall } from './townhall';
 import { RENAISSANCE } from './renaissance';
 import { WONDERS } from './wonders';
@@ -190,20 +190,7 @@ hut(k, _level, v) {
     const wall = [C.plaster, '#dcc69c', '#d9cfc2'][v], roof = [C.slate, '#8f5744', '#6b6459'][v], low = [ '#8f5744', C.slate, '#8f5744'][v], tex = v === 1 ? 'tile' as const : 'slate' as const;
     const shutter = [C.blue, '#6c7c4b', '#8a4636'][v];
     k.box(1.86, 0.045, 1.86, 0, 0, 0, C.flag);
-    const timber = (w: number, h: number, d: number, x: number, y: number, z: number) => {
-      k.box(w, h, d, x, y, z, wall, { tex: 'plaster' });
-      const b = 0.045;
-      for (const [side, len, off] of [['z', w, d / 2], ['x', d, w / 2]] as const) for (const s of [-1, 1]) onWall(k, side === 'z' ? x : x + s * off, y, side === 'z' ? z + s * off : z, side, () => {
-        const n = Math.max(2, Math.round(len / 0.32));
-        for (let i = 0; i <= n; i++) k.box(b, h, b, -len / 2 + b / 2 + ((len - b) * i) / n, 0, 0, C.woodDark);
-        for (const yy of [0, h - b]) k.box(len + 0.02, b, b + 0.01, 0, yy, 0, C.woodDark);
-        // Braces in the end bays.
-        const bay = len / n, a = Math.atan2(bay, h);
-        for (const e of [-1, 1]) k.box(0.034, Math.hypot(bay, h) - 0.05, b * 0.8, e * (len / 2 - bay / 2), 0.02, 0, C.wood, { rz: e * a });
-      });
-      // Joist ends carry the jettied floor above.
-      for (let i = 0; i < 5; i++) k.box(0.05, 0.045, 0.1, x - w / 2 + 0.08 + (i * (w - 0.16)) / 4, y - 0.035, z + d / 2 - 0.02, C.woodDark);
-    };
+    const timber = (w: number, h: number, d: number, x: number, y: number, z: number) => timberFloor(k, wall, w, h, d, x, y, z);
     k.box(1.1, 0.52, 1.2, -0.2, 0.045, -0.12, C.stoneLight);
     timber(1.24, 0.46, 1.34, -0.2, 0.565, -0.12);
     timber(1.32, 0.4, 1.42, -0.2, 1.025, -0.12);
@@ -321,7 +308,7 @@ hut(k, _level, v) {
   },
 };
 
-function wheel(r: number): THREE.BufferGeometry {
+export function wheel(r: number): THREE.BufferGeometry {
   const g = new THREE.TorusGeometry(r, 0.045, 5, 16);
   g.rotateY(Math.PI / 2);
   return g;

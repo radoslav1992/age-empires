@@ -9,10 +9,10 @@ const TAU = Math.PI * 2;
 const METAL: Opts = { slot: 'metal' };
 const PLAIN: Opts = { tex: 'plain' };
 
-interface Front { wall: string; roof: string; shutter: string; floors: number; outer: 'x' | '-x' }
+export interface Front { wall: string; roof: string; shutter: string; floors: number; outer: 'x' | '-x' }
 
 /** A narrow house whose gables climb in steps, at the street and at the back. */
-function gabled(k: MeshKit, x: number, z: number, w: number, d: number, h: number, f: Front): void {
+export function gabled(k: MeshKit, x: number, z: number, w: number, d: number, h: number, f: Front): void {
   const y = 0.05, rise = w * 0.66, top = y + h, steps = 4;
   k.box(w, h, d, x, y, z, f.wall).box(w + 0.03, 0.09, d + 0.03, x, y, z, C.stone, { tex: 'ashlar' });
   k.gable(d - 0.2, rise, w, x, top, z, f.roof, f.wall, { ry: Math.PI / 2, over: 0.03, t: 0.045, tex: 'tile' });
@@ -37,7 +37,7 @@ function gabled(k: MeshKit, x: number, z: number, w: number, d: number, h: numbe
   }
 }
 
-function lamp(k: MeshKit, x: number, z: number): void {
+export function lamp(k: MeshKit, x: number, z: number): void {
   k.cyl(0.016, 0.026, 0.42, x, 0.045, z, C.iron, 6, METAL).hip(0.055, 0.055, 0.09, x, 0.465, z, C.window, 1.5, { slot: 'glow' }).hip(0.11, 0.11, 0.05, x, 0.555, z, C.iron, 0, METAL);
 }
 

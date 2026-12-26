@@ -38,6 +38,11 @@ function noise(x: number, z: number): number {
 export const WATER_Y = -0.55;
 export const riverX = (z: number) => 14.6 + Math.sin(z * 0.16) * 1.7 + Math.sin(z * 0.43) * 0.5;
 
+/** The bay below the city where the harbour lies: its middle, and the line of the beach there. */
+export const COVE = { x: 1.5, z: 14 };
+/** Whether a spot has to stay clear of trees and plants for the harbour and the lane to it. */
+export const atCove = (x: number, z: number): boolean => Math.abs(x - COVE.x) < 6.2 && z > 10 && z < COVE.z + 4;
+
 /** Height of the valley around the flat city: hills behind, river to the east, sea to the south. */
 export function heightAt(x: number, z: number): number {
   const { smoothstep, lerp } = THREE.MathUtils;
@@ -58,7 +63,9 @@ export function heightAt(x: number, z: number): number {
     h = lerp(h, h + (on + smoothstep(bed - on, 0.5, 0.95) - bed) * LEDGE, hard);
   }
   // Sea to the south.
-  const shore = z - (15.2 + Math.sin(x * 0.21) * 1.5 + noise(x * 0.3, 3) * 1.4);
+  const cove = 1 - smoothstep(Math.abs(x - COVE.x), 5.4, 9);
+  h = lerp(h, -0.03, cove * smoothstep(z, 10, 11.4));
+  const shore = z - lerp(15.2 + Math.sin(x * 0.21) * 1.5 + noise(x * 0.3, 3) * 1.4, COVE.z + 0.1, cove);
   h = lerp(h, -2.2, smoothstep(shore, -1.4, 3.4));
   // River cut.
   return Math.min(h, lerp(-1.4, h, smoothstep(river, 0.7, 2.6)));

@@ -24,6 +24,7 @@ import { BuildDrawer } from './BuildDrawer';
 import { CampaignModal } from './CampaignModal';
 import { costHtml, el, esc, fmtTime, onAct, onScreen, rewardHtml } from './dom';
 import { FriendsModal } from './FriendsModal';
+import { HarbourModal } from './HarbourModal';
 import { Hud, type HudAction } from './Hud';
 import { InfoSheet } from './InfoSheet';
 import { Modal } from './Modal';
@@ -58,6 +59,9 @@ export class UI {
   private account: AccountModal;
   private share: ShareModal;
   private friends: FriendsModal;
+  private harbour: HarbourModal;
+  /** Ships that were waiting to be unloaded a moment ago. */
+  private home: number;
   private notice: Modal;
   /** Notices waiting for the one on screen to be closed. */
   private waiting: (() => void)[] = [];
@@ -92,6 +96,8 @@ export class UI {
       share: () => this.share.open(), account: () => this.account.open(), waiting: (n) => this.hud.badge('friends', n > 0),
     });
     this.hud.badge('friends', d.news.waiting > 0);
+    this.harbour = new HarbourModal(root, game, audio, () => view.showHarbour());
+    this.home = game.harbour.home().length;
     this.notice = new Modal(root, 'Notice', 'max-w-md');
     this.notice.onClose = () => this.waiting.shift()?.();
     onAct(this.notice.body, (act) => {
@@ -105,6 +111,8 @@ export class UI {
 
     d.controller.iconAt = this.overlay.hit;
     d.controller.onSelect = (b) => this.select(b);
+    d.controller.berthAt = this.overlay.hitBerth;
+    d.controller.onHarbour = () => this.action('harbour');
     d.controller.onPlot = (px, py) => this.selectPlot(px, py);
     placement.onChange = (s) => {
       if (s) this.sheet.showPlacement(); else this.sheet.hide();
@@ -176,6 +184,9 @@ export class UI {
       if (this.sheet.building === b) this.select(null);
     });
     bus.on('battle', (r) => this.battleNotice(r));
+    bus.on('harbour', () => { this.dirty = true; });
+    bus.on('harbour:built', () => audio.play('done'));
+    bus.on('cargo', (landed) => { if (!this.collecting) audio.play(landed.some((l) => l.cargo.coins) ? 'coin' : 'supplies'); });
     bus.on('plots', () => audio.play('build'));
     bus.on('army', () => audio.play('clash'));
     bus.on('questReady', () => audio.play('quest'));
@@ -198,6 +209,11 @@ export class UI {
     this.overlay.sync(now);
     this.quests.render();
     if (this.sheet.isOpen) this.sheet.render();
+    this.harbour.render();
+    const home = this.d.game.harbour.home(now).length;
+    if (home > this.home) this.d.audio.play('bell');
+    this.home = home;
+    this.hud.badge('harbour', home > 0);
     if (!this.dirty) return;
     this.dirty = false;
     this.drawer.render();
@@ -205,6 +221,7 @@ export class UI {
     this.shop.render();
     this.campaign.render();
     const { game } = this.d;
+    this.hud.harbourOpen(game.state.era > 0);
     this.hud.badge('research', game.tech.hasActionable());
     this.hud.badge('map', game.campaign.hasOpenSector() && Object.values(game.state.army).some((n) => n > 0));
     this.hud.hint(this.tips.on && game.quests.isIntro() ? null : this.quests.hint());
@@ -231,7 +248,7 @@ export class UI {
 
   private screen(): Screen {
     const { placement } = this.d;
-    const other = [this.notice, this.account, this.share, this.friends, this.shop].some((m) => m.isOpen);
+    const other = [this.notice, this.account, this.share, this.friends, this.shop, this.harbour].some((m) => m.isOpen);
     return {
       dialog: other ? 'other' : this.campaign.isOpen ? 'map' : this.tech.isOpen ? 'research' : null,
       sector: this.campaign.isOpen ? this.campaign.sector : null,
@@ -251,6 +268,7 @@ export class UI {
     else if (a === 'account') this.account.open();
     else if (a === 'share') this.share.open();
     else if (a === 'friends') this.friends.open();
+    else if (a === 'harbour') { this.select(null); this.harbour.open(); }
     else if (a === 'gift') this.dailyNotice();
     else if (a === 'sound') this.hud.showSounds(!this.hud.soundsOpen);
     else if (a === 'effects' || a === 'music') {
@@ -269,7 +287,7 @@ export class UI {
   private key(e: KeyboardEvent): void {
     if (e.key.toLowerCase() === 'r' && !e.ctrlKey && !e.metaKey && !e.altKey && this.d.placement.state) this.d.placement.turn();
     if (e.key !== 'Escape') return;
-    const open = [this.notice, this.account, this.share, this.friends, this.shop, this.campaign, this.tech].find((m) => m.isOpen);
+    const open = [this.notice, this.account, this.share, this.friends, this.shop, this.harbour, this.campaign, this.tech].find((m) => m.isOpen);
     if (this.hud.soundsOpen) this.hud.showSounds(false);
     else if (open) { if (open.canDismiss) open.close(); } else if (this.d.placement.state) this.d.placement.cancel();
     else if (this.drawer.isOpen) this.drawer.close();
@@ -426,6 +444,7 @@ export class UI {
     const o = this.d.game.offline!;
     this.showNotice('Welcome back', `
       <p>You were away for ${fmtTime(o.awayMs)}.${o.raised.map((b) => ` The ${BUILDINGS[b.def].name} now stands at level ${b.level}.`).join('')}</p>
+      ${o.ships ? `<p class="mt-2">${o.ships === 1 ? 'A ship has' : `${o.ships} ships have`} come home and can be unloaded in the harbour.</p>` : ''}
       ${o.coins + o.supplies ? `<p class="mt-2">Your people kept working and set this aside:</p>
       <div class="mt-3 flex gap-5 text-xl">${costHtml({ coins: o.coins, supplies: o.supplies })}</div>
       <p class="mt-3 text-sm text-mist">Drag across the floating icons to harvest it.</p>` : ''}${this.helpedHtml(this.d.news.helped)}`, 'Enter the city');

@@ -105,6 +105,25 @@ export function wonderEffect(id: string, level: number): string {
   }
 }
 
+/** The levels of the harbour. Each adds a berth, and the ship that belongs to it. */
+export const HARBOUR: { era: Era; cost: Cost; ms: number }[] = [
+  { era: 1, cost: { coins: 500, supplies: 250 }, ms: 20_000 },
+  { era: 2, cost: { coins: 4500, supplies: 3000 }, ms: 60_000 },
+  { era: 3, cost: { coins: 28000, supplies: 18000 }, ms: 120_000 },
+];
+
+export interface RouteDef { id: string; name: string; blurb: string; era: Era; ms: number; cost: Cost; cargo: Cost }
+
+/** What voyages cost and bring is given for the Bronze Age. Later ages multiply it, all but the research points. */
+export const SEA_SCALE = [1, 1, 4, 12];
+/** The longer a ship is away the less it earns by the hour, so that short trips suit a busy player and long ones a night's sleep. */
+export const ROUTES: RouteDef[] = [
+  { id: 'banks', name: 'Herring Banks', blurb: 'Full nets, and home again before the tide turns.', era: 1, ms: 5 * MIN, cost: { coins: 60 }, cargo: { supplies: 200 } },
+  { id: 'ports', name: 'Olive Ports', blurb: 'They pay well for tools and tiles.', era: 1, ms: 60 * MIN, cost: { supplies: 200 }, cargo: { coins: 1800 } },
+  { id: 'spice', name: 'Spice Islands', blurb: 'You smell them before you see them.', era: 2, ms: 240 * MIN, cost: { supplies: 500 }, cargo: { coins: 4500, rp: 3 } },
+  { id: 'jade', name: 'Jade Coast', blurb: 'So far east that the maps are blank.', era: 3, ms: 480 * MIN, cost: { supplies: 900 }, cargo: { coins: 6000, rp: 8 } },
+];
+
 export interface UnitDef {
   id: UnitId;
   name: string;
@@ -223,6 +242,8 @@ export const QUESTS: QuestDef[] = [
   { title: 'Research 5 technologies', hint: 'One research point arrives every minute.', stat: 'techs', target: 5, reward: { coins: 500, rp: 2 }, help: 'research' },
   { title: 'Have 4 Spearmen ready', hint: 'Build a Training Yard, then tap it to train.', stat: 'army', of: 'spear', target: 4, reward: { coins: 400, supplies: 200 }, help: 'build' },
   { title: 'Take the Copper Coast', hint: 'Open the Map and win it by treaty or battle.', stat: 'province', of: 'copper', target: 1, reward: { coins: 500, supplies: 300, diamonds: 10 }, help: 'map' },
+  { title: 'Build the harbour', hint: 'The river mouth below your city is deep enough for ships.', stat: 'harbour', target: 1, reward: { coins: 400, supplies: 250 }, help: 'harbour' },
+  { title: 'Send a ship to sea', hint: 'Open the harbour and choose where it should go.', stat: 'voyages', target: 1, reward: { coins: 400, supplies: 200, rp: 2 }, help: 'harbour' },
   { title: `Reach ${HAPPY_THRESHOLD}% happiness`, hint: 'More culture, or fewer residents. The city then earns 20% more.', stat: 'happiness', target: HAPPY_THRESHOLD, reward: { coins: 600, rp: 2 }, help: 'build' },
   { title: 'Grow to 200 residents', hint: 'Villas are the quickest way. Culture has to keep up.', stat: 'population', target: 200, reward: { coins: 700, supplies: 400 }, help: 'build' },
   { title: 'Raise the Sun Obelisk', hint: 'Research Monument Building, then connect the wonder by road.', stat: 'wonder', target: 1, reward: { coins: 800, supplies: 600, diamonds: 15 }, help: 'build' },
@@ -239,6 +260,7 @@ export const QUESTS: QuestDef[] = [
   { title: 'Open the Grand Arena', hint: 'A wonder that makes every unit hit harder.', stat: 'wonder', of: 'arena', target: 1, reward: { coins: 3000, supplies: 2000, diamonds: 10 }, help: 'build' },
   { title: 'Land at Gull Harbour', hint: 'Open the Map and look across the sea.', stat: 'province', of: 'gull', target: 1, reward: { coins: 4000, supplies: 3000 }, help: 'map' },
   { title: 'Light the Great Lighthouse', hint: 'A wonder that lets buildings store more while you are away.', stat: 'wonder', of: 'lighthouse', target: 1, reward: { coins: 4000, supplies: 3000, diamonds: 10 }, help: 'build' },
+  { title: 'Enlarge the harbour', hint: 'Room for a second ship, so two can be at sea at once.', stat: 'harbour', target: 2, reward: { coins: 4000, supplies: 2500, diamonds: 10 }, help: 'harbour' },
   { title: 'Grow to 500 residents', hint: 'Claim more land if you run out of room.', stat: 'population', target: 500, reward: { coins: 5000, supplies: 3000, diamonds: 20 }, help: 'build' },
   { title: 'Research 16 technologies', hint: 'The last ones of the Iron Age raise gold and supplies for good.', stat: 'techs', target: 16, reward: { coins: 6000, supplies: 4000, diamonds: 30 }, help: 'research' },
   { title: 'Raise the obelisk to level 5', hint: 'Every level takes longer than the one before. The obelisk shines on meanwhile.', stat: 'wonder', target: 5, reward: { coins: 8000, supplies: 5000 } },
@@ -250,6 +272,7 @@ export const QUESTS: QuestDef[] = [
   { title: 'Set a Great Windmill turning', hint: 'It needs 70 free workers.', stat: 'built', of: 'windmill', target: 1, reward: { supplies: 12000, rp: 4 }, help: 'build' },
   { title: 'Have 5 Musketeers ready', hint: 'Research Gunpowder, build a Star Fort, then tap it to train.', stat: 'army', of: 'musket', target: 5, reward: { coins: 15000, supplies: 10000 }, help: 'build' },
   { title: 'Land on the Compass Isles', hint: 'Open the Map and turn to the New World.', stat: 'province', of: 'compass', target: 1, reward: { coins: 20000, supplies: 12000, diamonds: 15 }, help: 'map' },
+  { title: 'Complete the harbour', hint: 'A third berth, and a customs house to count it all.', stat: 'harbour', target: 3, reward: { coins: 20000, supplies: 14000, diamonds: 15 }, help: 'harbour' },
   { title: 'Raise the Grand Cathedral', hint: 'Research Architecture. Travellers who stay will work without asking for a home.', stat: 'wonder', of: 'cathedral', target: 1, reward: { coins: 25000, supplies: 15000, diamonds: 15 }, help: 'build' },
   { title: 'Open a Playhouse', hint: 'Research Theatre. A Hill Chapel can be turned into one.', stat: 'built', of: 'playhouse', target: 1, reward: { coins: 20000, supplies: 14000 }, help: 'build' },
   { title: 'Grow to 1,200 residents', hint: 'Upgrade your homes, and give them culture to match.', stat: 'population', target: 1200, reward: { coins: 30000, supplies: 20000, diamonds: 20 }, help: 'build' },
@@ -257,6 +280,7 @@ export const QUESTS: QuestDef[] = [
   { title: 'Raise the cathedral to level 5', hint: 'Watch its dome close over the city.', stat: 'wonder', of: 'cathedral', target: 5, reward: { coins: 50000, supplies: 35000 } },
   { title: 'Reach World’s End', hint: 'The Cloud Terraces and the Painted Cliffs guard the last coast.', stat: 'province', of: 'horizon', target: 1, reward: { coins: 100000, supplies: 70000, diamonds: 80 }, help: 'map' },
   { title: 'Raise 35 levels of wonders', hint: 'All five wonders count together.', stat: 'wonders', target: 35, reward: { coins: 120000, supplies: 80000, diamonds: 80 } },
+  { title: 'Send 25 ships to sea', hint: 'Every ship that has ever left your harbour counts.', stat: 'voyages', target: 25, reward: { coins: 80000, supplies: 50000, diamonds: 40 }, help: 'harbour' },
 ];
 
 /** Royal decrees follow the last quest without end. Each round of three asks for a little more, up to a limit. */

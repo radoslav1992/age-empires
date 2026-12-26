@@ -2,7 +2,7 @@ import * as THREE from 'three';
 import { GroundMap, groundMaterial, LAND, waterMaterial } from '../assets/ground';
 import { materials } from '../assets/materials';
 import type { Model, Slot } from '../assets/MeshKit';
-import { BIOMES, bushModel, heightAt, inSight, plantModels, rockModel, signModel, slopeAt, terrainGeometry, terrainHash as hash, terrainNoise as noise, treeModels, WATER_Y } from '../assets/terrain';
+import { atCove, BIOMES, bushModel, heightAt, inSight, plantModels, rockModel, signModel, slopeAt, terrainGeometry, terrainHash as hash, terrainNoise as noise, treeModels, WATER_Y } from '../assets/terrain';
 import { GRID, PLOT } from './data';
 import type { Game } from './Game';
 import { plotKey } from './GameState';
@@ -141,7 +141,7 @@ function wildWoods(): Spot[] {
   const out: Spot[] = [];
   for (let i = 0; i < 4200; i++) {
     const x = hash(i, 101) * 82 - 45, z = hash(i, 202) * 82 - 45;
-    if (!outside(x, z, 0.7) || !inSight(x, z)) continue;
+    if (!outside(x, z, 0.7) || !inSight(x, z) || atCove(x, z)) continue;
     const y = heightAt(x, z), thick = woods(x, z), roll = hash(i, 303);
     if (y < -0.08 || y > 5.4 || roll > 0.03 + thick ** 1.5 * 0.85 || slopeAt(x, z) > 0.95) continue;
     const dice = hash(i, 505), high = y > 1.8;
@@ -169,7 +169,7 @@ function wildPlants(): Plant[] {
   const out: Plant[] = [];
   for (let i = 0; i < 9000; i++) {
     const x = hash(i, 61) * 66 - 36, z = hash(i, 62) * 66 - 36;
-    if (!outside(x, z, 0) || !inSight(x, z)) continue;
+    if (!outside(x, z, 0) || !inSight(x, z) || atCove(x, z)) continue;
     const y = heightAt(x, z), s = 0.85 + hash(i, 63) * 0.5, r = i, dice = hash(i, 64);
     if (y > -0.6 && y < -0.42 && z < 11 && noise(x * 0.5, z * 0.5) > 0.52) { out.push({ x, z, y, s, r, kind: REED }); continue; }
     if (y < -0.06 || y > 4 || slopeAt(x, z) > 0.9) continue;

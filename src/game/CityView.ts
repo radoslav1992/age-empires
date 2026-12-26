@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import { buildingModel, modelHeight, scaffoldModel, variantOf } from '../assets/buildings';
 import { roadMaterial } from '../assets/ground';
 import { ghostBad, ghostOk, materials, modelToGroup, time as sharedTime } from '../assets/materials';
+import { COVE } from '../assets/terrain';
 import { frameTexture } from '../assets/textures';
 import { BuildingManager } from './BuildingManager';
 import { footprint } from './CityGrid';
@@ -9,6 +10,7 @@ import { clock } from './clock';
 import { BUILDINGS, GRID, PLOT } from './data';
 import type { Engine, Stage } from './Engine';
 import type { Game } from './Game';
+import { HarbourView } from './HarbourView';
 import { IsoCamera } from './IsoCamera';
 import { Landscape } from './Landscape';
 import { Particles } from './Particles';
@@ -48,6 +50,7 @@ export class CityView implements Stage {
   private entities = new Map<number, Entity>();
   private land: Landscape;
   private wildlife: Wildlife;
+  private harbour: HarbourView;
   private roads: THREE.InstancedMesh;
   private roadEra = -1;
   private folk: Townsfolk;
@@ -62,6 +65,7 @@ export class CityView implements Stage {
     this.scene.fog = new THREE.Fog(0xffffff, 108, 138);
     this.land = new Landscape(game);
     this.wildlife = new Wildlife(game);
+    this.harbour = new HarbourView(game, () => engine.invalidateShadows());
     this.folk = new Townsfolk(game);
 
     this.roads = new THREE.InstancedMesh(new THREE.PlaneGeometry(1, 1).rotateX(-Math.PI / 2), undefined, GRID * GRID);
@@ -80,7 +84,7 @@ export class CityView implements Stage {
     this.gridLines.position.y = 0.02;
     this.gridLines.frustumCulled = false;
 
-    this.scene.add(this.land.group, this.wildlife.group, this.roads, this.cellMarks, this.gridLines, this.particles.mesh, this.folk.group);
+    this.scene.add(this.land.group, this.wildlife.group, this.harbour.group, this.roads, this.cellMarks, this.gridLines, this.particles.mesh, this.folk.group);
     this.rebuildEnvironment();
     for (const b of game.state.buildings) this.addEntity(b, false);
     this.listen();
@@ -102,6 +106,7 @@ export class CityView implements Stage {
     this.particles.update(dt);
     this.folk.update(dt);
     this.wildlife.update(dt, time);
+    this.harbour.update(time);
     sharedTime.value = time;
     materials.glow.emissiveIntensity = 0.85 + Math.sin(time * 9) * 0.06 + Math.sin(time * 23) * 0.05;
 
@@ -138,6 +143,23 @@ export class CityView implements Stage {
     const c = this.cellAt(cx, cy);
     return this.game.grid.at(c.x, c.y);
   }
+
+  /** Whether the harbour is under a screen point: the ground it stands on, or a ship or roof above it. */
+  pickHarbour(cx: number, cy: number): boolean {
+    const p = this.iso.groundAt(cx, cy);
+    if (this.harbour.covers(p.x, p.z)) return true;
+    const ray = new THREE.Raycaster();
+    ray.setFromCamera(new THREE.Vector2((cx / this.engine.width) * 2 - 1, 1 - (cy / this.engine.height) * 2), this.camera);
+    return ray.intersectObject(this.harbour.group, true).some(({ object }) => {
+      for (let o: THREE.Object3D | null = object; o; o = o.parent) if (!o.visible) return false;
+      return true;
+    });
+  }
+
+  berthAnchor(berth: number): { x: number; y: number; z: number } { return this.harbour.anchor(berth); }
+
+  /** Moves the ships to just below the middle of the screen, where no panel covers them and there is room to sail off. */
+  showHarbour(): void { this.iso.focusOn(COVE.x - 1.5, COVE.z - 2.2); }
 
   /** World position above a building where floating icons sit. */
   anchorOf(b: PlacedBuilding): { x: number; y: number; z: number } {
@@ -250,6 +272,15 @@ export class CityView implements Stage {
       const e = this.entities.get(building.id);
       if (e) this.tweens.add(0.28, (k) => e.body.scale.setScalar(1 + Math.sin(k * Math.PI) * 0.06));
     });
+    bus.on('harbour', () => this.harbour.refresh());
+    bus.on('harbour:built', () => {
+      const a = this.harbour.anchor(this.game.state.harbour.level - 1);
+      this.particles.burst({ ...a, y: 0.4, count: 26, colors: ['#cdb893', '#b9a27a'], speed: 1.2, up: 0.9, gravity: 0.2, life: 1.2, size: 0.2, puff: true, spread: 2.6 });
+      this.particles.burst({ ...a, count: 34, colors: ['#ffd24a', '#fff3d2', '#7fd0ee'], speed: 2.4, up: 4.4, life: 1.1, size: 0.07, spread: 1.4 });
+    });
+    bus.on('cargo', (landed) => {
+      for (const { berth, cargo } of landed) this.particles.burst({ ...this.harbour.anchor(berth), y: 0.6, count: 22, colors: cargo.coins ? ['#ffcf3f', '#ffe48a', '#f2a81d'] : ['#d99a5b', '#f0c78f', '#8b5c36'], speed: 1.8, up: 4.6, life: 0.9, size: 0.08, spread: 0.8 });
+    });
     bus.on('network', () => this.rebuildRoads());
     bus.on('plots', (key) => {
       this.rebuildEnvironment();
@@ -264,6 +295,7 @@ export class CityView implements Stage {
     });
     bus.on('era', () => {
       this.refreshHall();
+      this.harbour.refresh();
       this.rebuildRoads();
       this.celebrate();
     });
