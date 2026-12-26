@@ -12,7 +12,7 @@ function operator(env: Record<string, string>): Plugin {
     name: 'operator',
     buildStart() { if (!known) this.warn('OPERATOR_NAME and OPERATOR_EMAIL are not set, so the privacy and terms pages do not say who runs the game.'); },
     transformIndexHtml: (html) => html.replace('<!-- operator -->', known
-      ? `<p>Age Empires is run by ${name}. Write to <a href="mailto:${email}">${email}</a> with any question about this page or your data.</p>`
+      ? `<p>Mud to Marble is run by ${name}. Write to <a href="mailto:${email}">${email}</a> with any question about this page or your data.</p>`
       : '<p>The operator’s name and contact address have not been added to this page yet.</p>'),
   };
 }

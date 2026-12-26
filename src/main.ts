@@ -120,5 +120,5 @@ const shared = /^\/([cf])\/([^/]*)/.exec(location.pathname);
 (shared ? visit(shared[1], shared[2]) : play()).catch((err: unknown) => {
   console.error(err);
   splash.textContent = err instanceof ApiError ? err.message : 'The 3D view could not start. Turn on WebGL or try another browser.';
-  if (shared) splash.append(el('<a class="btn btn-gold font-sans text-base" href="/">Play Age Empires</a>'));
+  if (shared) splash.append(el('<a class="btn btn-gold font-sans text-base" href="/">Play Mud to Marble</a>'));
 });
