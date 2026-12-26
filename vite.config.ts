@@ -1,19 +1,18 @@
 import tailwindcss from '@tailwindcss/vite';
 import { defineConfig, loadEnv, type Plugin } from 'vite';
+import { SUPPORT_EMAIL } from './src/services/contact.ts';
 
 const API = 'http://127.0.0.1:8787';
 
-/** Puts whoever runs the game on the privacy and terms pages. They come from the build's environment, so they need not be in the repository. */
+/** Puts whoever runs the game on the privacy and terms pages, and where to write. The name comes from the build's environment, so it need not be in the repository. */
 function operator(env: Record<string, string>): Plugin {
   const esc = (s: string) => s.replace(/[&<>"]/g, (c) => `&#${c.charCodeAt(0)};`);
-  const name = esc(env.OPERATOR_NAME ?? ''), email = esc(env.OPERATOR_EMAIL ?? '');
-  const known = !!name && !!email;
+  const name = esc(env.OPERATOR_NAME ?? '');
   return {
     name: 'operator',
-    buildStart() { if (!known) this.warn('OPERATOR_NAME and OPERATOR_EMAIL are not set, so the privacy and terms pages do not say who runs the game.'); },
-    transformIndexHtml: (html) => html.replace('<!-- operator -->', known
-      ? `<p>Mud to Marble is run by ${name}. Write to <a href="mailto:${email}">${email}</a> with any question about this page or your data.</p>`
-      : '<p>The operator’s name and contact address have not been added to this page yet.</p>'),
+    buildStart() { if (!name) this.warn('OPERATOR_NAME is not set, so the privacy and terms pages do not say who runs the game.'); },
+    transformIndexHtml: (html) => html.replace('<!-- operator -->',
+      `<p>${name ? `Mud to Marble is run by ${name}.` : 'The operator’s name has not been added to this page yet.'} Write to <a href="mailto:${SUPPORT_EMAIL}">${SUPPORT_EMAIL}</a> with any question about the game, a purchase or your data.</p>`),
   };
 }
 

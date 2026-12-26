@@ -85,7 +85,9 @@
 - **Without migration 0004** the game works as before, and only the friends panel shows an error.
 
 ## Privacy and terms
-`privacy.html` and `terms.html` describe what the code does today, so change them together with it. They were not written by a lawyer: have them checked before taking money. Set `OPERATOR_NAME` and `OPERATOR_EMAIL` as build variables in Cloudflare (Settings > Build) to show who runs the game. Without them the pages say that is still missing, and the build prints a warning.
+`privacy.html` and `terms.html` describe what the code does today, so change them together with it. They were not written by a lawyer: have them checked before taking money. Set `OPERATOR_NAME` as a build variable in Cloudflare (Settings > Build) to show who runs the game. Without it the pages say that is still missing, and the build prints a warning.
+
+**Support mail** goes to `support@buttonfort.com`, shared by all Button Fort games. Both pages and the account panel show it. A rule under Email Routing for `buttonfort.com` has to forward it to an inbox, or Cloudflare turns the mail away. To change the address, edit `src/services/contact.ts` and the rule.
 
 ## Switching email on
 Until `EMAIL_FROM` is set, no email is sent and the game hides everything that needs it. Once the domain uses Cloudflare DNS:

@@ -1,6 +1,7 @@
 import { ERAS, PROVINCES, TECHS } from '../game/data';
 import type { Game } from '../game/Game';
 import { ApiError } from '../services/api';
+import { SUPPORT_EMAIL } from '../services/contact';
 import { canInstall, install } from '../services/install';
 import type { User } from '../services/user';
 import { esc, onAct } from './dom';
@@ -98,7 +99,7 @@ export class AccountModal extends Modal {
     const field = (id: string, label: string, type: string, auto: string, value = '') => `<label class="mt-3 block text-sm"><span class="mb-1 block">${label}</span><input class="field" name="${id}" type="${type}" autocomplete="${auto}" value="${esc(value)}" required /></label>`;
     const send = (label: string, look = 'btn-gold') => `<p class="mt-2 min-h-5 text-sm text-[#ffb3a6]" data-error role="alert"></p><button class="btn ${look} mt-1 w-full" data-submit>${label}</button>`;
     const link = (path: string, text: string) => `<a class="underline" href="/${path}" target="_blank">${text}</a>`;
-    const foot = `${canInstall() ? '<button type="button" class="btn mt-4 w-full" data-act="install">Install the game on this device</button>' : ''}<p class="mt-4 text-sm text-mist">${link('privacy', 'Privacy')} and ${link('terms', 'terms')}</p>`;
+    const foot = `${canInstall() ? '<button type="button" class="btn mt-4 w-full" data-act="install">Install the game on this device</button>' : ''}<p class="mt-4 text-sm text-mist">Need help? Write to <a class="underline" href="mailto:${SUPPORT_EMAIL}">${SUPPORT_EMAIL}</a>.</p><p class="mt-1 text-sm text-mist">${link('privacy', 'Privacy')} and ${link('terms', 'terms')}</p>`;
     const back = '<button type="button" class="btn btn-quiet mt-2 w-full" data-act="mode" data-arg="signin">Back to sign in</button>';
     if (this.mode === 'reset') {
       this.body.innerHTML = `<h3 class="font-display text-xl">Choose a new password</h3><p class="mt-1 text-sm text-mist">This signs out your other devices and opens your city here.</p>
