@@ -28,8 +28,8 @@ export function postcard(engine: Engine, title: string, era: Era): HTMLCanvasEle
     g.font = `${size}px ${font}`;
     g.fillText(text, x, y, room);
   };
-  write(title, pad, band * 0.46, color('lime'), css.getPropertyValue('--font-display'), 'left', w * 0.6);
-  write(`${ERAS[era].name} in Age Empires`, w - pad, band * 0.27, color('mist'), css.getPropertyValue('--font-sans'), 'right', w * 0.32);
+  write(title, pad, band * 0.46, color('lime'), css.getPropertyValue('--font-display'), 'left', w * 0.5);
+  write(`${ERAS[era].name} in Mud to Marble`, w - pad, band * 0.27, color('mist'), css.getPropertyValue('--font-sans'), 'right', w * 0.39);
   return c;
 }
 

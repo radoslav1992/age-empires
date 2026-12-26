@@ -6,6 +6,7 @@ import { HttpError, json, limit, readBody, type Env } from './http';
 import { mailEnabled } from './mail';
 import { collectGift, page, share, visit } from './share';
 import { checkout, checkoutMode, orderStatus, stripeWebhook } from './store';
+import { finishWithdrawals, purchases, withdraw } from './withdraw';
 
 async function route(req: Request, env: Env, ctx: ExecutionContext): Promise<Response> {
   const url = new URL(req.url);
@@ -45,6 +46,8 @@ async function route(req: Request, env: Env, ctx: ExecutionContext): Promise<Res
     case '/api/ranking': return ranking(env, user, body);
     case '/api/checkout': return checkout(req, env, user, body);
     case '/api/order': return orderStatus(env, user, body);
+    case '/api/purchases': return purchases(env, user);
+    case '/api/withdraw': return withdraw(env, user, body);
     default: throw new HttpError(404, 'Not found.');
   }
 }
@@ -72,5 +75,9 @@ export default {
       return json({ error: 'Something went wrong on the server. Try again.' }, 500);
     }
   },
-  async scheduled(_event, env) { await cleanup(env); },
+  /** Runs every hour. */
+  async scheduled(event, env) {
+    await extra(() => finishWithdrawals(env), undefined);
+    if (new Date(event.scheduledTime).getUTCHours() === 3) await cleanup(env);
+  },
 } satisfies ExportedHandler<Env>;

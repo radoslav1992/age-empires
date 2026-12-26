@@ -190,7 +190,7 @@ export async function changeEmail(req: Request, env: Env, ctx: ExecutionContext,
   if (mailEnabled(env)) {
     ctx.waitUntil(sendLink(env, new URL(req.url).origin, { id: user.id, email }, 'verify').catch((err) => console.error('Confirmation email failed', err)));
     // An address that was never confirmed may be a typo that belongs to someone else.
-    if (user.verified) ctx.waitUntil(sendNotice(env, user.email, 'Your email was changed', 'Your Age Empires account now uses a different email address, so this one no longer signs in. If this was not you, someone else knows your password.').catch((err) => console.error('Notice failed', err)));
+    if (user.verified) ctx.waitUntil(sendNotice(env, user.email, 'Your email was changed', 'Your Mud to Marble account now uses a different email address, so this one no longer signs in. If this was not you, someone else knows your password.').catch((err) => console.error('Notice failed', err)));
   }
   return json({ ok: true });
 }

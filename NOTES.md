@@ -64,7 +64,7 @@
 - **Email links:** confirmation links last 24 hours and password links 1 hour. Each works once, and only a hash is stored. An account can trigger one email of each kind every 2 minutes and five a day. The token sits after the `#` and is only used by a POST, so link scanners that just fetch the page do not use it up.
 - **Unconfirmed accounts** can play normally and see a reminder in the account panel. If someone registers an address they do not own, its owner can take the account over with a password reset, which signs everyone else out and also confirms the address.
 - **"Forgot your password?"** gives the same answer whether or not the address has an account. Registering does say when an address is taken.
-- **Cleanup:** every day at 03:17 UTC a cron trigger deletes guests whose city has not changed for 90 days, plus expired sessions and email links. Every visit counts as a change. Accounts, and guests with an order that was not a test, are never deleted.
+- **Cleanup:** a cron trigger runs every hour at minute 17. At 03:17 UTC it deletes guests whose city has not changed for 90 days, plus expired sessions and email links. Every visit counts as a change. Accounts, and guests with an order that was not a test, are never deleted.
 - **Playing needs a connection.** Short dropouts are bridged by retrying.
 
 - **Changing the email address and deleting the account** both ask for the password. The new address counts as unconfirmed until its link is opened, and the old one gets a notice when email is on. Deleting removes the user, city, sessions, orders and email links at once.
@@ -87,10 +87,12 @@
 - **Without migration 0004** the game works as before, and only the friends panel shows an error.
 
 ## Privacy and terms
-`privacy.html` and `terms.html` describe what the code does today, so change them together with it. They were not written by a lawyer: have them checked before taking money. Set `OPERATOR_NAME` and `OPERATOR_EMAIL` as build variables in Cloudflare (Settings > Build) to show who runs the game. Without them the pages say that is still missing, and the build prints a warning.
+`privacy.html` and `terms.html` describe what the code does today, so change them together with it. They were not written by a lawyer: have them checked before taking money. Set `OPERATOR_NAME` as a build variable in Cloudflare (Settings > Build) to show who runs the game. Without it the pages say that is still missing, and the build prints a warning.
 
-## Switching email on
-Until `EMAIL_FROM` is set, no email is sent and the game hides everything that needs it. Once the domain uses Cloudflare DNS:
+**Support mail** goes to `support@buttonfort.com`, shared by all Button Fort games. Both pages and the account panel show it. A rule under Email Routing for `buttonfort.com` has to forward it to an inbox, or Cloudflare turns the mail away. To change the address, edit `src/services/contact.ts` and the rule.
+
+## Email
+The game sends from `noreply@buttonfort.com`, set as `EMAIL_FROM` in `wrangler.jsonc` for the live site and for previews. While it is empty, no email is sent, the game hides everything that needs it, and the store cannot take real payments. To use another domain, once it uses Cloudflare DNS:
 1. In the dashboard, open Compute > Email Service > Email Sending, choose Onboard Domain and wait until the domain is ready.
 2. Set `EMAIL_FROM` in `wrangler.jsonc`, for example `noreply@yourdomain.com`, and deploy. Set it in the file, because a deploy overwrites values changed in the dashboard.
 3. Register with your own address and follow the link.
@@ -99,14 +101,26 @@ Sending to any address needs the Workers Paid plan. Links use the address the pl
 
 ## Taking real payments
 `CHECKOUT` in `wrangler.jsonc` is `test`: packs are credited without charging. `off` closes the diamond store. `stripe` and `stripe-managed` open Stripe's payment page. The code was tested against a stand-in for Stripe, never the real one, so go through these steps in a Stripe sandbox first:
-1. Create a restricted key that may only write Checkout Sessions, and run `npx wrangler secret put STRIPE_SECRET_KEY`.
+1. Create a restricted key that may write Checkout Sessions and refunds and nothing else, and run `npx wrangler secret put STRIPE_SECRET_KEY`.
 2. Under Webhooks, add `https://<your domain>/api/stripe` with the events `checkout.session.completed` and `checkout.session.async_payment_succeeded`. Store its signing secret with `npx wrangler secret put STRIPE_WEBHOOK_SECRET`.
-3. Set `CHECKOUT` and deploy. While either secret is missing the store stays closed.
+3. Apply migration 0005 (see Deploying), so that players can withdraw from a purchase.
+4. Set `CHECKOUT` and deploy. While either secret or `EMAIL_FROM` is missing the store stays closed.
+5. Buy a pack, spend a few diamonds, withdraw from it in the shop, and check the refund in Stripe and the email. If the refund is missing, the Worker’s logs show what Stripe answered, including a permission the key lacks.
 
 - **`stripe-managed`** uses Managed Payments: Stripe sells in its own name and handles VAT and sales tax. It has to be activated in the Stripe dashboard. Ask Stripe whether in-game currency qualifies, and check the tax code in `worker/store.ts`. With plain `stripe` that tax is yours to register, collect and pay.
 - Diamonds are credited by the webhook, or when the player returns if that comes first. An order is credited once, however often either happens.
 - Only accounts can buy, because a guest city is lost with the browser's cookies.
-- A refund in Stripe does not take the diamonds back.
+- A refund made in the Stripe dashboard, or by Stripe itself, does not take the diamonds back. Lower the balance by hand, or point the player to the button below.
+
+### Withdrawing from a purchase
+EU law gives buyers 14 days to withdraw, and online shops have to offer it as a function: a button named “Withdraw from contract here”, then “Confirm withdrawal”, then a confirmation by email with the content, date and time (in Bulgaria article 52a of the Consumer Protection Act). EU consumer authorities hold that the right cannot be waived for game currency. The game offers it to everyone, in the shop and in the account panel (`worker/withdraw.ts`, `src/ui/WithdrawView.ts`). Keep both button names as they are. The terms and the Button Fort refund page say the same, so change them together.
+- **What goes back** is the diamonds not yet spent, once per purchase, and the same share of what was paid, including tax. Diamonds from play count as spent before bought ones, which favours the player.
+- **Taking the diamonds and writing down the statement** happen in one transaction. The refund and the email follow, and the hourly trigger repeats whichever failed. If Stripe refuses at first, `support@buttonfort.com` gets an email with the order. A refund made by hand in Stripe after the withdrawal counts as the refund, so nothing is paid twice.
+- **A refund the bank turns down later** only shows in the Stripe dashboard, and has to be paid another way.
+- **The button works for 20 days,** because the law counts whole days and moves a last day that falls on a weekend or holiday. The game only promises 14.
+- **Test purchases** can be withdrawn from as well, without money. They send an email only to a confirmed address, because anyone can make them for free.
+- **Open cases:** `SELECT * FROM withdrawals WHERE refunded_cents IS NULL OR (email IS NOT NULL AND mailed_at IS NULL)`.
+- **Without migration 0005** the game and the store work as before, and only the withdrawal screen shows an error.
 
 ## Performance
 - Terrain tiles, roads, trees, rocks, signs, hexes and particles are instanced. Each building is one to three draw calls with shared materials.
@@ -117,6 +131,7 @@ Sending to any address needs the Workers Paid plan. Links use the address the pl
 `npm test` builds the game and then runs `tests/`: the rules on their own, a newcomer who only does what the guide says, also after 60 random starts, and the real Worker against an empty local database with a stand-in for Stripe. GitHub runs it for pull requests and for `main`.
 
 ## Deploying to Cloudflare
+- The game was called Age Empires until 26 December 2026. The Worker, both databases, the package and the `integration_identifier` for Stripe keep the old name, because the live site and its saved cities hang on them.
 - Connect the repository under Workers & Pages. The Worker name must be `age-empires`, the build command `npm run build` and the deploy command `npx wrangler deploy`. No secrets are needed.
-- Apply migrations before deploying code that needs them: `npm run db:remote` for the live database and `npm run db:preview` for the preview one. The API token Cloudflare creates for builds has no D1 permission, so this is a step you run yourself. 0001 to 0004 are applied to both.
+- Apply migrations before deploying code that needs them: `npm run db:remote` for the live database and `npm run db:preview` for the preview one. The API token Cloudflare creates for builds has no D1 permission, so this is a step you run yourself. 0001 to 0005 are applied to both.
 - Branch previews use the `previews` part of `wrangler.jsonc` and a database of their own, `age-empires-preview`. Settings are not inherited, so a new binding has to be added in both places.

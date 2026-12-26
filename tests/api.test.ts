@@ -1,8 +1,9 @@
 import { createHmac } from 'node:crypto';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { SUPPORT_EMAIL } from '../src/services/contact';
 import { FRIEND_LIMIT, helpReward } from '../src/services/friends';
 import { INVITE_DIAMONDS, INVITE_LIMIT } from '../src/services/share';
-import { fakeStripe, startServer, type Server } from './player';
+import { fakeStripe, mailsAbout, startServer, type Server } from './player';
 
 let s: Server;
 beforeAll(async () => { s = await startServer(); });
@@ -127,12 +128,15 @@ describe('accounts', () => {
     await p.open(); await other.open();
     await p.register('gone@example.test');
     await p.call('checkout', { city: p.id, pack: 'starter' });
+    const order = (await p.call('purchases')).purchases[0].id;
+    await p.call('withdraw', { city: p.id, order, diamonds: 100, name: 'Ada' });
     await p.call('share', { on: true });
     expect((await p.call('delete', { password: 'wrong one' })).status).toBe(403);
     expect((await p.call('delete', { password: 'longenough1' })).status).toBe(200);
     for (const [table, column] of [['users', 'id'], ['cities', 'user_id'], ['sessions', 'user_id'], ['orders', 'user_id'], ['email_tokens', 'user_id']]) {
       expect(await s.DB.prepare(`SELECT count(*) AS n FROM ${table} WHERE ${column} = ?`).bind(p.id).first('n'), table).toBe(0);
     }
+    expect(await s.DB.prepare('SELECT count(*) AS n FROM withdrawals WHERE order_id = ?').bind(order).first('n')).toBe(0);
     expect((await p.open()).user).toMatchObject({ guest: true });
     expect((await other.open()).status).toBe(200);
   });
@@ -148,6 +152,16 @@ describe('accounts', () => {
     const p = s.newPlayer();
     await p.open();
     expect((await p.call('delete', { password: '' })).status).toBe(401);
+  });
+});
+
+describe('the rule pages', () => {
+  it('say where to write for help', async () => {
+    for (const page of ['terms', 'privacy']) {
+      const html = await (await s.server.fetch(`http://game.test/${page}`)).text();
+      expect(html).toContain(`<a href="mailto:${SUPPORT_EMAIL}">${SUPPORT_EMAIL}</a>`);
+      expect(html).not.toContain('<!-- operator -->');
+    }
   });
 });
 
@@ -408,4 +422,163 @@ describe('real payments', () => {
     expect((await p.open()).state.diamonds).toBe(60);
     expect((await shop.newPlayer().call('order', { order })).status).toBe(401);
   });
+
+  /** Someone who has bought the pack of 600 for $9.99, and has the 60 diamonds every city starts with. */
+  const owner = async (email: string) => {
+    const b = await buyer(email);
+    b.session.payment_status = 'paid';
+    await b.p.call('order', { order: b.order });
+    const back = (r: { payment_intent: string }) => r.payment_intent === b.session.payment_intent;
+    return {
+      ...b, refunds: () => stripe.refunds.filter(back),
+      withdraw: (diamonds: number, name = 'Ada Lovelace', order = b.order) => b.p.call('withdraw', { city: b.p.id, order, diamonds, name }),
+    };
+  };
+  const HOUR = 3_600_000;
+  const DAY = 24 * HOUR;
+  /** The hourly run, as if the withdrawal had been made an hour ago. */
+  const later = async (order: string) => {
+    await shop.DB.prepare('UPDATE withdrawals SET created_at = created_at - ? WHERE order_id = ?').bind(HOUR, order).run();
+    await shop.server.getWorker().scheduled({ cron: '17 * * * *' });
+  };
+
+  it('can be withdrawn from: the diamonds go, the money comes back and an email confirms it', async () => {
+    const { p, order, withdraw, refunds } = await owner('sorry@example.test');
+    expect((await p.call('purchases')).purchases).toMatchObject([{ id: order, pack: 'builder', diamonds: 600, cents: 999, test: false, withdrawn: null }]);
+    const r = await withdraw(600, '  <b>Ada</b>   Lovelace ');
+    expect(r).toMatchObject({ status: 200, state: { diamonds: 60 }, purchase: { id: order, withdrawn: { diamonds: 600, cents: 999 } } });
+    expect(refunds()).toMatchObject([{ amount: 999, order }]);
+    const [mail, ...more] = await mailsAbout(order, 1);
+    expect(more).toEqual([]);
+    for (const part of ['Name: <b>Ada</b> Lovelace', 'Builder\'s Chest, 600 diamonds, bought on', 'Withdrawn: 600 diamonds\n', `at ${new Date(r.purchase.withdrawn!.at).toISOString().slice(11, 16)} UTC`, 'Refund: $9.99']) expect(mail).toContain(part);
+    expect(await shop.DB.prepare('SELECT email FROM withdrawals WHERE order_id = ?').bind(order).first('email')).toBe('sorry@example.test');
+
+    // Again, and again an hour later.
+    expect(await withdraw(600)).toMatchObject({ status: 200, state: { diamonds: 60 }, purchase: { withdrawn: { cents: 999 } } });
+    await later(order);
+    expect(refunds()).toHaveLength(1);
+    expect(await mailsAbout(order, 1)).toHaveLength(1);
+    expect((await p.call('purchases')).purchases).toMatchObject([{ id: order, withdrawn: { diamonds: 600, cents: 999 } }]);
+  });
+
+  it('are refunded for the diamonds that are left', async () => {
+    const { p, order, session, withdraw, refunds } = await owner('half@example.test');
+    // Tax was added on top of the price.
+    session.amount_total = 1199;
+    await p.cheat({ diamonds: 200 });
+    // What the page showed is no longer true, so nothing happens yet.
+    expect(await withdraw(600)).toMatchObject({ status: 409, error: expect.stringContaining('have changed') });
+    expect((await withdraw(200, ' ')).status).toBe(400);
+    expect(refunds()).toEqual([]);
+    expect(await withdraw(200)).toMatchObject({ status: 200, state: { diamonds: 0 }, purchase: { withdrawn: { diamonds: 200, cents: 400 } } });
+    expect(refunds()).toMatchObject([{ amount: 400 }]);
+    expect((await mailsAbout(order, 1))[0]).toContain('Withdrawn: 200 diamonds. The other 400 had been spent');
+  });
+
+  it('are refunded once, however fast the button is pressed', async () => {
+    const { p, order, withdraw, refunds } = await owner('twice@example.test');
+    const all = await Promise.all([withdraw(600), withdraw(600), withdraw(600), p.act({ t: 'daily' })]);
+    expect(all.map((r) => r.status)).toContain(200);
+    if (!(await p.call('purchases')).purchases[0].withdrawn) await withdraw(600);
+    expect(refunds()).toMatchObject([{ amount: 999 }]);
+    expect(await mailsAbout(order, 1)).toHaveLength(1);
+    expect((await p.open()).state.diamonds).toBeLessThan(200);
+  });
+
+  it('cannot be withdrawn from by others, after the time is up or once spent', async () => {
+    const { p, order, withdraw, refunds } = await owner('mine@example.test');
+    const other = await owner('other@example.test');
+    expect((await other.withdraw(600, 'Eve', order)).status).toBe(404);
+    expect((await other.p.call('withdraw', { city: p.id, order, diamonds: 600, name: 'Eve' })).status).toBe(401);
+    const bought = (ago: number) => shop.DB.prepare('UPDATE orders SET paid_at = ? WHERE id = ?').bind(Date.now() - ago, order).run();
+    await bought(21 * DAY);
+    expect((await p.call('purchases')).purchases).toEqual([]);
+    expect((await withdraw(600)).status).toBe(403);
+    await bought(14 * DAY);
+    await p.cheat({ diamonds: 0 });
+    expect(await withdraw(0)).toMatchObject({ status: 409, error: expect.stringContaining('has been spent') });
+    expect(refunds()).toEqual([]);
+    await p.cheat({ diamonds: 600 });
+    expect((await withdraw(600)).status).toBe(200);
+
+    const unpaid = await buyer('unpaid@example.test');
+    expect((await unpaid.p.call('purchases')).purchases).toEqual([]);
+    expect((await unpaid.p.call('withdraw', { city: unpaid.p.id, order: unpaid.order, diamonds: 60, name: 'Eve' })).status).toBe(404);
+  });
+
+  it('are still refunded, once, if Stripe has trouble', async () => {
+    const lost = await owner('lost@example.test'), refused = await owner('refused@example.test'), byHand = await owner('hand@example.test');
+    stripe.trouble.refunds = 'silent';
+    expect(await lost.withdraw(600)).toMatchObject({ status: 200, state: { diamonds: 60 }, purchase: { withdrawn: { cents: null } } });
+    stripe.trouble.refunds = 'none';
+    for (const b of [refused, byHand]) expect(await b.withdraw(600)).toMatchObject({ status: 200, purchase: { withdrawn: { cents: null } } });
+    // One email tells the player, the other whoever runs the game.
+    expect((await mailsAbout(refused.order, 2)).map((m) => /Refund: the price of 600 of 600 diamonds|Stripe did not accept the refund/.exec(m)?.[0]).sort()).toEqual(['Refund: the price of 600 of 600 diamonds', 'Stripe did not accept the refund']);
+    stripe.refunds.push({ id: 're_hand', payment_intent: byHand.session.payment_intent, amount: 500, status: 'succeeded', created: Math.floor(Date.now() / 1000) });
+    stripe.trouble.refunds = '';
+
+    // A few minutes have to pass first, because the player's own request could still be busy with it.
+    await shop.server.getWorker().scheduled({ cron: '17 * * * *' });
+    expect(refused.refunds()).toEqual([]);
+    for (const b of [lost, refused, byHand]) await later(b.order);
+    for (const [b, cents] of [[lost, 999], [refused, 999], [byHand, 500]] as const) {
+      expect(b.refunds()).toMatchObject([{ amount: cents }]);
+      expect((await b.p.call('purchases')).purchases).toMatchObject([{ withdrawn: { cents } }]);
+      expect(await mailsAbout(b.order, 2)).toHaveLength(2);
+    }
+  });
+
+  it('are never refunded by more than was paid', async () => {
+    const { session, withdraw, refunds } = await owner('partly@example.test');
+    stripe.refunds.push({ id: 're_old', payment_intent: session.payment_intent, amount: 300, status: 'succeeded', created: Math.floor(Date.now() / 1000) - 7200 });
+    expect(await withdraw(600)).toMatchObject({ status: 200, purchase: { withdrawn: { cents: 699 } } });
+    expect(refunds().map((r) => r.amount)).toEqual([300, 699]);
+  });
+
+  it('need email, because withdrawing has to be confirmed by it', async () => {
+    const mute = await startServer({ CHECKOUT: 'stripe', STRIPE_API: stripe.url, EMAIL_FROM: '' }, { STRIPE_SECRET_KEY: 'rk_test_key', STRIPE_WEBHOOK_SECRET: SECRET });
+    expect((await mute.newPlayer().open()).checkout).toBe('off');
+    await mute.server.close();
+  }, 30_000);
+});
+
+describe('test purchases', () => {
+  const buy = async (p: ReturnType<Server['newPlayer']>) => {
+    expect((await p.call('checkout', { city: p.id, pack: 'starter' })).state.diamonds).toBe(160);
+    return (await p.call('purchases')).purchases[0].id;
+  };
+  const withdraw = (p: ReturnType<Server['newPlayer']>, order: string) => p.call('withdraw', { city: p.id, order, diamonds: 100, name: 'Ada' });
+
+  it('can be withdrawn from too, without money', async () => {
+    const p = s.newPlayer();
+    await p.open();
+    const order = await buy(p);
+    expect(await withdraw(p, order)).toMatchObject({ status: 200, state: { diamonds: 60 }, purchase: { test: true, withdrawn: { diamonds: 100, cents: 0 } } });
+    expect(await mailsAbout(order, 0)).toEqual([]);
+  });
+
+  it('only write to an address its owner has confirmed', async () => {
+    const p = s.newPlayer();
+    await p.open();
+    await p.register('someone@example.test');
+    const quiet = await buy(p);
+    await withdraw(p, quiet);
+    expect(await mailsAbout(quiet, 0)).toEqual([]);
+    await s.DB.prepare('UPDATE users SET email_verified_at = 1 WHERE id = ?').bind(p.id).run();
+    const order = await buy(p);
+    await withdraw(p, order);
+    expect(await mailsAbout(order, 1)).toMatchObject([expect.stringContaining('this was a test purchase')]);
+  });
+
+  it('still work without the table for withdrawals', async () => {
+    const old = await startServer();
+    await old.DB.prepare('DROP TABLE withdrawals').run();
+    const p = old.newPlayer();
+    await p.open();
+    expect((await p.call('checkout', { city: p.id, pack: 'starter' })).state.diamonds).toBe(160);
+    expect((await p.call('purchases')).status).toBe(500);
+    await old.server.getWorker().scheduled({ cron: '17 * * * *' });
+    expect((await p.open()).state.diamonds).toBe(160);
+    await old.server.close();
+  }, 30_000);
 });
