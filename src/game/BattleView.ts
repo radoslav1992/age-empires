@@ -2,7 +2,7 @@ import * as THREE from 'three';
 import { materials, modelToGroup, time as sharedTime } from '../assets/materials';
 import type { Model, Slot } from '../assets/MeshKit';
 import { GroundMap, groundMaterial, hexMaterial } from '../assets/ground';
-import { BIOMES, rockModel, terrainHash, treeModels, tuftModel } from '../assets/terrain';
+import { BIOMES, plantModels, rockModel, terrainHash, treeModels } from '../assets/terrain';
 import { unitModel } from '../assets/units';
 import type { AudioEngine } from '../audio/AudioEngine';
 import type { Engine, Stage } from './Engine';
@@ -86,7 +86,7 @@ export class BattleView implements Stage, InputTarget {
       // Kept back from the two edges the camera looks over.
       if (i < 170 && out > 0.9 && z < bz + 0.2 && x > -bx - 0.2) (terrainHash(i, 14) < 0.12 ? rocks : trees).push(new THREE.Matrix4().makeScale(s, s, s).multiply(turn).setPosition(x, 0, z));
     }
-    this.instanced(tuftModel(p), tufts);
+    this.instanced({ leaf: plantModels(p)[0] }, tufts);
     const treeSet = treeModels(p);
     treeSet.forEach((tree, kind) => this.instanced(tree, trees.filter((_, i) => i % treeSet.length === kind)));
     this.instanced(rockModel(p), [...rocks, ...bumps]);

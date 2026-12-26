@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
+import { SHEET } from './foliage';
 import { surfaceCode, surfaceSize, type Surface } from './surfaces';
 
 export type Slot = 'matte' | 'metal' | 'glow' | 'leaf';
@@ -69,11 +70,11 @@ export class MeshKit {
     return this;
   }
 
-  /** A leaf card: `cell` picks one quarter of the foliage sheet, `out` is the way its light falls. */
+  /** A leaf card: `cell` picks one picture from the foliage sheet, `out` is the way its light falls. */
   card(cell: number, w: number, h: number, pos: THREE.Vector3, rot: THREE.Euler, out: THREE.Vector3, color: THREE.Color): this {
     const g = new THREE.PlaneGeometry(w, h).toNonIndexed();
     const uv = g.getAttribute('uv');
-    for (let i = 0; i < uv.count; i++) uv.setXY(i, (uv.getX(i) + (cell % 2)) / 2, (uv.getY(i) + (cell >> 1)) / 2);
+    for (let i = 0; i < uv.count; i++) uv.setXY(i, (uv.getX(i) + (cell % SHEET[0])) / SHEET[0], (uv.getY(i) + Math.floor(cell / SHEET[0])) / SHEET[1]);
     g.applyMatrix4(this.stack[this.stack.length - 1].clone().multiply(new THREE.Matrix4().compose(pos, new THREE.Quaternion().setFromEuler(rot), new THREE.Vector3(1, 1, 1))));
     const n = g.getAttribute('normal');
     const dir = out.clone().transformDirection(this.stack[this.stack.length - 1]);

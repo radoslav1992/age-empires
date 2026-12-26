@@ -72,7 +72,7 @@ export function finish<T extends THREE.MeshStandardMaterial>(mat: T, p: Patch): 
 }
 
 /** One shared material per slot for every building, prop and unit in the game. */
-export const materials: Record<Slot | 'folk', THREE.MeshStandardMaterial> = {
+export const materials: Record<Slot | 'folk' | 'wing', THREE.MeshStandardMaterial> = {
   matte: finish(new THREE.MeshStandardMaterial({ vertexColors: true }), { surface: true }),
   metal: finish(new THREE.MeshStandardMaterial({ vertexColors: true, metalness: 0.85, envMapIntensity: 2.2 }), { surface: true }),
   glow: new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.6, emissive: 0xffa23a, emissiveIntensity: 0.9 }),
@@ -82,6 +82,11 @@ export const materials: Record<Slot | 'folk', THREE.MeshStandardMaterial> = {
     float stride = sin((instanceMatrix[3].x + instanceMatrix[3].z) * 24.0) * sign(position.z);
     transformed.x += stride * max(0.0, 0.15 - position.y) * 0.42;
     transformed.y += abs(stride) * -0.006;` }),
+  // Wings beat for a while and then glide, each bird in its own time.
+  wing: finish(new THREE.MeshStandardMaterial({ vertexColors: true }), { surface: true, vertex: `
+    float own = float(gl_InstanceID) * 1.7;
+    float beat = sin(uTime * 15.0 + own) * smoothstep(-0.3, 0.5, sin(uTime * 0.7 + own * 2.3)) + 0.25;
+    transformed.y += beat * abs(position.z) * (0.35 + abs(position.z) * 2.2);` }),
 };
 
 const ghost = (color: number) => new THREE.MeshStandardMaterial({

@@ -1,28 +1,25 @@
 import * as THREE from 'three';
 import { buildingModel, modelHeight, scaffoldModel, variantOf } from '../assets/buildings';
-import { GroundMap, groundMaterial, LAND, roadMaterial, waterMaterial } from '../assets/ground';
+import { roadMaterial } from '../assets/ground';
 import { ghostBad, ghostOk, materials, modelToGroup, time as sharedTime } from '../assets/materials';
-import type { Model, Slot } from '../assets/MeshKit';
 import { frameTexture } from '../assets/textures';
-import { BIOMES, WATER_Y, heightAt, rockModel, signModel, terrainGeometry, terrainHash, treeModels, tuftModel } from '../assets/terrain';
 import { BuildingManager } from './BuildingManager';
 import { footprint } from './CityGrid';
 import { clock } from './clock';
 import { BUILDINGS, GRID, PLOT } from './data';
 import type { Engine, Stage } from './Engine';
 import type { Game } from './Game';
-import { plotKey } from './GameState';
 import { IsoCamera } from './IsoCamera';
+import { Landscape } from './Landscape';
 import { Particles } from './Particles';
 import { Townsfolk } from './Townsfolk';
 import { Tweens, easeOutBack } from './Tweens';
 import type { BuildingDef, PlacedBuilding } from './types';
+import { Wildlife } from './Wildlife';
 
 interface Entity { root: THREE.Group; body: THREE.Group; b: PlacedBuilding }
-interface Scatter { x: number; z: number; y: number; s: number; r: number; kind: number; plot: string | null }
 
 const HALF = GRID / 2;
-const TUFTS = 3200;
 const DIRS = [[1, 0], [0, 1], [-1, 0], [0, -1]] as const;
 
 /** Chimney and campfire positions that give off smoke, in local building space. */
@@ -49,27 +46,22 @@ export class CityView implements Stage {
   readonly particles = new Particles();
   readonly tweens = new Tweens();
   private entities = new Map<number, Entity>();
-  private env = new THREE.Group();
-  private scatterGroup = new THREE.Group();
-  /** Marks land for sale, which only means something to the city's owner. */
-  private signs = new THREE.Group();
-  private tiles!: THREE.InstancedMesh;
-  private ground = new GroundMap();
+  private land: Landscape;
+  private wildlife: Wildlife;
   private roads: THREE.InstancedMesh;
   private roadEra = -1;
   private folk: Townsfolk;
-  private tufts: THREE.InstancedMesh | null = null;
   private ghost: THREE.Group | null = null;
   private ghostKey = '';
   private cellMarks: THREE.InstancedMesh;
   private gridLines = new THREE.LineSegments(new THREE.BufferGeometry(), new THREE.LineBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.32 }));
-  private scatter: Scatter[] = [];
   private smokeClock = 0;
 
   constructor(private game: Game, private engine: Engine) {
     engine.addLights(this.scene, 17);
     this.scene.fog = new THREE.Fog(0xffffff, 108, 138);
-    this.scatter = this.generateScatter();
+    this.land = new Landscape(game);
+    this.wildlife = new Wildlife(game);
     this.folk = new Townsfolk(game);
 
     this.roads = new THREE.InstancedMesh(new THREE.PlaneGeometry(1, 1).rotateX(-Math.PI / 2), undefined, GRID * GRID);
@@ -88,7 +80,7 @@ export class CityView implements Stage {
     this.gridLines.position.y = 0.02;
     this.gridLines.frustumCulled = false;
 
-    this.scene.add(this.env, this.scatterGroup, this.signs, this.roads, this.cellMarks, this.gridLines, this.particles.mesh, this.folk.group);
+    this.scene.add(this.land.group, this.wildlife.group, this.roads, this.cellMarks, this.gridLines, this.particles.mesh, this.folk.group);
     this.rebuildEnvironment();
     for (const b of game.state.buildings) this.addEntity(b, false);
     this.listen();
@@ -99,7 +91,7 @@ export class CityView implements Stage {
   resize(w: number, h: number): void { this.iso.resize(w, h); }
 
   pose(on: boolean): void {
-    this.signs.visible = !on;
+    this.land.signs.visible = !on;
     this.engine.invalidateShadows();
   }
 
@@ -109,6 +101,7 @@ export class CityView implements Stage {
     this.tweens.update(dt);
     this.particles.update(dt);
     this.folk.update(dt);
+    this.wildlife.update(dt, time);
     sharedTime.value = time;
     materials.glow.emissiveIntensity = 0.85 + Math.sin(time * 9) * 0.06 + Math.sin(time * 23) * 0.05;
 
@@ -365,7 +358,7 @@ export class CityView implements Stage {
     if (this.roadEra !== state.era) {
       this.roadEra = state.era;
       (this.roads.material as THREE.Material).dispose();
-      this.roads.material = roadMaterial(state.era, this.ground.texture);
+      this.roads.material = roadMaterial(state.era, this.land.ground.texture);
     }
     const m = new THREE.Matrix4();
     const color = new THREE.Color();
@@ -377,7 +370,7 @@ export class CityView implements Stage {
     this.roads.count = paths.length;
     this.roads.instanceMatrix.needsUpdate = true;
     this.roads.instanceColor!.needsUpdate = true;
-    this.ground.update({
+    this.land.ground.update({
       open: (x, y) => grid.isUnlocked(x, y),
       buildings: state.buildings.filter((b) => b.def !== 'road').map((b) => {
         const def = BUILDINGS[b.def];
@@ -385,132 +378,25 @@ export class CityView implements Stage {
       }),
       roads: paths.map((b) => ({ x: b.x, y: b.y, links: DIRS.filter(([dx, dy]) => { const near = grid.at(b.x + dx, b.y + dy); return near?.def === 'road' || (state.era > 0 && near?.def === 'townhall'); }) })),
     });
-    this.growTufts();
+    this.land.grow();
     this.folk.refresh();
     this.engine.invalidateShadows();
-  }
-
-  /** Long grass everywhere except under buildings and on paths; thinner on cleared land. */
-  private growTufts(): void {
-    const mesh = this.tufts;
-    if (!mesh) return;
-    const m = new THREE.Matrix4(), q = new THREE.Quaternion(), up = new THREE.Vector3(0, 1, 0);
-    let n = 0;
-    const plant = (x: number, z: number, y: number, i: number, s: number) => {
-      if (n < TUFTS) mesh.setMatrixAt(n++, m.compose(new THREE.Vector3(x, y, z), q.setFromAxisAngle(up, i), new THREE.Vector3(s, s * (0.8 + terrainHash(i, 9) * 0.5), s)));
-    };
-    for (let y = 0; y < GRID; y++) for (let x = 0; x < GRID; x++) {
-      if (this.game.grid.at(x, y)) continue;
-      const clump = terrainHash(x + 31, y + 7), open = this.game.grid.isUnlocked(x, y);
-      const count = open ? (clump > 0.72 ? 3 : 0) : 2 + Math.floor(clump * 6);
-      for (let i = 0; i < count; i++) plant(x - HALF + terrainHash(x * 7 + i, y), y - HALF + terrainHash(x, y * 7 + i), 0, x * 20 + y + i * 3, open ? 0.6 : 0.8 + terrainHash(i, x + y) * 0.5);
-    }
-    for (let i = 0; i < 2600; i++) {
-      const x = terrainHash(i, 61) * 52 - 28, z = terrainHash(i, 62) * 52 - 28;
-      if (Math.max(Math.abs(x), Math.abs(z)) < HALF || terrainHash(Math.floor(x / 2), Math.floor(z / 2) + 90) < 0.45) continue;
-      const y = heightAt(x, z);
-      if (y > -0.08 && y < 3.5) plant(x, z, y, i, 0.9 + terrainHash(i, 63) * 0.5);
-    }
-    mesh.count = n;
-    mesh.instanceMatrix.needsUpdate = true;
-    mesh.computeBoundingSphere();
   }
 
   // --- Landscape ----------------------------------------------------------------------------
 
   private rebuildEnvironment(): void {
-    const p = BIOMES[this.game.state.themes.biome] ?? BIOMES.valley;
-    this.disposeGroup(this.env);
-    this.scene.background = new THREE.Color(p.sky);
-    (this.scene.fog as THREE.Fog).color.set(p.sky);
-
-    const soil = groundMaterial(p, this.ground.texture);
-    const land = new THREE.Mesh(terrainGeometry(LAND), soil);
-    land.receiveShadow = true;
-    const water = new THREE.Mesh(new THREE.PlaneGeometry(LAND, LAND).rotateX(-Math.PI / 2), waterMaterial());
-    water.position.y = WATER_Y;
-    water.receiveShadow = true;
-    this.env.add(land, water);
-
-    // Ground tiles share the landscape's shader, which draws in world space, so no seams show.
-    this.tiles = new THREE.InstancedMesh(new THREE.PlaneGeometry(1, 1).rotateX(-Math.PI / 2), soil, GRID * GRID);
-    this.tiles.receiveShadow = true;
-    const m = new THREE.Matrix4();
+    this.land.rebuild();
+    const sky = new THREE.Color(this.land.palette.sky);
+    this.scene.background = sky;
+    (this.scene.fog as THREE.Fog).color.copy(sky);
     const lines: number[] = [];
     for (let y = 0; y < GRID; y++) for (let x = 0; x < GRID; x++) {
       const X = x - HALF, Z = y - HALF;
-      this.tiles.setMatrixAt(y * GRID + x, m.makeTranslation(X + 0.5, 0, Z + 0.5));
       if (this.game.grid.isUnlocked(x, y)) lines.push(X, 0, Z, X + 1, 0, Z, X, 0, Z, X, 0, Z + 1, X + 1, 0, Z, X + 1, 0, Z + 1, X, 0, Z + 1, X + 1, 0, Z + 1);
     }
-    this.env.add(this.tiles);
     this.gridLines.geometry.dispose();
     this.gridLines.geometry = new THREE.BufferGeometry().setAttribute('position', new THREE.Float32BufferAttribute(lines, 3));
-
-    // Instanced trees, rocks and survey signs.
-    this.disposeGroup(this.scatterGroup);
-    const models = [...treeModels(p), rockModel(p)];
-    const visible = this.scatter.filter((s) => !s.plot || !this.game.state.plots.includes(s.plot));
-    const place = (model: Model, spots: Scatter[], parent: THREE.Group): void => {
-      for (const [slot, geo] of Object.entries(model) as [Slot, THREE.BufferGeometry][]) {
-        const mesh = new THREE.InstancedMesh(geo, materials[slot], spots.length);
-        mesh.castShadow = mesh.receiveShadow = true;
-        const q = new THREE.Quaternion();
-        const up = new THREE.Vector3(0, 1, 0);
-        spots.forEach((s, i) => mesh.setMatrixAt(i, m.compose(new THREE.Vector3(s.x, s.y, s.z), q.setFromAxisAngle(up, s.r), new THREE.Vector3(s.s, s.s, s.s))));
-        mesh.computeBoundingSphere();
-        parent.add(mesh);
-      }
-    };
-    models.forEach((model, kind) => {
-      const spots = visible.filter((s) => s.kind === kind);
-      if (spots.length) place(model, spots, this.scatterGroup);
-    });
-    const signs = this.game.grid.expandable().map(([px, py]) => ({ x: (px + 0.5) * PLOT - HALF, z: (py + 0.5) * PLOT - HALF, y: 0, s: 1.15, r: Math.PI / 4, kind: 0, plot: null }));
-    this.disposeGroup(this.signs);
-    if (signs.length) place(signModel(), signs, this.signs);
-
-    this.tufts = new THREE.InstancedMesh(tuftModel(p).leaf!, materials.leaf, TUFTS);
-    this.tufts.receiveShadow = true;
-    this.scatterGroup.add(this.tufts);
     this.rebuildRoads();
-  }
-
-  private disposeGroup(group: THREE.Group): void {
-    const shared = new Set<THREE.Material>(Object.values(materials));
-    for (const child of [...group.children] as THREE.Mesh[]) {
-      child.geometry.dispose();
-      const mat = child.material as THREE.MeshStandardMaterial;
-      if (!shared.has(mat)) mat.dispose();
-      if (child instanceof THREE.InstancedMesh) child.dispose();
-      group.remove(child);
-    }
-  }
-
-  private generateScatter(): Scatter[] {
-    const out: Scatter[] = [];
-    // Woods on unclaimed plots (kept clear of the sign in the middle).
-    for (let y = 0; y < GRID; y++) for (let x = 0; x < GRID; x++) {
-      const px = Math.floor(x / PLOT), py = Math.floor(y / PLOT);
-      if (px >= 1 && px <= 3 && py >= 1 && py <= 3) continue;
-      const roll = terrainHash(x + 3, y + 17);
-      if (roll > 0.52 || Math.hypot((x % PLOT) - 1.5, (y % PLOT) - 1.5) < 1) continue;
-      out.push({
-        x: x - HALF + 0.3 + terrainHash(x, y + 50) * 0.4, z: y - HALF + 0.3 + terrainHash(x + 50, y) * 0.4, y: 0,
-        s: 0.75 + terrainHash(x, y) * 0.5, r: roll * 30, kind: roll < 0.08 ? 4 : Math.floor(terrainHash(y, x) * 3.99), plot: plotKey(px, py),
-      });
-    }
-    // Forests across the hills and river banks.
-    for (let i = 0; i < 1500; i++) {
-      const x = terrainHash(i, 101) * 84 - 46;
-      const z = terrainHash(i, 202) * 84 - 46;
-      if (Math.max(Math.abs(x), Math.abs(z)) < HALF + 0.6) continue;
-      const y = heightAt(x, z);
-      if (y < -0.1 || y > 5.2) continue;
-      const clump = terrainHash(Math.floor(x / 5), Math.floor(z / 5));
-      if (clump < 0.36) continue;
-      const roll = terrainHash(i, 303);
-      out.push({ x, z, y: y - 0.06, s: 0.8 + terrainHash(i, 404) * 0.75, r: roll * 30, kind: roll < 0.09 ? 4 : y > 2 || roll > 0.62 ? 3 : Math.floor(roll * 4.8) % 3, plot: null });
-    }
-    return out;
   }
 }

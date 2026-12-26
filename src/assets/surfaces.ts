@@ -6,7 +6,7 @@ import * as THREE from 'three';
  * G and B the slope of the relief, A how warm this stone, tile or board is next to its neighbours.
  */
 export type Surface = 'plain' | 'plaster' | 'wood' | 'planks' | 'masonry' | 'ashlar' | 'brick' | 'thatch' | 'tile' | 'slate' | 'rock' | 'earth'
-  | 'cloth' | 'leaf' | 'metal' | 'grass' | 'cobble' | 'paving' | 'cloud' | 'ripple';
+  | 'cloth' | 'leaf' | 'metal' | 'grass' | 'cobble' | 'paving' | 'cloud' | 'ripple' | 'crag';
 
 const S = 256;
 type Texel = [height: number, light: number, warm: number];
@@ -97,7 +97,7 @@ function pebbles(n: number, seed: number) {
 }
 
 function layers(): Record<Surface, Layer> {
-  const soft = field(3, 3, 5, 1), fine = field(16, 16, 4, 2), grain = field(64, 64, 2, 3), broad = field(4, 4, 3, 4), fibre = field(40, 3, 3, 5);
+  const soft = field(3, 3, 5, 1), fine = field(16, 16, 4, 2), grain = field(64, 64, 2, 3), broad = field(4, 4, 3, 4), fibre = field(40, 3, 3, 5), beds = field(3, 11, 4, 6), splits = field(9, 2, 4, 7);
   const straw = strokes(5200, 41, (g, r) => { g.lineWidth = 1 + r(3); g.beginPath(); g.moveTo(0, -11); g.lineTo((r(4) - 0.5) * 5, 11); g.stroke(); });
   const blades = strokes(7000, 42, (g, r) => { g.lineWidth = 1 + r(3) * 1.4; const a = r(4) * 6.283; g.beginPath(); g.moveTo(0, 0); g.lineTo(Math.cos(a) * (4 + r(5) * 6), sin(a) * (4 + r(5) * 6)); g.stroke(); });
   const leaves = strokes(2600, 43, (g, r) => { g.beginPath(); g.ellipse(0, 0, 4 + r(3) * 5, 2 + r(4) * 2.2, r(5) * 6.283, 0, 7); g.fill(); });
@@ -180,6 +180,13 @@ function layers(): Record<Surface, Layer> {
     } },
     paving: { size: 2, rough: 0.82, relief: 2.6, paint: blocks(slab, 0.004, 0.014, 0.3) },
     cloud: { size: 1, rough: 1, relief: 0, paint: (x, y) => [0, broad(x, y) * 0.8 + soft(x, y) * 0.2, soft(y, x)] },
+    crag: { size: 3.4, rough: 0.96, relief: 6, paint: (x, y) => {
+      // Beds of stone, bent a little and split by upright cracks.
+      const bend = (soft(x, y) - 0.5) * 0.14, bed = beds(x, y + bend), split = splits(x + bend, y);
+      const crack = step(0.05, 0, Math.abs(split - 0.5)) * step(0.35, 0.6, soft(y, x));
+      const h = bed * 1.3 + split * 0.6 + fine(x, y) * 0.3 - crack * 0.45;
+      return [h, 0.5 * (0.44 + h * 0.5) * (1 - crack * 0.3), 0.15 + beds(x, y + bend + 0.03) * 0.7];
+    } },
     ripple: { size: 1, rough: 0.1, relief: 3, paint: (x, y) => { const h = soft(x, y) * 1.4 + broad(y, x) + fine(x, y) * 0.3; return [h, soft(y, x), fine(x, y)]; } },
   };
 }

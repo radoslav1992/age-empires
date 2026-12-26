@@ -3,7 +3,9 @@ import type { MeshKit } from './MeshKit';
 
 const S = 256;
 /** Cells of the foliage sheet, counted from the bottom left. */
-const BROAD = 0, NEEDLE = 1, GRASS = 2, SMALL = 3;
+const BROAD = 0, NEEDLE = 1, GRASS = 2, SMALL = 3, BLOOM = 4, REED = 5, FERN = 6;
+/** Columns and rows of the sheet. */
+export const SHEET = [4, 2] as const;
 
 const mulberry = (seed: number) => () => {
   seed = (seed + 0x6d2b79f5) | 0;
@@ -12,17 +14,17 @@ const mulberry = (seed: number) => () => {
   return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
 };
 
-/** Leaf sprays, pine boughs and grass on one sheet. Greys only: the vertex colour supplies the hue. */
+/** Leaf sprays, pine boughs, grass, flowers and reeds on one sheet. Greys only: the vertex colour supplies the hue. */
 function sheet(): THREE.DataTexture {
   const c = document.createElement('canvas');
-  c.width = c.height = S * 2;
+  c.width = S * SHEET[0]; c.height = S * SHEET[1];
   const g = c.getContext('2d', { willReadFrequently: true })!;
   const rnd = mulberry(17);
   const cell = (n: number, draw: () => void) => {
     g.save();
     g.beginPath();
     // The texture is read bottom up, so cell 0 sits at the bottom of the canvas.
-    g.translate((n % 2) * S, n < 2 ? S : 0);
+    g.translate((n % SHEET[0]) * S, n < SHEET[0] ? S : 0);
     g.rect(2, 2, S - 4, S - 4); g.clip();
     draw();
     g.restore();
@@ -62,17 +64,44 @@ function sheet(): THREE.DataTexture {
       g.beginPath(); g.moveTo(x - 4, S); g.quadraticCurveTo(x, S - h * 0.6, x + bend, S - h); g.quadraticCurveTo(x + 5, S - h * 0.6, x + 4, S); g.fill();
     }
   });
-  const px = g.getImageData(0, 0, S * 2, S * 2);
-  const W = S * 2;
-  const out = new Uint8Array(W * W * 4);
-  for (let y = 0; y < W; y++) for (let x = 0; x < W; x++) {
-    const a = ((W - 1 - y) * W + x) * 4, b = (y * W + x) * 4;
+  cell(BLOOM, () => {
+    for (let i = 0; i < 17; i++) {
+      const x = 26 + rnd() * (S - 52), y = 24 + rnd() * (S * 0.62), r = 9 + rnd() * 7, turn = rnd() * 6;
+      const v = 205 + rnd() * 50;
+      g.fillStyle = `rgb(${v},${v},${v})`;
+      for (let p = 0; p < 5; p++) { const a = turn + p * 1.257; g.beginPath(); g.ellipse(x + Math.cos(a) * r * 0.62, y + Math.sin(a) * r * 0.62, r * 0.62, r * 0.42, a, 0, 7); g.fill(); }
+      g.fillStyle = 'rgb(128,128,128)'; g.beginPath(); g.arc(x, y, r * 0.3, 0, 7); g.fill();
+    }
+  });
+  cell(REED, () => {
+    for (let i = 0; i < 34; i++) {
+      const x = S * 0.2 + rnd() * S * 0.6, h = S * (0.55 + rnd() * 0.4), bend = (x / S - 0.5) * 60 + (rnd() - 0.5) * 40, v = 130 + rnd() * 100;
+      g.fillStyle = g.strokeStyle = `rgb(${v},${v},${v})`;
+      g.beginPath(); g.moveTo(x - 3.5, S); g.quadraticCurveTo(x, S - h * 0.6, x + bend, S - h); g.quadraticCurveTo(x + 4, S - h * 0.6, x + 3.5, S); g.fill();
+      if (i % 6) continue;
+      g.fillStyle = 'rgb(74,74,74)'; g.beginPath(); g.ellipse(x + bend * 0.9, S - h * 0.93, 5.5, 20, bend * 0.004, 0, 7); g.fill();
+    }
+  });
+  cell(FERN, () => {
+    for (let f = 0; f < 9; f++) {
+      const lean = (f - 4) / 4, reach = S * 0.44, tall = S * (0.86 - Math.abs(lean) * 0.36);
+      for (let i = 2; i < 24; i++) {
+        const t = i / 24, x = S / 2 + lean * reach * t ** 1.4, y = S - Math.sin(t * 1.75) * tall, l = 26 * Math.sin(Math.PI * (0.12 + t * 0.86));
+        for (const s of [-1, 1]) leaf(x, y, l, l * 0.24, -Math.PI / 2 + lean * t * 1.5 + s * 1.05, 120 + t * 70 + rnd() * 45);
+      }
+    }
+  });
+  const W = S * SHEET[0], H = S * SHEET[1];
+  const px = g.getImageData(0, 0, W, H);
+  const out = new Uint8Array(W * H * 4);
+  for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) {
+    const a = ((H - 1 - y) * W + x) * 4, b = (y * W + x) * 4;
     // Empty texels keep a mid tone, or distant leaves would pick up a dark rim.
     const v = px.data[a + 3] > 8 ? px.data[a] : 170;
     out[b] = out[b + 1] = out[b + 2] = v;
     out[b + 3] = px.data[a + 3];
   }
-  const t = new THREE.DataTexture(out, W, W);
+  const t = new THREE.DataTexture(out, W, H);
   t.colorSpace = THREE.SRGBColorSpace;
   t.generateMipmaps = true;
   t.minFilter = THREE.LinearMipmapLinearFilter;
@@ -90,7 +119,7 @@ const UP = new THREE.Vector3(0, 1, 0);
 function crown(k: MeshKit, x: number, y: number, z: number, rx: number, ry: number, color: string, count: number, size: number, cell = BROAD): void {
   const base = new THREE.Color(color);
   k.at(x, y, z, 0, () => {
-    const core = new THREE.IcosahedronGeometry(1, 1).scale(rx * 0.72, ry * 0.72, rx * 0.72);
+    const core = new THREE.IcosahedronGeometry(1, count > 20 ? 1 : 0).scale(rx * 0.72, ry * 0.72, rx * 0.72);
     k.add(core, base.clone().multiplyScalar(0.42), 0, 0, 0, { tex: 'leaf' }, 'ball', true);
     for (let i = 0; i < count; i++) {
       const t = 1 - (2 * (i + 0.5)) / count, a = i * 2.39996 + k.rnd() * 0.5;
@@ -118,7 +147,7 @@ export function broadTree(k: MeshKit, color: string, form: number): void {
 export function pineTree(k: MeshKit, color: string): void {
   const base = new THREE.Color(color);
   k.cyl(0.02, 0.07, 1.25, 0, 0, 0, '#5c4531', 7, { tex: 'wood' });
-  k.cone(0.24, 0.95, 0, 0.32, 0, base.clone().multiplyScalar(0.4), 9, { tex: 'leaf' });
+  k.cone(0.24, 0.95, 0, 0.32, 0, base.clone().multiplyScalar(0.62), 9, { tex: 'leaf' });
   const tiers = 7;
   for (let t = 0; t < tiers; t++) {
     const f = t / (tiers - 1), y = 0.34 + f * 0.92, len = 0.46 - f * 0.29, n = Math.round(8 - f * 3);
@@ -127,7 +156,7 @@ export function pineTree(k: MeshKit, color: string): void {
       const out = new THREE.Vector3(Math.cos(a), 0, Math.sin(a));
       const droop = 0.62 + (1 - f) * 0.34 + k.rnd() * 0.12;
       const pos = out.clone().multiplyScalar(len * 0.42).setY(y - len * 0.2);
-      k.card(NEEDLE, len * 1.15, len * 1.2, pos, new THREE.Euler(-droop, Math.PI / 2 - a, 0, 'YXZ'), out.clone().multiplyScalar(0.7).setY(0.7), base.clone().multiplyScalar(1.05 + f * 0.75 + (k.rnd() - 0.5) * 0.2));
+      k.card(NEEDLE, len * 1.15, len * 1.2, pos, new THREE.Euler(-droop, Math.PI / 2 - a, 0, 'YXZ'), out.clone().multiplyScalar(0.7).setY(0.7), base.clone().multiplyScalar(1.75 + f * 0.95 + (k.rnd() - 0.5) * 0.35));
     }
   }
 }
@@ -142,7 +171,23 @@ export function cypress(k: MeshKit, x: number, z: number, h: number, y = 0): voi
   crown(k, x, y + h * 0.56, z, h * 0.15, h * 0.46, '#4c6e3a', 26, h * 0.26, SMALL);
 }
 
-export function grassTuft(k: MeshKit, color: string): void {
-  const c = new THREE.Color(color);
-  for (let i = 0; i < 3; i++) k.card(GRASS, 0.3, 0.17 + i * 0.02, new THREE.Vector3(0, 0.08 + i * 0.01, 0), new THREE.Euler(0, i * 1.05 + 0.3, 0), UP, c.clone().multiplyScalar(1.25 + i * 0.1));
+/** Cards crossed at the root, so a plant looks full from every side. */
+function crossed(k: MeshKit, cell: number, w: number, h: number, color: THREE.ColorRepresentation, light: number, lift = 0, n = 3): void {
+  for (let i = 0; i < n; i++) k.card(cell, w, h, new THREE.Vector3(0, lift + h * 0.47, 0), new THREE.Euler(0, (i * Math.PI) / n + 0.3, 0), UP, new THREE.Color(color).multiplyScalar(light * (1 + i * 0.07)));
+}
+
+export function grassTuft(k: MeshKit, color: string): void { crossed(k, GRASS, 0.3, 0.17, color, 1.35); }
+export function reeds(k: MeshKit, color: string): void { crossed(k, REED, 0.42, 0.52, color, 1.6); }
+export function fern(k: MeshKit, color: string): void { crossed(k, FERN, 0.42, 0.24, color, 1.9); }
+export function flowers(k: MeshKit, leaf: string, petals: string): void {
+  crossed(k, GRASS, 0.26, 0.11, leaf, 1.1);
+  crossed(k, BLOOM, 0.34, 0.2, petals, 1.3, 0.02, 2);
+}
+
+/** A slim tree with a pale trunk and a light, open crown. */
+export function birch(k: MeshKit, color: string): void {
+  k.cyl(0.022, 0.042, 0.85, 0, 0, 0, '#d8d2c4', 7, { tex: 'plaster', rz: 0.04 });
+  for (const [y, a] of [[0.1, 0.5], [0.19, 2.6], [0.27, 4.4], [0.36, 1.2], [0.45, 3.4]]) k.box(0.03, 0.008, 0.012, -y * 0.04 + Math.sin(a) * 0.036, y, Math.cos(a) * 0.036, '#5a5248', { ry: a });
+  crown(k, -0.03, 0.96, 0, 0.23, 0.42, color, 30, 0.27, SMALL);
+  crown(k, 0.13, 0.74, 0.08, 0.15, 0.2, color, 12, 0.22, SMALL);
 }
