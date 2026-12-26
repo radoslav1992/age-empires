@@ -106,7 +106,7 @@ Sending to any address needs the Workers Paid plan. Links use the address the pl
 - **`stripe-managed`** uses Managed Payments: Stripe sells in its own name and handles VAT and sales tax. It has to be activated in the Stripe dashboard. Ask Stripe whether in-game currency qualifies, and check the tax code in `worker/store.ts`. With plain `stripe` that tax is yours to register, collect and pay.
 - Diamonds are credited by the webhook, or when the player returns if that comes first. An order is credited once, however often either happens.
 - Only accounts can buy, because a guest city is lost with the browser's cookies.
-- A refund in Stripe does not take the diamonds back.
+- A refund in Stripe does not take the diamonds back. The shop and the terms promise 14 days to change one’s mind about unspent diamonds, so before refunding, look at how many are left, refund that share and lower the balance by hand. EU consumer authorities hold that the right to cancel cannot be waived for game currency. The Button Fort refund page says the same, so change them together.
 
 ## Performance
 - Terrain tiles, roads, trees, rocks, signs, hexes and particles are instanced. Each building is one to three draw calls with shared materials.
