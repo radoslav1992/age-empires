@@ -10,6 +10,8 @@
 - **Surfaces:** `surfaces.ts` paints 20 materials (thatch, tile, slate, masonry, plaster, bark, grass and so on) into one texture array at start-up. Each vertex names its layer, so a whole building is still one to three draw calls. `registerSurfaces` maps a palette colour to its material: pick a colour from the palette in `parts.ts` and the material follows.
 - **Buildings:** `MeshKit` cuts large faces up and bakes soft contact shading into the vertices. Homes come in three variants, chosen by building number.
 - **Ground:** grass, dirt, sand, rock and roads are blended in the shader. A small plan of the city tells it where people walk, so the grass wears away around buildings and roads.
+- **The valley** (`src/game/Landscape.ts`) grows from noise with fixed seeds, so it is the same for everyone: woods that thin out into bushes, flower meadows, reeds along the river, and hard rock that breaks slopes into ledges. The land has finer triangles near the city than far away. Plants on the city's own land are placed again whenever something is built; the rest only when the season changes.
+- **Animals** (`src/game/Wildlife.ts`) are decoration too: deer, sheep from the Bronze Age on, ducks, gulls and now and then a flock overhead. All of them together take less than a tenth of a millisecond per frame. With reduced motion they stand still and nothing flies.
 - **People** on the roads are decoration. They never touch the rules or the saved city, and stay away when the device asks for reduced motion.
 - **Interface:** `theme.ts` builds panels and buttons from the same surfaces, one material per age: timber, painted plaster, ironstone, claret velvet. Text on all four was checked for contrast.
 - **Turned buildings** show their back walls, so those have windows too.
@@ -114,5 +116,5 @@ Sending to any address needs the Workers Paid plan. Links use the address the pl
 
 ## Deploying to Cloudflare
 - Connect the repository under Workers & Pages. The Worker name must be `age-empires`, the build command `npm run build` and the deploy command `npx wrangler deploy`. No secrets are needed.
-- Apply migrations before deploying code that needs them: `npm run db:remote` for the live database and `npm run db:preview` for the preview one. The API token Cloudflare creates for builds has no D1 permission, so this is a step you run yourself. 0001 to 0003 are applied to both, 0004 to neither yet.
+- Apply migrations before deploying code that needs them: `npm run db:remote` for the live database and `npm run db:preview` for the preview one. The API token Cloudflare creates for builds has no D1 permission, so this is a step you run yourself. 0001 to 0004 are applied to both.
 - Branch previews use the `previews` part of `wrangler.jsonc` and a database of their own, `age-empires-preview`. Settings are not inherited, so a new binding has to be added in both places.

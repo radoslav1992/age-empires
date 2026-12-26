@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { GRID } from '../game/data';
-import { broadTree, grassTuft, pineTree } from './foliage';
+import { birch, broadTree, bush, fern, flowers, grassTuft, pineTree, reeds } from './foliage';
 import { MeshKit, type Model } from './MeshKit';
 
 export interface BiomePalette {
@@ -8,18 +8,19 @@ export interface BiomePalette {
   lawn: string; dry: string; wild: string;
   dirt: string; sand: string; rock: string; snow: string;
   leaves: string[];
-  pine: string;
+  pine: string; birch: string; reed: string;
+  petals: string[];
   sky: string;
 }
 
 export const BIOMES: Record<string, BiomePalette> = {
   valley: {
     lawn: '#76893f', dry: '#9a9250', wild: '#566f35', dirt: '#987950', sand: '#d9c594', rock: '#8f887d', snow: '#eef2f5',
-    leaves: ['#6d8a3e', '#7f9a45', '#5b7a3a'], pine: '#3f5f3d', sky: '#bcd3da',
+    leaves: ['#6d8a3e', '#7f9a45', '#5b7a3a'], pine: '#4a6b43', birch: '#94a850', reed: '#8a9a52', petals: ['#f4efe2', '#f0c548', '#c9688f'], sky: '#bcd3da',
   },
   autumn: {
     lawn: '#a3924a', dry: '#b58a45', wild: '#8d7a3c', dirt: '#8f6b45', sand: '#d8bd8c', rock: '#8c8177', snow: '#f3efe8',
-    leaves: ['#c06a2c', '#cf8f34', '#a5442a'], pine: '#5f6238', sky: '#e0d0ba',
+    leaves: ['#c06a2c', '#cf8f34', '#a5442a'], pine: '#66693c', birch: '#d8a83c', reed: '#b39a55', petals: ['#efe2c4', '#d98a35', '#a5527a'], sky: '#e0d0ba',
   },
 };
 
@@ -35,61 +36,79 @@ function noise(x: number, z: number): number {
 }
 
 export const WATER_Y = -0.55;
-const riverX = (z: number) => 14.6 + Math.sin(z * 0.16) * 1.7 + Math.sin(z * 0.43) * 0.5;
+export const riverX = (z: number) => 14.6 + Math.sin(z * 0.16) * 1.7 + Math.sin(z * 0.43) * 0.5;
 
 /** Height of the valley around the flat city: hills behind, river to the east, sea to the south. */
 export function heightAt(x: number, z: number): number {
+  const { smoothstep, lerp } = THREE.MathUtils;
   const half = GRID / 2;
   const out = Math.max(Math.abs(x), Math.abs(z)) - half;
-  const flat = THREE.MathUtils.smoothstep(out, 0.8, 5);
+  const flat = smoothstep(out, 0.8, 5);
+  const river = Math.abs(x - riverX(z));
   let h = -0.02 + flat * noise(x * 0.17 + 9, z * 0.17) * 1.1;
-  // Rolling hills, then a mountain wall along the far edges.
-  const back = Math.max(-x - half, -z - half);
-  const hills = THREE.MathUtils.smoothstep(back, 1.5, 7);
-  h += hills * (0.6 + noise(x * 0.13, z * 0.13 + 4) * 2.4);
-  const range = THREE.MathUtils.smoothstep(back, 5, 14);
-  const ridge = 1 - Math.abs(noise(x * 0.11 + 2, z * 0.11 + 7) * 2 - 1);
-  h += range * (2 + ridge * ridge * 9 + noise(x * 0.4, z * 0.4) * 1.5);
+  // Rolling hills, then a mountain wall along the far edges. Both keep clear of the river.
+  const back = Math.max(-x - half, -z - half), gorge = smoothstep(river, 1.5, 9);
+  h += smoothstep(back, 1.5, 7) * (0.6 + noise(x * 0.13, z * 0.13 + 4) * 2.4) * gorge;
+  const ridge = 1 - Math.abs(noise(x * 0.11 + 2, z * 0.11 + 7) * 2 - 1), spur = 1 - Math.abs(noise(x * 0.31, z * 0.31 + 30) * 2 - 1);
+  h += smoothstep(back, 5, 14) * (2 + ridge * ridge * 8 + spur * spur * 2.6 + noise(x * 0.8, z * 0.8) * 0.7) * gorge;
+  // Hard rock breaks some of the slopes into ledges with grass on top.
+  const hard = smoothstep(back, 2.2, 5) * smoothstep(noise(x * 0.1 + 20, z * 0.1 + 3), 0.38, 0.6);
+  if (hard > 0) {
+    const bed = h / LEDGE + noise(x * 0.42 + 5, z * 0.42) * 0.8, on = Math.floor(bed);
+    h = lerp(h, h + (on + smoothstep(bed - on, 0.5, 0.95) - bed) * LEDGE, hard);
+  }
   // Sea to the south.
   const shore = z - (15.2 + Math.sin(x * 0.21) * 1.5 + noise(x * 0.3, 3) * 1.4);
-  h = THREE.MathUtils.lerp(h, -2.2, THREE.MathUtils.smoothstep(shore, -1.4, 3.4));
+  h = lerp(h, -2.2, smoothstep(shore, -1.4, 3.4));
   // River cut.
-  const d = Math.abs(x - riverX(z));
-  h = Math.min(h, THREE.MathUtils.lerp(-1.4, h, THREE.MathUtils.smoothstep(d, 0.7, 2.6)));
-  return h;
+  return Math.min(h, lerp(-1.4, h, smoothstep(river, 0.7, 2.6)));
+}
+const LEDGE = 1.25;
+
+/** How steep the land is: rise over run. */
+export function slopeAt(x: number, z: number): number {
+  return Math.hypot(heightAt(x + 0.3, z) - heightAt(x - 0.3, z), heightAt(x, z + 0.3) - heightAt(x, z - 0.3)) / 0.6;
 }
 
+/** The land around the city, with finer triangles near it than far away. */
 export function terrainGeometry(size: number): THREE.BufferGeometry {
-  const seg = 120;
-  const g = new THREE.PlaneGeometry(size, size, seg, seg).rotateX(-Math.PI / 2);
+  const seg = 180;
+  const g = new THREE.PlaneGeometry(2, 2, seg, seg).rotateX(-Math.PI / 2);
   const pos = g.getAttribute('position');
-  for (let i = 0; i < pos.count; i++) pos.setY(i, heightAt(pos.getX(i), pos.getZ(i)));
+  const spread = (v: number) => (size / 2) * (v * 0.5 + v ** 3 * 0.5);
+  for (let i = 0; i < pos.count; i++) {
+    const x = spread(pos.getX(i)), z = spread(pos.getZ(i));
+    pos.setXYZ(i, x, heightAt(x, z), z);
+  }
   g.computeVertexNormals();
-  // The city's own tiles cover the middle; drop the triangles hidden beneath them.
+  // The city's own tiles cover the middle; drop the triangles hidden beneath them, and the corners no view reaches.
   const index = g.getIndex()!.array, keep: number[] = [];
   const half = GRID / 2 - 0.01;
   const under = (i: number) => Math.max(Math.abs(pos.getX(i)), Math.abs(pos.getZ(i))) < half;
-  for (let i = 0; i < index.length; i += 3) if (!(under(index[i]) && under(index[i + 1]) && under(index[i + 2]))) keep.push(index[i], index[i + 1], index[i + 2]);
+  for (let i = 0; i < index.length; i += 3) {
+    const t = [index[i], index[i + 1], index[i + 2]];
+    if (!t.every(under) && t.some((j) => inSight(pos.getX(j), pos.getZ(j), 8))) keep.push(...t);
+  }
   g.setIndex(keep);
   return g;
 }
 
+/** Whether any position of the camera shows this spot. */
+export const inSight = (x: number, z: number, margin = 0): boolean => Math.abs(x - z) < 52 + margin && x + z < 52 + margin && x + z > -66 - margin;
+
+const model = (seed: number, draw: (k: MeshKit) => void): Model => { const k = new MeshKit(seed); draw(k); return k.build(); };
+
+/** Three broad trees, a pine and a birch. */
 export function treeModels(p: BiomePalette): Model[] {
-  const round = p.leaves.map((leaf, i) => {
-    const k = new MeshKit(31 + i);
-    broadTree(k, leaf, i);
-    return k.build();
-  });
-  const pine = new MeshKit(41);
-  pineTree(pine, p.pine);
-  return [...round, pine.build()];
+  return [...p.leaves.map((leaf, i) => model(31 + i, (k) => broadTree(k, leaf, i))), model(41, (k) => pineTree(k, p.pine)), model(43, (k) => birch(k, p.birch))];
 }
 
-export function tuftModel(p: BiomePalette): Model {
-  const k = new MeshKit(51);
-  grassTuft(k, p.wild);
-  return k.build();
-}
+export const bushModel = (p: BiomePalette): Model => model(47, (k) => { bush(k, 0, 0, 0.2, p.leaves[1], -0.03); bush(k, 0.2, 0.1, 0.14, p.leaves[2], -0.02); });
+
+/** Small plants that cast no shadow: grass, ferns, reeds and three kinds of flowers. */
+export const plantModels = (p: BiomePalette): THREE.BufferGeometry[] => [
+  model(51, (k) => grassTuft(k, p.lawn)), model(52, (k) => fern(k, p.wild)), model(53, (k) => reeds(k, p.reed)), ...p.petals.map((c, i) => model(54 + i, (k) => flowers(k, p.lawn, c))),
+].map((m) => m.leaf!);
 
 export function rockModel(p: BiomePalette): Model {
   const k = new MeshKit(61);
@@ -106,4 +125,4 @@ export function signModel(): Model {
   return k.build();
 }
 
-export { hash as terrainHash };
+export { hash as terrainHash, noise as terrainNoise };

@@ -73,7 +73,8 @@ function blur(a: Float32Array, r: number): void {
 }
 
 const read = (uv: string, s: Surface) => `texture(uSurf, vec3(${uv}, ${layerOf(s)}))`;
-const CITY = `texture2D(uCity, vPlace.xz / ${SPAN.toFixed(1)} + 0.5)`;
+const cityAt = (at: string) => `texture2D(uCity, (${at}) / ${SPAN.toFixed(1)} + 0.5)`;
+const CITY = cityAt('vPlace.xz');
 /** Tilts the normal of level ground by a slope given in world directions. */
 const LEAN = 'normal = normalize(normal + (viewMatrix * vec4(1.0, 0.0, 0.0, 0.0)).xyz * lean.x + (viewMatrix * vec4(0.0, 0.0, 1.0, 0.0)).xyz * lean.y);';
 
@@ -92,9 +93,12 @@ export function groundMaterial(p: BiomePalette, city: THREE.Texture): THREE.Mesh
       vec4 far = ${read('mat2(0.8, -0.6, 0.6, 0.8) * at / 6.1', 'grass')};
       vec4 soil = ${read('at / 1.7', 'earth')};
       float blade = near.r + far.r;
-      float up = inverseTransformDirection(normalize(vNormal), viewMatrix).y;
+      vec3 face = inverseTransformDirection(normalize(vNormal), viewMatrix);
+      float up = face.y;
+      // Cleared land ends in an uneven edge instead of along the plots.
+      float open = ${cityAt('at + (vec2(patches.r + near.r * 0.5, broad.a + far.r * 0.5) - 0.75) * 2.2')}.g;
       vec3 meadow = mix(uWild, uDry, smoothstep(0.42, 0.66, patches.r) * 0.75);
-      meadow = mix(meadow, mix(uLawn, uDry, smoothstep(0.45, 0.7, patches.r) * 0.35), smoothstep(0.3, 0.7, city.g + (far.r - 0.5) * 0.4));
+      meadow = mix(meadow, mix(uLawn, uDry, smoothstep(0.45, 0.7, patches.r) * 0.35), smoothstep(0.1, 0.9, open));
       vec3 land = meadow * pow(blade, 1.5) * (0.84 + broad.r * 0.34);
       vec2 lean = (near.gb + far.gb - 1.0) * 0.55;
       float bare = smoothstep(0.34, 0.6, city.r + (blade - 1.0) * 0.45 + (patches.a - 0.5) * 0.3);
@@ -103,12 +107,15 @@ export function groundMaterial(p: BiomePalette, city: THREE.Texture): THREE.Mesh
       lean = mix(lean, soil.gb - 0.5, bare);
       float beach = smoothstep(-0.12, -0.3, vPlace.y + (broad.a - 0.5) * 0.35 + (blade - 1.0) * 0.1);
       land = mix(land, uSand * (0.72 + soil.r * 0.56) * mix(1.0, 0.58, smoothstep(-0.44, -0.58, vPlace.y)), beach);
-      vec4 crag = ${read('vec2(at.x - at.y, vPlace.y * 1.5 + (at.x + at.y) * 0.4) / 4.2', 'rock')};
-      float cliff = smoothstep(0.84, 0.7, up + (broad.r - 0.5) * 0.2) * smoothstep(0.2, 0.9, vPlace.y);
-      cliff = max(cliff, smoothstep(4.4, 5.6, vPlace.y + (patches.r - 0.5) * 2.0));
-      land = mix(land, uRock * crag.r * 2.0, cliff);
-      lean = mix(lean, crag.gb * 1.4 - 0.7, cliff);
-      float cap = smoothstep(6.4, 7.6, vPlace.y + (patches.r - 0.5) * 3.0) * smoothstep(0.42, 0.62, up);
+      vec4 crag = mix(${read('vec2(at.y, vPlace.y) / 3.4', 'crag')}, ${read('vec2(at.x, vPlace.y) / 3.4', 'crag')}, smoothstep(0.38, 0.62, abs(face.z) / (abs(face.x) + abs(face.z) + 0.001)));
+      float cliff = smoothstep(0.82, 0.7, up + (blade - 1.0) * 0.16 + (broad.r - 0.5) * 0.12) * smoothstep(0.1, 0.5, vPlace.y);
+      cliff = max(cliff, smoothstep(5.2, 6.4, vPlace.y + (patches.r - 0.5) * 2.4));
+      // Moss in the cracks lower down, bare weathered stone higher up.
+      vec3 stone = uRock * crag.r * 2.1 * mix(vec3(0.9, 0.97, 1.06), vec3(1.12, 1.0, 0.86), crag.a);
+      stone = mix(stone, meadow * 0.8, smoothstep(0.4, 0.24, crag.r) * smoothstep(5.0, 1.0, vPlace.y) * 0.55);
+      land = mix(land, stone, cliff);
+      lean = mix(lean, crag.gb * 1.9 - 0.95, cliff);
+      float cap = smoothstep(6.6, 8.0, vPlace.y + (patches.r - 0.5) * 3.0) * smoothstep(0.5, 0.74, up + (crag.r - 0.5) * 0.5);
       land = mix(land, uSnow, cap);
       lean *= 1.0 - cap * 0.8;
       diffuseColor.rgb = land * (1.0 - city.b * 0.55);`,
@@ -184,7 +191,7 @@ function depthTexture(): THREE.DataTexture {
 export const LAND = 120;
 let depth: THREE.DataTexture | null = null;
 
-/** Clear shallows over sand, deeper colour offshore, foam that breathes along the shore and moving glints. */
+/** Clear shallows over sand with light playing on the bottom, deeper colour offshore, waves that roll in and glints. */
 export function waterMaterial(): THREE.MeshStandardMaterial {
   depth ??= depthTexture();
   return finish(new THREE.MeshStandardMaterial({ color: '#ffffff', roughness: 0.16, transparent: true, envMapIntensity: 2.4 }), {
@@ -196,9 +203,16 @@ export function waterMaterial(): THREE.MeshStandardMaterial {
       vec4 r2 = ${read('mat2(0.6, -0.8, 0.8, 0.6) * at / 5.3 + vec2(-uTime * 0.012, uTime * 0.009)', 'ripple')};
       vec2 lean = (r1.gb + r2.gb - 1.0) * 0.62;
       float deep = texture2D(uDepth, at / ${LAND.toFixed(1)} + 0.5 + lean * 0.002).r * 2.0 - 0.4;
-      diffuseColor.rgb = mix(vec3(0.13, 0.42, 0.4), vec3(0.012, 0.12, 0.2), smoothstep(0.0, 1.25, deep)) * (0.85 + (r1.r + r2.r) * 0.15);
+      vec4 broad = ${read('at / 34.0 + uTime * 0.002', 'cloud')};
+      diffuseColor.rgb = mix(vec3(0.12, 0.43, 0.4), vec3(0.01, 0.125, 0.215), smoothstep(0.0, 1.25, deep + (broad.r - 0.5) * 0.9)) * (0.72 + (r1.r + r2.r) * 0.28);
+      float net = pow(1.0 - min(1.0, abs(r1.r - r2.r) * 3.4), 5.0);
+      diffuseColor.rgb += vec3(0.2, 0.3, 0.24) * net * smoothstep(0.75, 0.15, deep) * smoothstep(0.04, 0.16, deep);
       float swash = deep + (r1.r - 0.5) * 0.2 + sin(uTime * 0.9 + at.x * 0.6 + at.y * 0.4) * 0.035;
       float foam = smoothstep(0.1, 0.02, swash) + smoothstep(0.05, 0.0, abs(swash - 0.21)) * 0.42 * step(0.5, r2.a + 0.16);
+      // Swell from the open sea steepens into broken crests near the beach.
+      float sea = smoothstep(11.0, 16.0, at.y), roll = fract(deep * 1.9 + uTime * 0.09 + (broad.a - 0.5) * 1.4);
+      foam += sea * smoothstep(0.86, 0.97, roll) * smoothstep(1.0, 0.985, roll) * smoothstep(1.35, 0.5, deep) * smoothstep(0.42, 0.62, r1.a * 0.6 + r2.r * 0.5) * 0.75;
+      foam += smoothstep(0.965, 0.995, r1.a * 0.5 + r2.a * 0.5 + net * 0.22) * smoothstep(0.3, 0.8, deep) * 0.8;
       diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.86, 0.9, 0.88), clamp(foam, 0.0, 1.0));
       diffuseColor.a = clamp(max(mix(0.34, 0.95, smoothstep(0.0, 0.85, deep)), foam), 0.0, 1.0) * smoothstep(-0.05, 0.03, swash);`,
     normal: LEAN,
