@@ -83,10 +83,10 @@ export class UI {
     });
     this.tech = new TechTreeModal(root, game, audio);
     this.campaign = new CampaignModal(root, game, audio, (p, army) => void this.startBattle(p, army));
-    this.shop = new ShopModal(root, game, store, audio, d.user.guest, {
+    this.shop = new ShopModal(root, game, store, audio, d.user, d.mail, {
       build: (id) => this.beginPlacement(id), land: () => this.showLand(), account: () => this.account.open(),
     });
-    this.account = new AccountModal(root, game, d.user, d.mail, d.account);
+    this.account = new AccountModal(root, game, d.user, d.mail, d.account, () => { this.account.close(); this.shop.openWithdrawal(); });
     this.share = new ShareModal(root, game, d.engine, d.user);
     this.friends = new FriendsModal(root, game, d.link, d.user, audio, {
       share: () => this.share.open(), account: () => this.account.open(), waiting: (n) => this.hud.badge('friends', n > 0),

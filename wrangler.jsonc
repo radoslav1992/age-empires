@@ -17,12 +17,13 @@
   ],
   // Works once the sending domain is set up under Email Service. See NOTES.md.
   "send_email": [{ "name": "EMAIL" }],
-  // Daily removal of guest cities nobody has visited for 90 days.
-  "triggers": { "crons": ["17 3 * * *"] },
+  // Every hour: refunds and confirmations that did not go through at once. At 03:17 also the removal of guest cities
+  // nobody has visited for 90 days.
+  "triggers": { "crons": ["17 * * * *"] },
   // CHECKOUT: "test" gives diamonds away without charging, "off" closes the diamond store, "stripe" and
   // "stripe-managed" take real payments. See NOTES.md.
-  // EMAIL_FROM is the sender, such as noreply@yourdomain.com. Email features stay hidden while it is empty.
-  "vars": { "CHECKOUT": "test", "EMAIL_FROM": "" },
+  // EMAIL_FROM is the sender. While it is empty, email features stay hidden and the store cannot take real payments.
+  "vars": { "CHECKOUT": "test", "EMAIL_FROM": "noreply@buttonfort.com" },
 
   // Builds of other branches. They inherit nothing from above, and use their own database so they never touch real cities.
   "previews": {
@@ -36,6 +37,6 @@
       { "name": "PLAY_LIMIT", "namespace_id": "196313", "simple": { "limit": 300, "period": 60 } }
     ],
     "send_email": [{ "name": "EMAIL" }],
-    "vars": { "CHECKOUT": "test", "EMAIL_FROM": "" }
+    "vars": { "CHECKOUT": "test", "EMAIL_FROM": "noreply@buttonfort.com" }
   }
 }

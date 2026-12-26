@@ -3,17 +3,21 @@ import type { User } from '../src/services/user';
 import { loadCity } from './city';
 import { random, verifyHmac } from './crypto';
 import { HttpError, json, type Env } from './http';
+import { mailEnabled } from './mail';
 
-/** Without both Stripe secrets a payment could not be credited, so the store stays closed. */
+/**
+ * Without both Stripe secrets a payment could not be credited, and without email a withdrawal could not be
+ * confirmed as the law asks, so the store stays closed.
+ */
 export function checkoutMode(env: Env): CheckoutMode {
   if (env.CHECKOUT === 'test') return 'test';
   if (!env.CHECKOUT.startsWith('stripe')) return 'off';
-  if (env.STRIPE_SECRET_KEY && env.STRIPE_WEBHOOK_SECRET) return 'stripe';
-  console.error('CHECKOUT is set to Stripe, but STRIPE_SECRET_KEY or STRIPE_WEBHOOK_SECRET is missing');
+  if (env.STRIPE_SECRET_KEY && env.STRIPE_WEBHOOK_SECRET && mailEnabled(env)) return 'stripe';
+  console.error('CHECKOUT is set to Stripe, but STRIPE_SECRET_KEY, STRIPE_WEBHOOK_SECRET or EMAIL_FROM is missing');
   return 'off';
 }
 
-const cityReply = async (env: Env, user: User, extra: object = {}) => json({ ...(await loadCity(env, user.id)), now: Date.now(), ...extra });
+export const cityReply = async (env: Env, user: User, extra: object = {}) => json({ ...(await loadCity(env, user.id)), now: Date.now(), ...extra });
 
 /** Buys a diamond pack. Test orders are paid at once. Stripe orders reply with the address of the payment page. */
 export async function checkout(req: Request, env: Env, user: User, body: Record<string, unknown>): Promise<Response> {
@@ -53,7 +57,7 @@ async function fulfil(env: Env, orderId: string): Promise<void> {
 
 interface CheckoutSession { id: string; url: string; payment_status: 'paid' | 'unpaid' | 'no_payment_required' }
 
-async function stripe<T>(env: Env, path: string, form?: Record<string, string>, idempotencyKey?: string): Promise<T> {
+export async function stripe<T>(env: Env, path: string, form?: Record<string, string>, idempotencyKey?: string): Promise<T> {
   const res = await fetch(`${env.STRIPE_API || 'https://api.stripe.com'}/v1/${path}`, {
     method: form ? 'POST' : 'GET',
     headers: {

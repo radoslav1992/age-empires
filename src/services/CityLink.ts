@@ -32,12 +32,12 @@ export class CityLink {
   }
 
   /** Sends everything that is waiting, then makes a request of its own that changes the city. */
-  async call<T extends CityReply>(path: 'battle' | 'checkout' | 'order' | 'help', body: object): Promise<T> {
+  async call<T extends CityReply>(path: 'battle' | 'checkout' | 'order' | 'purchases' | 'withdraw' | 'help', body: object): Promise<T> {
     return this.exclusive(async () => {
       await this.sendAll();
       try {
         const reply = await api<T>(path, { city: this.userId, rev: this.rev, ...body });
-        // Opening a payment page changes nothing in the city.
+        // Opening a payment page or listing purchases changes nothing in the city.
         if (reply.rev) this.accept(reply);
         return reply;
       } catch (err) {
