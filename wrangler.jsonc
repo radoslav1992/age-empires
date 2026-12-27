@@ -23,7 +23,7 @@
   // CHECKOUT: "test" gives diamonds away without charging, "off" closes the diamond store, "stripe" and
   // "stripe-managed" take real payments. See NOTES.md.
   // EMAIL_FROM is the sender. While it is empty, email features stay hidden and the store cannot take real payments.
-  "vars": { "CHECKOUT": "test", "EMAIL_FROM": "noreply@buttonfort.com" },
+  "vars": { "CHECKOUT": "off", "EMAIL_FROM": "noreply@buttonfort.com" },
 
   // Builds of other branches. They inherit nothing from above, and use their own database so they never touch real cities.
   "previews": {
