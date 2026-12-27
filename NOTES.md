@@ -100,9 +100,9 @@ The game sends from `noreply@buttonfort.com`, set as `EMAIL_FROM` in `wrangler.j
 Sending to any address needs the Workers Paid plan. Links use the address the player has open, so add the domain to the Worker first if players should see it in emails. Locally, `npx wrangler dev --var EMAIL_FROM:noreply@example.com` writes emails to files in `.wrangler/tmp/email` instead of sending them.
 
 ## Taking real payments
-`CHECKOUT` in `wrangler.jsonc` is `test`: packs are credited without charging. `off` closes the diamond store. `stripe` and `stripe-managed` open Stripe's payment page. The code was tested against a stand-in for Stripe, never the real one, so go through these steps in a Stripe sandbox first:
+`CHECKOUT` in `wrangler.jsonc` is `off` for the live game, which closes the diamond store until payments are set up. With `test` packs are credited without charging: previews and the tests use it, and `npx wrangler dev --var CHECKOUT:test` does so locally. `stripe` and `stripe-managed` open Stripe's payment page. The code was tested against a stand-in for Stripe, never the real one, so go through these steps in a Stripe sandbox first:
 1. Create a restricted key that may write Checkout Sessions and refunds and nothing else, and run `npx wrangler secret put STRIPE_SECRET_KEY`.
-2. Under Webhooks, add `https://<your domain>/api/stripe` with the events `checkout.session.completed` and `checkout.session.async_payment_succeeded`. Store its signing secret with `npx wrangler secret put STRIPE_WEBHOOK_SECRET`.
+2. Under Webhooks, add `https://mudtomarble.com/api/stripe` with the events `checkout.session.completed` and `checkout.session.async_payment_succeeded`. Store its signing secret with `npx wrangler secret put STRIPE_WEBHOOK_SECRET`.
 3. Apply migration 0005 (see Deploying), so that players can withdraw from a purchase.
 4. Set `CHECKOUT` and deploy. While either secret or `EMAIL_FROM` is missing the store stays closed.
 5. Buy a pack, spend a few diamonds, withdraw from it in the shop, and check the refund in Stripe and the email. If the refund is missing, the Worker’s logs show what Stripe answered, including a permission the key lacks.

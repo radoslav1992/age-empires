@@ -14,9 +14,9 @@ export interface Reply {
   url?: string; paid: boolean; diamonds: number; checkout: string; purchases: Purchase[]; purchase: Purchase;
 }
 
-/** The real Worker with an empty local database. `vars` replaces settings from wrangler.jsonc. */
+/** The real Worker with an empty local database. `vars` replaces settings from wrangler.jsonc; packs are free unless it says otherwise. */
 export async function startServer(vars: Record<string, string> = {}, secrets: Record<string, string> = {}) {
-  const server = createTestHarness({ workers: [{ configPath: './wrangler.jsonc', vars, secrets }] });
+  const server = createTestHarness({ workers: [{ configPath: './wrangler.jsonc', vars: { CHECKOUT: 'test', ...vars }, secrets }] });
   await server.listen();
   const { DB } = await server.getWorker<{ DB: D1Database }>().getEnv();
   for (const file of readdirSync('migrations').sort()) {

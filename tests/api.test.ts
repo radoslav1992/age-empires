@@ -542,6 +542,16 @@ describe('real payments', () => {
   }, 30_000);
 });
 
+describe('a closed diamond store', () => {
+  it('gives nothing away', async () => {
+    const shut = await startServer({ CHECKOUT: 'off' }), p = shut.newPlayer(), { checkout, state } = await p.open();
+    expect(checkout).toBe('off');
+    expect((await p.call('checkout', { city: p.id, pack: 'starter' })).status).toBe(403);
+    expect((await p.open()).state.diamonds).toBe(state.diamonds);
+    await shut.server.close();
+  }, 30_000);
+});
+
 describe('test purchases', () => {
   const buy = async (p: ReturnType<Server['newPlayer']>) => {
     expect((await p.call('checkout', { city: p.id, pack: 'starter' })).state.diamonds).toBe(160);
