@@ -115,6 +115,7 @@ Then sign in with that account, buy a pack with the card `4242 4242 4242 4242`, 
 To sell for real, add the same webhook in live mode and replace the first two secrets with the live ones. Keep `SHOP_TESTERS` for one real purchase of your own, then delete it: the store is then open to everyone. Deleting `STRIPE_SECRET_KEY` closes it again. While `EMAIL_FROM` is empty the store stays closed too, because a withdrawal could not be confirmed.
 
 - **Managed Payments** means that Stripe sells in its own name and handles VAT and sales tax. A sandbox accepted the request that `openCheckout` sends, on 28 December 2026. It refuses a `custom_text`, so what the buyer has to know is in the product description. With `CHECKOUT` set to plain `stripe` the tax is yours to register, collect and pay.
+- **Prices** are in euros and include tax (`src/services/packs.ts`), so players pay what the shop shows, as EU law asks. In dollars Stripe adds the tax on top, and also charges for changing the money into euros. Buyers elsewhere can still see their own currency on Stripe’s page.
 - **Several games share the Stripe account,** and Stripe tells each of them about every payment. `metadata[game]` keeps them apart.
 - Diamonds are credited by the webhook, or when the player returns if that comes first. An order is credited once, however often either happens.
 - Only accounts can buy, because a guest city is lost with the browser's cookies.
@@ -142,5 +143,5 @@ EU law gives buyers 14 days to withdraw, and online shops have to offer it as a 
 ## Deploying to Cloudflare
 - The game was called Age Empires until 26 December 2026. The Worker, both databases, the package and the `integration_identifier` for Stripe keep the old name, because the live site and its saved cities hang on them.
 - Connect the repository under Workers & Pages. The Worker name must be `age-empires`, the build command `npm run build` and the deploy command `npx wrangler deploy`. Secrets are needed only for selling diamonds.
-- Apply migrations before deploying code that needs them: `npm run db:remote` for the live database and `npm run db:preview` for the preview one. The API token Cloudflare creates for builds has no D1 permission, so this is a step you run yourself. 0001 to 0005 are applied to both, and 0006 is not yet.
+- Apply migrations before deploying code that needs them: `npm run db:remote` for the live database and `npm run db:preview` for the preview one. The API token Cloudflare creates for builds has no D1 permission, so this is a step you run yourself. 0001 to 0006 are applied to both.
 - Branch previews use the `previews` part of `wrangler.jsonc` and a database of their own, `age-empires-preview`. Settings are not inherited, so a new binding has to be added in both places.

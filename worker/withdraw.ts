@@ -1,5 +1,5 @@
 import { SUPPORT_EMAIL } from '../src/services/contact';
-import { confirmTo, packName, shareOf, unspent, WITHDRAW_DAYS, type Purchase } from '../src/services/packs';
+import { confirmTo, euros, packName, shareOf, unspent, WITHDRAW_DAYS, type Purchase } from '../src/services/packs';
 import type { User } from '../src/services/user';
 import { loadCity } from './city';
 import { random } from './crypto';
@@ -114,7 +114,7 @@ export async function finishWithdrawals(env: Env): Promise<void> {
 
 interface Refund { amount: number; status: string; created: number }
 
-/** Returns what went back, in cents. The payment can be higher than the price, because tax may have been added. */
+/** Returns what went back, in cents. What was paid counts, not the price of today. */
 async function refund(env: Env, row: Row): Promise<number> {
   const paid = await stripe<{ payment_intent: string | null; amount_total: number }>(env, `checkout/sessions/${row.ref}`);
   if (!paid.payment_intent) return 0;
@@ -142,7 +142,7 @@ function statement(r: Row): string {
   const spent = r.diamonds - r.returned;
   const refunded = r.provider === 'test' ? 'none, because this was a test purchase and nothing was charged'
     : r.refunded_cents === null ? `the price of ${r.returned} of ${r.diamonds} diamonds, to the card or account you paid with, within 14 days`
-      : `$${(r.refunded_cents / 100).toFixed(2)}, to the card or account you paid with. Banks usually need 5 to 10 business days`;
+      : `${euros(r.refunded_cents)}, to the card or account you paid with. Banks usually need 5 to 10 business days`;
   return `You have withdrawn from a purchase in Mud to Marble. This is what we received:
 
 Name: ${r.name}

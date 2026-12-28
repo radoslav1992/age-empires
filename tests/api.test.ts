@@ -391,7 +391,7 @@ describe('real payments', () => {
     const { p, order, session, reply } = await buyer('buyer@example.test');
     expect(reply.url).toBe(session.url);
     expect(Object.fromEntries(stripe.requests.at(-1)!)).toMatchObject({
-      mode: 'payment', 'line_items[0][price_data][unit_amount]': '999', customer_email: 'buyer@example.test',
+      mode: 'payment', 'line_items[0][price_data][unit_amount]': '999', 'line_items[0][price_data][currency]': 'eur', 'line_items[0][price_data][tax_behavior]': 'inclusive', customer_email: 'buyer@example.test',
       success_url: `http://game.test/#paid=${order}`, 'managed_payments[enabled]': 'true',
       'metadata[game]': 'mud-to-marble', 'payment_intent_data[description]': "Mud to Marble: Builder's Chest, 600 diamonds",
     });
@@ -427,7 +427,7 @@ describe('real payments', () => {
     expect((await shop.newPlayer().call('order', { order })).status).toBe(401);
   });
 
-  /** Someone who has bought the pack of 600 for $9.99, and has the 60 diamonds every city starts with. */
+  /** Someone who has bought the pack of 600 for €9.99, and has the 60 diamonds every city starts with. */
   const owner = async (email: string) => {
     const b = await buyer(email);
     b.session.payment_status = 'paid';
@@ -454,7 +454,7 @@ describe('real payments', () => {
     expect(refunds()).toMatchObject([{ amount: 999, order }]);
     const [mail, ...more] = await mailsAbout(order, 1);
     expect(more).toEqual([]);
-    for (const part of ['Name: <b>Ada</b> Lovelace', 'Builder\'s Chest, 600 diamonds, bought on', 'Withdrawn: 600 diamonds\n', `at ${new Date(r.purchase.withdrawn!.at).toISOString().slice(11, 16)} UTC`, 'Refund: $9.99']) expect(mail).toContain(part);
+    for (const part of ['Name: <b>Ada</b> Lovelace', 'Builder\'s Chest, 600 diamonds, bought on', 'Withdrawn: 600 diamonds\n', `at ${new Date(r.purchase.withdrawn!.at).toISOString().slice(11, 16)} UTC`, 'Refund: €9.99']) expect(mail).toContain(part);
     expect(await shop.DB.prepare('SELECT email FROM withdrawals WHERE order_id = ?').bind(order).first('email')).toBe('sorry@example.test');
 
     // Again, and again an hour later.
@@ -467,7 +467,7 @@ describe('real payments', () => {
 
   it('are refunded for the diamonds that are left', async () => {
     const { p, order, session, withdraw, refunds } = await owner('half@example.test');
-    // Tax was added on top of the price.
+    // The price was another one when it was bought.
     session.amount_total = 1199;
     await p.cheat({ diamonds: 200 });
     // What the page showed is no longer true, so nothing happens yet.

@@ -114,8 +114,10 @@ function openCheckout(env: Env, origin: string, orderId: string, pack: DiamondPa
     success_url: `${origin}/#paid=${orderId}`,
     cancel_url: `${origin}/`,
     'line_items[0][quantity]': '1',
-    'line_items[0][price_data][currency]': 'usd',
+    'line_items[0][price_data][currency]': 'eur',
     'line_items[0][price_data][unit_amount]': String(pack.cents),
+    // Players pay the price they were shown, wherever they live.
+    'line_items[0][price_data][tax_behavior]': 'inclusive',
     'line_items[0][price_data][product_data][name]': name,
     // Managed Payments refuses a text of our own next to the pay button, so what the buyer has to know stands here.
     'line_items[0][price_data][product_data][description]': 'Diamonds are added to your city at once and can only be used in Mud to Marble.',

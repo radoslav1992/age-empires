@@ -3,14 +3,17 @@ import type { User } from './user';
 /** The server's CHECKOUT setting. `test` credits packs without charging. */
 export type CheckoutMode = 'test' | 'stripe' | 'off';
 
-export interface DiamondPack { id: string; name: string; diamonds: number; cents: number; price: string; note: string }
+export interface DiamondPack { id: string; name: string; diamonds: number; cents: number; note: string }
 
-/** Shared by the shop and the server, which decides what an order is worth. */
+/** Shared by the shop and the server, which decides what an order is worth. Prices are in euro cents and include tax. */
 export const PACKS: DiamondPack[] = [
-  { id: 'starter', name: 'Starter Pouch', diamonds: 100, cents: 199, price: '$1.99', note: 'Enough for the Autumn Valley theme' },
-  { id: 'builder', name: "Builder's Chest", diamonds: 600, cents: 999, price: '$9.99', note: '20% more diamonds per dollar' },
-  { id: 'emperor', name: "Emperor's Vault", diamonds: 1500, cents: 1999, price: '$19.99', note: '50% more diamonds per dollar' },
+  { id: 'starter', name: 'Starter Pouch', diamonds: 100, cents: 199, note: 'Enough for the Autumn Valley theme' },
+  { id: 'builder', name: "Builder's Chest", diamonds: 600, cents: 999, note: '20% more diamonds per euro' },
+  { id: 'emperor', name: "Emperor's Vault", diamonds: 1500, cents: 1999, note: '50% more diamonds per euro' },
 ];
+
+/** The way every price and refund is written. */
+export const euros = (cents: number) => `€${(cents / 100).toFixed(2)}`;
 
 /** How long a player may change their mind about a purchase. Also on the terms page. */
 export const WITHDRAW_DAYS = 14;
