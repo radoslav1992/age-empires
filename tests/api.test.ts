@@ -3,7 +3,7 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { SUPPORT_EMAIL } from '../src/services/contact';
 import { FRIEND_LIMIT, helpReward } from '../src/services/friends';
 import { INVITE_DIAMONDS, INVITE_LIMIT } from '../src/services/share';
-import { fakeStripe, mailsAbout, startServer, type Server } from './player';
+import { fakeStripe, mailsAbout, startServer, STRIPE_KEY, type Server } from './player';
 
 let s: Server;
 beforeAll(async () => { s = await startServer(); });
@@ -362,7 +362,7 @@ describe('real payments', () => {
   let shop: Server;
   beforeAll(async () => {
     stripe = await fakeStripe();
-    shop = await startServer({ CHECKOUT: 'stripe-managed', STRIPE_API: stripe.url }, { STRIPE_SECRET_KEY: 'rk_test_key', STRIPE_WEBHOOK_SECRET: SECRET });
+    shop = await startServer({ CHECKOUT: 'stripe-managed', STRIPE_API: stripe.url }, { STRIPE_SECRET_KEY: STRIPE_KEY, STRIPE_WEBHOOK_SECRET: SECRET });
   });
   afterAll(async () => { stripe?.close(); await shop?.server.close(); });
 
@@ -393,6 +393,7 @@ describe('real payments', () => {
     expect(Object.fromEntries(stripe.requests.at(-1)!)).toMatchObject({
       mode: 'payment', 'line_items[0][price_data][unit_amount]': '999', customer_email: 'buyer@example.test',
       success_url: `http://game.test/#paid=${order}`, 'managed_payments[enabled]': 'true',
+      'metadata[game]': 'mud-to-marble', 'payment_intent_data[description]': "Mud to Marble: Builder's Chest, 600 diamonds",
     });
     expect((await p.open()).state.diamonds).toBe(60);
 
@@ -400,6 +401,9 @@ describe('real payments', () => {
     expect(await p.call('order', { order })).toMatchObject({ paid: false, state: { diamonds: 60 } });
 
     const paid = { ...session, payment_status: 'paid' };
+    // Another game on the same Stripe account.
+    expect((await webhook('checkout.session.completed', { ...paid, metadata: { game: 'toybox-bastion' } })).status).toBe(200);
+    expect((await p.open()).state.diamonds).toBe(60);
     expect((await webhook('checkout.session.async_payment_succeeded', paid)).status).toBe(200);
     expect((await webhook('checkout.session.async_payment_succeeded', paid)).status).toBe(200);
     expect(await p.call('order', { order })).toMatchObject({ paid: true, diamonds: 600, state: { diamonds: 660 } });
@@ -535,10 +539,89 @@ describe('real payments', () => {
     expect(refunds().map((r) => r.amount)).toEqual([300, 699]);
   });
 
+  describe('refunded by Stripe itself', () => {
+    /** What Stripe reports. The charge carries what the checkout gave the payment. */
+    const report = (order: string, refunded = true, game = 'mud-to-marble') => webhook('charge.refunded', { object: 'charge', refunded, metadata: { game, order } });
+    const diamonds = async (p: ReturnType<Server['newPlayer']>) => (await p.open()).state.diamonds;
+
+    it('take the diamonds back, once', async () => {
+      const { p, order, withdraw } = await owner('support@example.test');
+      expect(Object.fromEntries(stripe.requests.at(-1)!)).toMatchObject({ 'payment_intent_data[metadata][game]': 'mud-to-marble', 'payment_intent_data[metadata][order]': order });
+      await report(order, false);
+      await report(order, true, 'toybox-bastion');
+      await report('order_unknown');
+      expect(await diamonds(p), 'only a part, another game or another order').toBe(660);
+      for (const r of await Promise.all([report(order), report(order), report(order)])) expect(r.status).toBe(200);
+      expect(await diamonds(p)).toBe(60);
+      expect((await p.call('purchases')).purchases).toEqual([]);
+      expect((await withdraw(60)).status).toBe(404);
+      expect(await diamonds(p)).toBe(60);
+    });
+
+    it('never leave anyone with less than nothing', async () => {
+      const { p, order } = await owner('spent@example.test');
+      await p.cheat({ diamonds: 25 });
+      await report(order);
+      expect(await diamonds(p)).toBe(0);
+    });
+
+    it('do not take anything twice after a withdrawal', async () => {
+      const all = await owner('allback@example.test'), part = await owner('partback@example.test');
+      await all.withdraw(600);
+      await report(all.order);
+      expect(await diamonds(all.p)).toBe(60);
+      expect((await all.p.call('purchases')).purchases).toMatchObject([{ withdrawn: { diamonds: 600, cents: 999 } }]);
+      // 200 of 600 were given back, and the other 400 had been spent. Then Stripe refunds those as well.
+      await part.p.cheat({ diamonds: 200 });
+      await part.withdraw(200);
+      await part.p.cheat({ diamonds: 500 });
+      await report(part.order);
+      expect(await diamonds(part.p)).toBe(100);
+      expect(part.refunds()).toHaveLength(1);
+    });
+
+    it('are not credited any more if the payment is heard of later', async () => {
+      const { p, order, session } = await buyer('upside@example.test');
+      await report(order);
+      session.payment_status = 'paid';
+      expect((await webhook('checkout.session.completed', session)).status).toBe(200);
+      expect(await p.call('order', { order })).toMatchObject({ paid: false, state: { diamonds: 60 } });
+    });
+  });
+
   it('need email, because withdrawing has to be confirmed by it', async () => {
-    const mute = await startServer({ CHECKOUT: 'stripe', STRIPE_API: stripe.url, EMAIL_FROM: '' }, { STRIPE_SECRET_KEY: 'rk_test_key', STRIPE_WEBHOOK_SECRET: SECRET });
+    const mute = await startServer({ CHECKOUT: 'stripe', STRIPE_API: stripe.url, EMAIL_FROM: '' }, { STRIPE_SECRET_KEY: STRIPE_KEY, STRIPE_WEBHOOK_SECRET: SECRET });
     expect((await mute.newPlayer().open()).checkout).toBe('off');
     await mute.server.close();
+  }, 30_000);
+});
+
+describe('a store that is being tried out', () => {
+  const tryOut = (secrets: Record<string, string>) => startServer({ CHECKOUT: 'stripe-managed' }, { STRIPE_SECRET_KEY: 'sk_test_key', STRIPE_WEBHOOK_SECRET: 'whsec_test', ...secrets });
+  const join = async (shop: Server, email: string) => {
+    const p = shop.newPlayer();
+    await p.open();
+    await p.register(email);
+    return p;
+  };
+
+  it('is open to the testers only, so nobody else can pay with test cards', async () => {
+    const shop = await tryOut({ SHOP_TESTERS: 'someone@example.test, Tester@Example.test' });
+    expect((await (await join(shop, 'tester@example.test')).open()).checkout).toBe('stripe');
+    const player = await join(shop, 'player@example.test');
+    expect((await player.open()).checkout).toBe('off');
+    expect((await player.call('checkout', { city: player.id, pack: 'starter' })).status).toBe(403);
+    expect((await shop.newPlayer().open()).checkout, 'guests').toBe('off');
+    await shop.server.close();
+  }, 30_000);
+
+  it('stays closed with a test key and no testers, or without keys', async () => {
+    const none: Record<string, string>[] = [{}, { STRIPE_SECRET_KEY: '', STRIPE_WEBHOOK_SECRET: '' }];
+    for (const secrets of none) {
+      const shop = await tryOut(secrets);
+      expect((await (await join(shop, 'player@example.test')).open()).checkout).toBe('off');
+      await shop.server.close();
+    }
   }, 30_000);
 });
 
