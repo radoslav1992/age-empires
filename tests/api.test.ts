@@ -156,11 +156,11 @@ describe('accounts', () => {
 });
 
 describe('the rule pages', () => {
-  it('say where to write for help', async () => {
+  it('say who runs the game and where to write for help', async () => {
     for (const page of ['terms', 'privacy']) {
       const html = await (await s.server.fetch(`http://game.test/${page}`)).text();
       expect(html).toContain(`<a href="mailto:${SUPPORT_EMAIL}">${SUPPORT_EMAIL}</a>`);
-      expect(html).not.toContain('<!-- operator -->');
+      expect(html).toContain('&quot;Digital Craft&quot; EOOD, bul. Gotse Delchev 43, Bulgaria');
     }
   });
 });
