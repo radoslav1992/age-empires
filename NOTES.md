@@ -102,7 +102,7 @@ Sending to any address needs the Workers Paid plan. Links use the address the pl
 ## Taking real payments
 `CHECKOUT` in `wrangler.jsonc` is `stripe-managed` for the live game: Stripe takes the payments and is the seller. The diamond store stays closed until the Worker has both Stripe secrets, and with a test key it opens only for the accounts in `SHOP_TESTERS`. With `test` packs are credited without charging: previews and the tests use it, and `npx wrangler dev --var CHECKOUT:test` does so locally. `off` closes the store.
 
-In the Cloudflare dashboard, open the Worker `age-empires`, then Settings > Variables and Secrets, and add these with the type Secret. Values from a Stripe sandbox come first:
+In the Cloudflare dashboard, open the Worker `age-empires`, then Settings > Variables and Secrets, and add these with the type Secret, because text can be read by everyone with access to the account. Values from a Stripe sandbox come first:
 
 | Name | Value |
 | --- | --- |

@@ -24,6 +24,9 @@
   // "stripe-managed" let Stripe take the payments, once its two secrets are set. See NOTES.md.
   // EMAIL_FROM is the sender. While it is empty, email features stay hidden and the store cannot take real payments.
   "vars": { "CHECKOUT": "stripe-managed", "EMAIL_FROM": "noreply@buttonfort.com" },
+  // Without this, a deploy deletes every text variable that was added in the dashboard, such as SHOP_TESTERS.
+  // Secrets are never deleted. The variables above are still set from this file every time.
+  "keep_vars": true,
 
   // Builds of other branches. They inherit nothing from above, and use their own database so they never touch real cities.
   "previews": {
