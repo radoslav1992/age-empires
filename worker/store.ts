@@ -60,8 +60,24 @@ async function fulfil(env: Env, orderId: string): Promise<void> {
     env.DB.prepare(`
       UPDATE cities SET rev = rev + 1, updated_at = ?1,
         state = json_set(state, '$.diamonds', json_extract(state, '$.diamonds') + (SELECT diamonds FROM orders WHERE id = ?2))
-      WHERE user_id = (SELECT user_id FROM orders WHERE id = ?2 AND status = 'pending')`).bind(now, orderId),
-    env.DB.prepare("UPDATE orders SET status = 'paid', paid_at = ? WHERE id = ? AND status = 'pending'").bind(now, orderId),
+      WHERE user_id = (SELECT user_id FROM orders WHERE id = ?2 AND status = 'pending' AND refunded_at IS NULL)`).bind(now, orderId),
+    env.DB.prepare("UPDATE orders SET status = 'paid', paid_at = ? WHERE id = ? AND status = 'pending' AND refunded_at IS NULL").bind(now, orderId),
+  ]);
+}
+
+/**
+ * Takes the diamonds of a refunded order back, as far as they are still there. What the player already gave back
+ * by withdrawing stays out of it. Both writes happen in one transaction, and calling it again does nothing.
+ */
+async function takeBack(env: Env, orderId: string): Promise<void> {
+  const now = Date.now();
+  const kept = 'FROM orders o LEFT JOIN withdrawals w ON w.order_id = o.id WHERE o.id = ?2';
+  await env.DB.batch([
+    env.DB.prepare(`
+      UPDATE cities SET rev = rev + 1, updated_at = ?1,
+        state = json_set(state, '$.diamonds', max(0, json_extract(state, '$.diamonds') - (SELECT o.diamonds - coalesce(w.diamonds, 0) ${kept})))
+      WHERE user_id = (SELECT o.user_id ${kept} AND o.status = 'paid' AND o.refunded_at IS NULL AND o.diamonds > coalesce(w.diamonds, 0))`).bind(now, orderId),
+    env.DB.prepare('UPDATE orders SET refunded_at = ? WHERE id = ? AND refunded_at IS NULL').bind(now, orderId),
   ]);
 }
 
@@ -71,6 +87,8 @@ async function fulfil(env: Env, orderId: string): Promise<void> {
 const GAME = 'mud-to-marble';
 
 interface CheckoutSession { id: string; url: string; payment_status: 'paid' | 'unpaid' | 'no_payment_required'; metadata: Record<string, string> | null }
+/** `refunded` is true once all of the money went back. */
+interface Charge { refunded: boolean; metadata: Record<string, string> | null }
 
 export async function stripe<T>(env: Env, path: string, form?: Record<string, string>, idempotencyKey?: string): Promise<T> {
   const res = await fetch(`${env.STRIPE_API || 'https://api.stripe.com'}/v1/${path}`, {
@@ -106,6 +124,7 @@ function openCheckout(env: Env, origin: string, orderId: string, pack: DiamondPa
     'metadata[game]': GAME,
     'payment_intent_data[description]': `Mud to Marble: ${name}`,
     'payment_intent_data[metadata][game]': GAME,
+    'payment_intent_data[metadata][order]': orderId,
     // Stripe then sells in its own name and takes care of VAT and sales tax.
     ...(env.CHECKOUT === 'stripe-managed' ? { 'managed_payments[enabled]': 'true' } : {}),
   }, orderId);
@@ -113,7 +132,7 @@ function openCheckout(env: Env, origin: string, orderId: string, pack: DiamondPa
 
 const MAX_AGE_S = 300;
 
-/** Stripe calls this when a payment succeeds, even if the player closed the page. */
+/** Stripe calls this when a payment succeeds, even if the player closed the page, and when money goes back. */
 export async function stripeWebhook(req: Request, env: Env): Promise<Response> {
   if (checkoutMode(env) !== 'stripe') throw new HttpError(404, 'Not found.');
   const text = await req.text();
@@ -123,9 +142,12 @@ export async function stripeWebhook(req: Request, env: Env): Promise<Response> {
   const signed = await Promise.all(parts.filter(([k]) => k === 'v1').map(([, v]) => verifyHmac(env.STRIPE_WEBHOOK_SECRET!, `${at}.${text}`, v ?? '')));
   if (!at || !fresh || !signed.includes(true)) throw new HttpError(400, 'The signature is not valid.');
 
-  const event = JSON.parse(text) as { type: string; data: { object: CheckoutSession } };
-  const paid = event.type === 'checkout.session.completed' || event.type === 'checkout.session.async_payment_succeeded';
-  if (paid && event.data.object.metadata?.game === GAME) await settle(env, event.data.object);
+  const event = JSON.parse(text) as { type: string; data: { object: CheckoutSession | Charge } };
+  const { object } = event.data;
+  if (object.metadata?.game !== GAME) return json({ received: true });
+  if (event.type === 'checkout.session.completed' || event.type === 'checkout.session.async_payment_succeeded') await settle(env, object as CheckoutSession);
+  // A part of the money can go back for many reasons, so only a full refund counts.
+  if (event.type === 'charge.refunded' && (object as Charge).refunded) await takeBack(env, String(object.metadata.order));
   return json({ received: true });
 }
 
@@ -140,10 +162,10 @@ async function settle(env: Env, session: CheckoutSession): Promise<boolean> {
 
 /** Asked by the browser when it returns from the payment page. Covers a webhook that is late. */
 export async function orderStatus(env: Env, user: User, body: Record<string, unknown>): Promise<Response> {
-  const order = await env.DB.prepare('SELECT status, ref, diamonds FROM orders WHERE id = ? AND user_id = ?')
-    .bind(String(body.order), user.id).first<{ status: string; ref: string | null; diamonds: number }>();
+  const order = await env.DB.prepare('SELECT status, ref, diamonds, refunded_at FROM orders WHERE id = ? AND user_id = ?')
+    .bind(String(body.order), user.id).first<{ status: string; ref: string | null; diamonds: number; refunded_at: number | null }>();
   if (!order) throw new HttpError(404, 'That order could not be found.');
   let paid = order.status === 'paid';
-  if (!paid && order.ref && checkoutMode(env) === 'stripe') paid = await settle(env, await stripe<CheckoutSession>(env, `checkout/sessions/${order.ref}`));
+  if (!paid && order.ref && order.refunded_at === null && checkoutMode(env) === 'stripe') paid = await settle(env, await stripe<CheckoutSession>(env, `checkout/sessions/${order.ref}`));
   return cityReply(env, user, { paid, diamonds: order.diamonds });
 }

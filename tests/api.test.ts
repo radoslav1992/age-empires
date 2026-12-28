@@ -539,6 +539,56 @@ describe('real payments', () => {
     expect(refunds().map((r) => r.amount)).toEqual([300, 699]);
   });
 
+  describe('refunded by Stripe itself', () => {
+    /** What Stripe reports. The charge carries what the checkout gave the payment. */
+    const report = (order: string, refunded = true, game = 'mud-to-marble') => webhook('charge.refunded', { object: 'charge', refunded, metadata: { game, order } });
+    const diamonds = async (p: ReturnType<Server['newPlayer']>) => (await p.open()).state.diamonds;
+
+    it('take the diamonds back, once', async () => {
+      const { p, order, withdraw } = await owner('support@example.test');
+      expect(Object.fromEntries(stripe.requests.at(-1)!)).toMatchObject({ 'payment_intent_data[metadata][game]': 'mud-to-marble', 'payment_intent_data[metadata][order]': order });
+      await report(order, false);
+      await report(order, true, 'toybox-bastion');
+      await report('order_unknown');
+      expect(await diamonds(p), 'only a part, another game or another order').toBe(660);
+      for (const r of await Promise.all([report(order), report(order), report(order)])) expect(r.status).toBe(200);
+      expect(await diamonds(p)).toBe(60);
+      expect((await p.call('purchases')).purchases).toEqual([]);
+      expect((await withdraw(60)).status).toBe(404);
+      expect(await diamonds(p)).toBe(60);
+    });
+
+    it('never leave anyone with less than nothing', async () => {
+      const { p, order } = await owner('spent@example.test');
+      await p.cheat({ diamonds: 25 });
+      await report(order);
+      expect(await diamonds(p)).toBe(0);
+    });
+
+    it('do not take anything twice after a withdrawal', async () => {
+      const all = await owner('allback@example.test'), part = await owner('partback@example.test');
+      await all.withdraw(600);
+      await report(all.order);
+      expect(await diamonds(all.p)).toBe(60);
+      expect((await all.p.call('purchases')).purchases).toMatchObject([{ withdrawn: { diamonds: 600, cents: 999 } }]);
+      // 200 of 600 were given back, and the other 400 had been spent. Then Stripe refunds those as well.
+      await part.p.cheat({ diamonds: 200 });
+      await part.withdraw(200);
+      await part.p.cheat({ diamonds: 500 });
+      await report(part.order);
+      expect(await diamonds(part.p)).toBe(100);
+      expect(part.refunds()).toHaveLength(1);
+    });
+
+    it('are not credited any more if the payment is heard of later', async () => {
+      const { p, order, session } = await buyer('upside@example.test');
+      await report(order);
+      session.payment_status = 'paid';
+      expect((await webhook('checkout.session.completed', session)).status).toBe(200);
+      expect(await p.call('order', { order })).toMatchObject({ paid: false, state: { diamonds: 60 } });
+    });
+  });
+
   it('need email, because withdrawing has to be confirmed by it', async () => {
     const mute = await startServer({ CHECKOUT: 'stripe', STRIPE_API: stripe.url, EMAIL_FROM: '' }, { STRIPE_SECRET_KEY: STRIPE_KEY, STRIPE_WEBHOOK_SECRET: SECRET });
     expect((await mute.newPlayer().open()).checkout).toBe('off');

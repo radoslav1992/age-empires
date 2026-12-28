@@ -107,7 +107,7 @@ In the Cloudflare dashboard, open the Worker `age-empires`, then Settings > Vari
 | Name | Value |
 | --- | --- |
 | `STRIPE_SECRET_KEY` | The test key, `sk_test_…`. A restricted key works too, if it may write Checkout Sessions and Refunds. |
-| `STRIPE_WEBHOOK_SECRET` | The signing secret of the webhook for `https://mudtomarble.com/api/stripe`, which needs the events `checkout.session.completed` and `checkout.session.async_payment_succeeded`. The sandbox already has it. |
+| `STRIPE_WEBHOOK_SECRET` | The signing secret of the webhook for `https://mudtomarble.com/api/stripe`, which needs the events `checkout.session.completed`, `checkout.session.async_payment_succeeded` and `charge.refunded`. The sandbox already has it. |
 | `SHOP_TESTERS` | The email of your account in the game. Separate several with commas. |
 
 Then sign in with that account, buy a pack with the card `4242 4242 4242 4242`, spend a few diamonds, withdraw from it in the shop, and check the refund in Stripe and the email. If the refund is missing, the Worker’s logs show what Stripe answered, including a permission the key lacks.
@@ -118,7 +118,8 @@ To sell for real, add the same webhook in live mode and replace the first two se
 - **Several games share the Stripe account,** and Stripe tells each of them about every payment. `metadata[game]` keeps them apart.
 - Diamonds are credited by the webhook, or when the player returns if that comes first. An order is credited once, however often either happens.
 - Only accounts can buy, because a guest city is lost with the browser's cookies.
-- A refund made in the Stripe dashboard, or by Stripe itself, does not take the diamonds back. Lower the balance by hand, or point the player to the button below.
+- **A full refund takes the diamonds back,** whether it was made in the Stripe dashboard or by Stripe itself, which may refund a buyer within 60 days without asking. What was already spent is gone, because a balance never goes below zero. What the player gave back by withdrawing is not taken again. Partial refunds and disputes change nothing in the game.
+- **Without migration 0006** no payment can be credited, and the withdrawal screen shows an error. The rest of the game works.
 
 ### Withdrawing from a purchase
 EU law gives buyers 14 days to withdraw, and online shops have to offer it as a function: a button named “Withdraw from contract here”, then “Confirm withdrawal”, then a confirmation by email with the content, date and time (in Bulgaria article 52a of the Consumer Protection Act). EU consumer authorities hold that the right cannot be waived for game currency. The game offers it to everyone, in the shop and in the account panel (`worker/withdraw.ts`, `src/ui/WithdrawView.ts`). Keep both button names as they are. The terms and the Button Fort refund page say the same, so change them together.
@@ -141,5 +142,5 @@ EU law gives buyers 14 days to withdraw, and online shops have to offer it as a 
 ## Deploying to Cloudflare
 - The game was called Age Empires until 26 December 2026. The Worker, both databases, the package and the `integration_identifier` for Stripe keep the old name, because the live site and its saved cities hang on them.
 - Connect the repository under Workers & Pages. The Worker name must be `age-empires`, the build command `npm run build` and the deploy command `npx wrangler deploy`. Secrets are needed only for selling diamonds.
-- Apply migrations before deploying code that needs them: `npm run db:remote` for the live database and `npm run db:preview` for the preview one. The API token Cloudflare creates for builds has no D1 permission, so this is a step you run yourself. 0001 to 0005 are applied to both.
+- Apply migrations before deploying code that needs them: `npm run db:remote` for the live database and `npm run db:preview` for the preview one. The API token Cloudflare creates for builds has no D1 permission, so this is a step you run yourself. 0001 to 0005 are applied to both, and 0006 is not yet.
 - Branch previews use the `previews` part of `wrangler.jsonc` and a database of their own, `age-empires-preview`. Settings are not inherited, so a new binding has to be added in both places.

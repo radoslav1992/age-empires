@@ -29,6 +29,8 @@ const SELECT = `
   SELECT o.id, o.pack, o.diamonds, o.price_cents, o.provider, o.ref, o.paid_at,
     w.created_at AS withdrawn_at, w.name, w.email, w.diamonds AS returned, w.refunded_cents, w.mailed_at
   FROM orders o LEFT JOIN withdrawals w ON w.order_id = o.id`;
+/** Paid for, and not refunded by Stripe in any other way than through a withdrawal. */
+const COUNTS = "o.status = 'paid' AND (o.refunded_at IS NULL OR w.id IS NOT NULL)";
 
 const toPurchase = (r: Row): Purchase => ({
   id: r.id, pack: r.pack, diamonds: r.diamonds, cents: r.price_cents, at: r.paid_at, test: r.provider === 'test',
@@ -36,7 +38,7 @@ const toPurchase = (r: Row): Purchase => ({
 });
 
 export async function purchases(env: Env, user: User): Promise<Response> {
-  const { results } = await env.DB.prepare(`${SELECT} WHERE o.user_id = ? AND o.status = 'paid' AND o.paid_at > ? ORDER BY w.id IS NOT NULL, o.paid_at DESC LIMIT 50`)
+  const { results } = await env.DB.prepare(`${SELECT} WHERE o.user_id = ? AND ${COUNTS} AND o.paid_at > ? ORDER BY w.id IS NOT NULL, o.paid_at DESC LIMIT 50`)
     .bind(user.id, Date.now() - PERIOD).all<Row>();
   return json({ purchases: results.map(toPurchase) });
 }
@@ -44,7 +46,7 @@ export async function purchases(env: Env, user: User): Promise<Response> {
 /** Sending the same statement again, because the first reply was lost, only shows what became of it. */
 export async function withdraw(env: Env, user: User, body: Record<string, unknown>): Promise<Response> {
   if (body.city !== user.id) throw new HttpError(401, 'You are signed in to another city. Reload the page.');
-  const find = () => env.DB.prepare(`${SELECT} WHERE o.id = ? AND o.user_id = ? AND o.status = 'paid'`).bind(String(body.order), user.id).first<Row>();
+  const find = () => env.DB.prepare(`${SELECT} WHERE o.id = ? AND o.user_id = ? AND ${COUNTS}`).bind(String(body.order), user.id).first<Row>();
   let row = await find();
   if (!row) throw new HttpError(404, 'That purchase could not be found.');
   if (row.withdrawn_at === null) {
