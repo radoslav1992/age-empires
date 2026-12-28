@@ -17,13 +17,25 @@ export function checkoutMode(env: Env): CheckoutMode {
   return 'off';
 }
 
+/**
+ * The store as this player finds it. With a Stripe test key it is open to the testers only, because everyone else
+ * could pay with test cards. A list of testers also keeps a store with a live key to them.
+ */
+export function storeFor(env: Env, user: User): CheckoutMode {
+  const mode = checkoutMode(env);
+  if (mode !== 'stripe') return mode;
+  const testers = (env.SHOP_TESTERS ?? '').toLowerCase().split(/[\s,]+/).filter(Boolean);
+  const open = testers.length ? !!user.email && testers.includes(user.email.toLowerCase()) : /^[rs]k_live_/.test(env.STRIPE_SECRET_KEY!);
+  return open ? mode : 'off';
+}
+
 export const cityReply = async (env: Env, user: User, extra: object = {}) => json({ ...(await loadCity(env, user.id)), now: Date.now(), ...extra });
 
 /** Buys a diamond pack. Test orders are paid at once. Stripe orders reply with the address of the payment page. */
 export async function checkout(req: Request, env: Env, user: User, body: Record<string, unknown>): Promise<Response> {
   const pack = PACKS.find((p) => p.id === body.pack);
   if (!pack) throw new HttpError(400, 'That pack is not for sale.');
-  const mode = checkoutMode(env);
+  const mode = storeFor(env, user);
   if (mode === 'off') throw new HttpError(403, 'The diamond store is closed right now.');
   if (body.city !== user.id) throw new HttpError(401, 'You are signed in to another city. Reload the page.');
   // A guest city is lost with the browser's cookies, and what was paid for would go with it.
@@ -55,7 +67,10 @@ async function fulfil(env: Env, orderId: string): Promise<void> {
 
 // --- Stripe -------------------------------------------------------------------------
 
-interface CheckoutSession { id: string; url: string; payment_status: 'paid' | 'unpaid' | 'no_payment_required' }
+/** Several games share the Stripe account, and each one hears about all payments. */
+const GAME = 'mud-to-marble';
+
+interface CheckoutSession { id: string; url: string; payment_status: 'paid' | 'unpaid' | 'no_payment_required'; metadata: Record<string, string> | null }
 
 export async function stripe<T>(env: Env, path: string, form?: Record<string, string>, idempotencyKey?: string): Promise<T> {
   const res = await fetch(`${env.STRIPE_API || 'https://api.stripe.com'}/v1/${path}`, {
@@ -72,6 +87,7 @@ export async function stripe<T>(env: Env, path: string, form?: Record<string, st
 }
 
 function openCheckout(env: Env, origin: string, orderId: string, pack: DiamondPack, email: string): Promise<CheckoutSession> {
+  const name = `${pack.name}, ${pack.diamonds} diamonds`;
   return stripe(env, 'checkout/sessions', {
     mode: 'payment',
     client_reference_id: orderId,
@@ -82,10 +98,14 @@ function openCheckout(env: Env, origin: string, orderId: string, pack: DiamondPa
     'line_items[0][quantity]': '1',
     'line_items[0][price_data][currency]': 'usd',
     'line_items[0][price_data][unit_amount]': String(pack.cents),
-    'line_items[0][price_data][product_data][name]': `${pack.name}, ${pack.diamonds} diamonds`,
+    'line_items[0][price_data][product_data][name]': name,
+    // Managed Payments refuses a text of our own next to the pay button, so what the buyer has to know stands here.
+    'line_items[0][price_data][product_data][description]': 'Diamonds are added to your city at once and can only be used in Mud to Marble.',
     // Electronically supplied services, the general code for digital goods.
     'line_items[0][price_data][product_data][tax_code]': 'txcd_10000000',
-    'custom_text[submit][message]': 'Diamonds are added to your city at once and can only be used in Mud to Marble.',
+    'metadata[game]': GAME,
+    'payment_intent_data[description]': `Mud to Marble: ${name}`,
+    'payment_intent_data[metadata][game]': GAME,
     // Stripe then sells in its own name and takes care of VAT and sales tax.
     ...(env.CHECKOUT === 'stripe-managed' ? { 'managed_payments[enabled]': 'true' } : {}),
   }, orderId);
@@ -104,7 +124,8 @@ export async function stripeWebhook(req: Request, env: Env): Promise<Response> {
   if (!at || !fresh || !signed.includes(true)) throw new HttpError(400, 'The signature is not valid.');
 
   const event = JSON.parse(text) as { type: string; data: { object: CheckoutSession } };
-  if (event.type === 'checkout.session.completed' || event.type === 'checkout.session.async_payment_succeeded') await settle(env, event.data.object);
+  const paid = event.type === 'checkout.session.completed' || event.type === 'checkout.session.async_payment_succeeded';
+  if (paid && event.data.object.metadata?.game === GAME) await settle(env, event.data.object);
   return json({ received: true });
 }
 

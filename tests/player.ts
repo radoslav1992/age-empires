@@ -83,8 +83,11 @@ export async function mailsAbout(what: string, count: number): Promise<string[]>
 
 export type Server = Awaited<ReturnType<typeof startServer>>;
 
-interface FakeSession { id: string; url: string; payment_status: string; payment_intent: string; amount_total: number }
+interface FakeSession { id: string; url: string; payment_status: string; payment_intent: string; amount_total: number; metadata: Record<string, string> }
 interface FakeRefund { id: string; payment_intent: string; amount: number; status: string; created: number; order?: string }
+
+/** Not a real key. It has to look live, because with a test key the store only opens for testers. */
+export const STRIPE_KEY = 'rk_live_key';
 
 /** Stands in for Stripe: remembers what was asked for, says whether it was paid, and gives money back. */
 export async function fakeStripe() {
@@ -100,8 +103,9 @@ export async function fakeStripe() {
     if (kind === 'checkout' && method === 'GET') return sessions.get(id) ?? null;
     if (kind === 'checkout') {
       requests.push(form);
+      if (form.has('managed_payments[enabled]') && [...form.keys()].some((k) => k.startsWith('custom_text'))) return null;
       const n = requests.length;
-      sessions.set(`cs_${n}`, { id: `cs_${n}`, url: `https://pay.test/cs_${n}`, payment_status: 'unpaid', payment_intent: `pi_${n}`, amount_total: Number(form.get('line_items[0][price_data][unit_amount]')) });
+      sessions.set(`cs_${n}`, { id: `cs_${n}`, url: `https://pay.test/cs_${n}`, payment_status: 'unpaid', payment_intent: `pi_${n}`, amount_total: Number(form.get('line_items[0][price_data][unit_amount]')), metadata: { game: form.get('metadata[game]')! } });
       return sessions.get(`cs_${n}`)!;
     }
     if (method === 'GET') return { data: refunds.filter((r) => r.payment_intent === url.searchParams.get('payment_intent')) };
@@ -124,7 +128,7 @@ export async function fakeStripe() {
     req.on('data', (d: Buffer) => { body += d; });
     req.on('end', () => {
       res.setHeader('Content-Type', 'application/json');
-      if (req.headers.authorization !== 'Bearer rk_test_key') { res.statusCode = 401; res.end('{}'); return; }
+      if (req.headers.authorization !== `Bearer ${STRIPE_KEY}`) { res.statusCode = 401; res.end('{}'); return; }
       const reply = answer(req.method!, new URL(req.url!, 'http://stripe.test'), new URLSearchParams(body), String(req.headers['idempotency-key'] ?? ''));
       if (!reply) res.statusCode = 400;
       res.end(JSON.stringify(reply ?? { error: {} }));

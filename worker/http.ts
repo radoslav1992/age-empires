@@ -10,6 +10,8 @@ export interface Env {
   /** Secrets, set only when Stripe takes the payments. */
   STRIPE_SECRET_KEY?: string;
   STRIPE_WEBHOOK_SECRET?: string;
+  /** Email addresses of the accounts that may buy while the store is being tried out, separated by commas. */
+  SHOP_TESTERS?: string;
   /** Replaces Stripe's address in the tests. */
   STRIPE_API?: string;
 }

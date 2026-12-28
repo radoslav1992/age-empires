@@ -5,7 +5,7 @@ import { befriend, extra, friends, help, news, ranking, saveScore, unfriend } fr
 import { HttpError, json, limit, readBody, type Env } from './http';
 import { mailEnabled } from './mail';
 import { collectGift, page, share, visit } from './share';
-import { checkout, checkoutMode, orderStatus, stripeWebhook } from './store';
+import { checkout, orderStatus, storeFor, stripeWebhook } from './store';
 import { finishWithdrawals, purchases, withdraw } from './withdraw';
 
 async function route(req: Request, env: Env, ctx: ExecutionContext): Promise<Response> {
@@ -62,7 +62,7 @@ async function session(req: Request, env: Env, body: Record<string, unknown>): P
   const friendNews = await extra(() => news(env, user.id), { helped: null, waiting: 0 });
   const city = await loadCity(env, user.id);
   await extra(() => saveScore(env, user.id, city.state), undefined);
-  return json({ user, ...city, now: Date.now(), checkout: checkoutMode(env), mail: mailEnabled(env), gift, invited, news: friendNews }, 200, cookies);
+  return json({ user, ...city, now: Date.now(), checkout: storeFor(env, user), mail: mailEnabled(env), gift, invited, news: friendNews }, 200, cookies);
 }
 
 export default {
