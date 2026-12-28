@@ -115,6 +115,7 @@ Then sign in with that account, buy a pack with the card `4242 4242 4242 4242`, 
 To sell for real, add the same webhook in live mode and replace the first two secrets with the live ones. Keep `SHOP_TESTERS` for one real purchase of your own, then delete it: the store is then open to everyone. Deleting `STRIPE_SECRET_KEY` closes it again. While `EMAIL_FROM` is empty the store stays closed too, because a withdrawal could not be confirmed.
 
 - **Managed Payments** means that Stripe sells in its own name and handles VAT and sales tax. A sandbox accepted the request that `openCheckout` sends, on 28 December 2026. It refuses a `custom_text`, so what the buyer has to know is in the product description. With `CHECKOUT` set to plain `stripe` the tax is yours to register, collect and pay.
+- **Prices** are in euros and include tax (`src/services/packs.ts`), so players pay what the shop shows, as EU law asks. In dollars Stripe adds the tax on top, and also charges for changing the money into euros. Buyers elsewhere can still see their own currency on Stripe’s page.
 - **Several games share the Stripe account,** and Stripe tells each of them about every payment. `metadata[game]` keeps them apart.
 - Diamonds are credited by the webhook, or when the player returns if that comes first. An order is credited once, however often either happens.
 - Only accounts can buy, because a guest city is lost with the browser's cookies.
