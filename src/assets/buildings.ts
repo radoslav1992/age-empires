@@ -52,6 +52,54 @@ hut(k, _level, v) {
     k.cyl(0.014, 0.016, 0.34, 0.6, 0.24, 0.56, C.woodDark, 5, { rz: -0.7 }).box(0.05, 0.12, 0.05, 0.545, 0.2, 0.56, C.flint, { rz: -0.4, tex: 'rock' });
     logs(k, 0.72, 0.18, 0.2);
   },
+  longhouse(k) {
+    k.box(2.8, 0.03, 1.8, 0, 0, 0, C.earth);
+    // Daub between stout posts under a long straw roof.
+    k.box(2.3, 0.46, 0.94, -0.1, 0.03, -0.3, C.daub, { tex: 'plaster' });
+    for (let i = 0; i < 8; i++) for (const s of [-1, 1]) k.cyl(0.032, 0.04, 0.52, -1.24 + i * 0.326, 0.02, -0.3 + s * 0.48, C.wood, 6);
+    for (const s of [-1, 1]) k.box(2.4, 0.05, 0.06, -0.1, 0.47, -0.3 + s * 0.48, C.woodDark);
+    k.gable(2.3, 0.72, 1.06, -0.1, 0.5, -0.3, C.thatch, C.daub, { over: 0.16, t: 0.1 });
+    k.cyl(0.055, 0.055, 2.62, -0.1, 1.24 - 1.31, -0.3, C.thatchDark, 8, { rz: Math.PI / 2, tex: 'thatch' });
+    for (let i = 0; i < 6; i++) k.at(-1.12 + i * 0.41, 1.2, -0.3, 0, () => { for (const s of [-1, 1]) k.cyl(0.014, 0.016, 0.34, 0, -0.1, s * 0.1, C.woodDark, 5, { rx: s * -0.75 }); });
+    // Carved boards cross over each end.
+    for (const e of [-1, 1]) for (const s of [-1, 1]) k.box(0.035, 1.02, 0.07, -0.1 + e * 1.33, 0.42, -0.3 + s * 0.34, C.woodLight, { rx: s * -0.72 });
+    k.box(0.3, 0.38, 0.03, -0.3, 0.03, 0.18, '#2a1d14').box(0.05, 0.43, 0.06, -0.48, 0.03, 0.19, C.wood).box(0.05, 0.43, 0.06, -0.12, 0.03, 0.19, C.wood).box(0.46, 0.06, 0.07, -0.3, 0.44, 0.19, C.woodLight).box(0.15, 0.35, 0.014, -0.22, 0.04, 0.215, C.hide, { ry: 0.3 });
+    for (const x of [-0.95, 0.5]) k.box(0.15, 0.13, 0.02, x, 0.24, 0.175, '#2a1d14').box(0.2, 0.025, 0.04, x, 0.37, 0.18, C.wood);
+    for (const x of [0.9, -0.95]) k.cyl(0.075, 0.075, 0.02, x, 0.28, 0.205, x > 0 ? '#8d3a2c' : C.hide, 10, { rx: Math.PI / 2, tex: 'cloth' }).ball(0.022, x, 0.28, 0.225, C.bronze);
+    // The yard: a goat pen, a hearth with a pot, firewood.
+    for (let i = 0; i < 5; i++) k.cyl(0.02, 0.026, 0.26, 0.52 + i * 0.2, 0.03, 0.84, C.wood, 5).cyl(0.02, 0.026, 0.26, 1.32, 0.03, 0.34 + i * 0.125, C.wood, 5);
+    for (const y of [0.12, 0.22]) k.cyl(0.012, 0.014, 0.82, 0.92, y - 0.41, 0.84, C.woodLight, 5, { rz: Math.PI / 2 }).cyl(0.012, 0.014, 0.5, 1.32, y - 0.25, 0.59, C.woodLight, 5, { rx: Math.PI / 2 });
+    k.at(0.92, 0.03, 0.54, 0.5, () => { k.box(0.22, 0.11, 0.1, 0, 0.1, 0, '#d8cfc0', { tex: 'cloth' }).box(0.08, 0.09, 0.07, 0.14, 0.18, 0, '#cfc4b2', { tex: 'cloth' }); for (const x of [-0.08, 0.08]) for (const z of [-0.03, 0.03]) k.cyl(0.012, 0.012, 0.11, x, 0, z, '#8c7c68', 4); for (const z of [-0.02, 0.02]) k.cone(0.012, 0.07, 0.13, 0.26, z, C.woodDark, 4, { rz: 0.5 }); });
+    for (let i = 0; i < 7; i++) { const a = (i / 7) * 6.28; k.boulder(0.05, -0.62 + Math.cos(a) * 0.15, 0.04, 0.6 + Math.sin(a) * 0.15, C.stone); }
+    k.cone(0.06, 0.17, -0.62, 0.05, 0.6, '#ff9a35', 5, { slot: 'glow' }).cyl(0.09, 0.06, 0.1, -0.62, 0.22, 0.6, C.terraDark, 9, { tex: 'plain' });
+    for (const s of [-1, 1]) k.cyl(0.014, 0.016, 0.46, -0.62 + s * 0.17, 0.03, 0.6, C.woodDark, 5, { rz: s * 0.32 });
+    logs(k, -1.14, 0.56, 0.2); pot(k, -0.12, 0.72); pot(k, 0.04, 0.6, 0.8); sack(k, 0.2, 0.42, 0.9);
+    bush(k, -1.3, -0.86, 0.12, C.leaf); bush(k, 1.28, -0.8, 0.14, C.leafDark);
+  },
+  kiln(k) {
+    k.box(2.8, 0.03, 1.8, 0, 0, 0, C.earth);
+    // Two clay domes, one of them firing.
+    const oven = (x: number, z: number, s: number, lit: boolean) => k.at(x, 0.02, z, 0.25, () => {
+      k.cyl(0.46, 0.52, 0.16, 0, 0, 0, C.stone, 12, { tex: 'masonry' }).dome(0.45, 0, 0.15, 0, '#b07a55', 12, { tex: 'plaster' });
+      k.cyl(0.1, 0.14, 0.2, 0, 0.55, 0, '#9a6444', 9, { tex: 'plaster' }).cyl(0.075, 0.075, 0.012, 0, 0.75, 0, '#1d1410', 9);
+      for (let i = 0; i < 5; i++) { const a = i * 1.15 + 0.7; k.cyl(0.03, 0.03, 0.02, Math.cos(a) * 0.33, 0.44, Math.sin(a) * 0.33, '#2a1a12', 7, { rx: Math.sin(a) * 0.9, rz: -Math.cos(a) * 0.9 }); }
+      k.box(0.3, 0.26, 0.16, 0, 0, 0.46, '#8f5c3e', { tex: 'plaster' }).box(0.17, 0.18, 0.02, 0, 0.02, 0.545, lit ? '#ff8428' : '#1d1410', lit ? { slot: 'glow' } : {});
+    }, s);
+    oven(-0.78, -0.32, 1.08, true); oven(0.1, -0.5, 0.8, false);
+    // The potter's shelter: posts, a straw lean-to, the wheel and a bench of wet clay.
+    for (const x of [0.56, 1.3]) k.cyl(0.032, 0.042, 0.92, x, 0.02, -0.76, C.wood, 6).cyl(0.032, 0.042, 0.7, x, 0.02, 0.12, C.wood, 6);
+    k.box(1.02, 0.09, 1.14, 0.93, 0.8, -0.32, C.thatch, { rx: 0.25 }).box(1.05, 0.06, 0.18, 0.93, 0.95, -0.86, C.thatchDark, { rx: 0.25 });
+    for (let i = 0; i < 7; i++) k.cyl(0.02, 0.024, 0.52, 0.62 + i * 0.105, 0.02, -0.74, C.woodLight, 5);
+    k.cyl(0.05, 0.07, 0.17, 0.78, 0.02, -0.24, C.woodDark, 7).cyl(0.15, 0.15, 0.03, 0.78, 0.19, -0.24, C.woodLight, 14, { tex: 'planks' }).cyl(0.055, 0.035, 0.1, 0.78, 0.22, -0.24, '#a8755a', 9, { tex: 'plain' });
+    k.box(0.36, 0.04, 0.2, 1.14, 0.26, -0.44, C.woodLight, { tex: 'planks' }).box(0.04, 0.26, 0.16, 1.0, 0.02, -0.44, C.wood).box(0.04, 0.26, 0.16, 1.28, 0.02, -0.44, C.wood).ball(0.08, 1.08, 0.34, -0.44, '#a8755a', 1, { tex: 'plain' }).ball(0.05, 1.22, 0.33, -0.42, '#a8755a', 1, { tex: 'plain' });
+    // Finished jars drying on a rack, tall ones in the straw, fuel for the night.
+    for (const y of [0.16, 0.4]) { k.box(0.9, 0.03, 0.2, 0.22, y, 0.56, C.wood, { tex: 'planks' }); for (let i = 0; i < 5; i++) k.cyl(0.055 - (i % 2) * 0.012, 0.035, 0.11 + (i % 3) * 0.02, -0.13 + i * 0.175, y + 0.03, 0.56, i % 2 ? C.terra : '#c08a5e', 9, { tex: 'plain' }); }
+    for (const x of [-0.25, 0.69]) k.box(0.04, 0.44, 0.2, x, 0.02, 0.56, C.woodDark);
+    pot(k, 0.92, 0.5, 1.5); pot(k, 1.16, 0.64, 1.7); pot(k, 1.24, 0.36, 1.2); pot(k, 0.9, 0.78, 1.1); pot(k, 1.28, 0.82, 1);
+    logs(k, -1.12, 0.56, 0.1); logs(k, -0.72, 0.72, 0.4);
+    k.cyl(0.2, 0.24, 0.05, -1.24, 0.02, 0.12, '#8a5d44', 10, { tex: 'plain' });
+    bush(k, -1.28, -0.82, 0.12, C.leaf); bush(k, 0.32, -0.84, 0.1, C.leafDark);
+  },
   totem(k) {
     for (let i = 0; i < 7; i++) { const a = (i / 7) * 6.283; k.boulder(0.1, Math.cos(a) * 0.24, 0.03, Math.sin(a) * 0.24, C.stone); }
     const faces: [number, string][] = [[0.04, '#8d3a2c'], [0.38, '#8c6a45'], [0.72, '#33596a']];

@@ -41,6 +41,7 @@ export function settleBattle(game: Game, moves: string[] | null): boolean {
   for (const u of UNIT_IDS) state.army[u] = Math.max(0, state.army[u] - lost[u]);
   state.battle = null;
   const outcome = fight.winner === 'player' ? 'won' : fight.winner ? 'lost' : 'retreat';
+  if (outcome === 'won') state.stats.won++;
   const reward = outcome === 'won' ? game.campaign.conquer(province) : null;
   game.bus.emit('resources');
   game.bus.emit('battle', { province: b.province, outcome, lost, reward, unattended: !moves });

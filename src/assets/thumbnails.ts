@@ -4,6 +4,7 @@ import { buildingModel } from './buildings';
 import { modelToGroup } from './materials';
 import { MeshKit, type Model } from './MeshKit';
 import { shipModel } from './ships';
+import { treasureModel } from './treasures';
 import { unitModel } from './units';
 
 const SIZE = 192;
@@ -67,6 +68,8 @@ export function buildingThumb(id: string, era: Era, theme = 'classic', level = 3
 export function unitThumb(id: UnitId, side: 'player' | 'enemy' = 'player'): string {
   return snap(`unit:${id}:${side}`, () => modelToGroup(unitModel(id, side)), new THREE.Vector3(1, 0.5, 0.75).normalize());
 }
+
+export const treasureThumb = (id: string): string => snap(`treasure:${id}`, () => modelToGroup(treasureModel(id)), ISO);
 
 /** A ship of the age, under sail or in port. */
 export const shipThumb = (era: Era, sailing: boolean): string => snap(`ship:${era}:${sailing}`, () => modelToGroup(shipModel(era, sailing)), ISO);

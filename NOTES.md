@@ -1,7 +1,7 @@
 # Design notes and assumptions
 
 ## Layout of the code
-- `src/game/` rules (no DOM or WebGL in `Game`, `CityGrid`, `RoadGraph`, `BuildingManager`, `ResourceManager`, `EraManager`, `TechTree`, `CampaignMap`, `HexBattleEngine`, `QuestManager`, `Guide`) plus the 3D runtime (`Engine`, `IsoCamera`, `CityView`, `BattleView`, `Particles`, input).
+- `src/game/` rules (no DOM or WebGL in `Game`, `CityGrid`, `RoadGraph`, `BuildingManager`, `ResourceManager`, `EraManager`, `TechTree`, `CampaignMap`, `HexBattleEngine`, `QuestManager`, `Orders`, `Chronicle`, `Guide`) plus the 3D runtime (`Engine`, `IsoCamera`, `CityView`, `BattleView`, `Particles`, input).
 - All balance numbers live in `src/game/data.ts`.
 - `src/assets/` builds every mesh and texture in code. Menu pictures are renders of the same models.
 - Rules publish events on `EventBus`; views and UI subscribe.
@@ -25,33 +25,60 @@
 - **Roads:** a building must touch a road that leads to the Town Hall. Touching the hall itself does not count. 1x1 decorations and the Golden Garden need no road. Cutting a road pauses production and keeps its progress.
 - **Happiness** = culture points / total population. Reaching 120% gives +20% gold and supplies. Low happiness has no penalty.
 - **Roads and turning:** dragging with the remove tool takes up roads. Any building can be turned while it is placed or moved. One with unequal sides then swaps width and depth.
-- **Four ages:** Stone, Bronze, Iron and Renaissance. The Renaissance (save version 4) brings merchant houses, windmills, the Star Fort, the Playhouse and Musketeers, with provinces on a third map, the New World. A player who never stops needs about an hour and a half to reach it, and World's End takes over two hours.
-- **Research points** regenerate one per minute up to 10. Points from quests and battles may exceed 10.
+- **Four ages:** Stone, Bronze, Iron and Renaissance. The Renaissance (save version 4) brings merchant houses, windmills, the Star Fort, the Playhouse and Musketeers, with provinces on a third map, the New World. How long each age lasts is under “How long the game lasts”.
+- **Research points** regenerate one every 1, 5, 10 or 12 minutes, depending on the age, up to 10. Points from quests, orders, prizes and battles may exceed 10. They set the pace of the ages, because gold can be hurried and points cannot.
 - **Land:** the 20x20 valley is 25 plots of 4x4, nine unlocked at the start. Expansions need to border the city and cost a free token, gold and supplies (rising), or 60 diamonds.
 - **Unit counters** form a cycle: Clubmen > Archers > Spearmen > Heavy Infantry > Clubmen. Musketeers stand outside it: nothing counters them, but shots do less harm to units in a forest. Lost units are gone, survivors heal. A battle past 40 rounds goes to the defender.
 - **After the continent:** six harder provinces across the sea open once High Citadel falls. Taking Crown Isle opens the Raider Isles, which are never conquered: raiders come back with one of three armies, growing for the first twelve wins.
-- **Quests** run from the first harvest to 25 voyages, 54 in all. The first 12 introduce the game. Then royal decrees repeat without end: harvest, train, beat the raiders. Quests that ask for something the city already has can be claimed at once; decrees always count from when they start.
+- **Quests** run from the first harvest to 20 treasures, 68 in all. The first 20 introduce the game and fill the Stone Age. Then royal decrees repeat without end: harvest, train, beat the raiders. Quests that ask for something the city already has can be claimed at once; decrees always count from when they start.
 - **The harbour** opens with the Bronze Age and grows once per age, to three berths with a ship each. The price of a voyage is paid at departure and the cargo is agreed then, so entering a new age meanwhile changes nothing. Cargo grows with the age (1, 4 and 12 times), research points do not. Short trips earn more by the hour and long ones suit a night away. Overnight one ship adds about a seventh to what a Bronze Age city of six villas sets aside; in the Renaissance three ships on the longest route bring about as much as ten Merchant Houses. Nothing is random or lost at sea, and voyages cannot be hurried with diamonds. "Collect all" unloads ships too, at no extra price.
 - **The suggested army** favours the strongest units and weighs counters against the share of defenders they work on.
 - **Fonts** are system fonts, in keeping with zero external assets.
 - **Starting diamonds:** 60, so the diamond features can be tried without the store.
-- **Great Wonders** are the long-term use for gold. There are five: the Sun Obelisk (gold, supplies and happiness), the Great Library (research speed and storage), the Grand Arena (attack), the Great Lighthouse (rounds stored while away) and the Grand Cathedral (extra workers who need no homes). The cathedral needs Architecture, a Renaissance technology. The library, the arena and the lighthouse need the plans held by Cedar Pass, High Citadel and Gull Harbour. Each has ten levels. Levels 2 to 5 take minutes; 6 to 10 take between 30 minutes and 12 hours, cost steeply more and also need 10 research points. In a simulation of a player who visits three times a day for 12 minutes, the first four reached level 10 after about 12 days. This was measured before the Renaissance was added.
+- **Great Wonders** are the long-term use for gold. There are five: the Sun Obelisk (gold, supplies and happiness), the Great Library (research speed and storage), the Grand Arena (attack), the Great Lighthouse (rounds stored while away) and the Grand Cathedral (extra workers who need no homes). The cathedral needs Architecture, a Renaissance technology. The library, the arena and the lighthouse need the plans held by Cedar Pass, High Citadel and Gull Harbour. Each has ten levels. Levels 2 to 5 take between 15 minutes and 3 hours; 6 to 10 take between 5 and 24 hours, cost steeply more and also need 10 research points, which is what the store holds at least. Never ask for more than that, or a city without a library could not pay.
 - **Upgrading in place:** homes, forges and decorations can become the best later version that fits the same ground and has been learnt. The price is the new building's price less half of the old one's, so it is never cheaper or dearer than selling and building again. The old building keeps working until the new one is ready. Its new workers are needed from the start.
 - **While something is being raised** it cannot be sold. It can be moved, and diamonds finish it at the usual rate.
 - **Daily gift:** one a day, seven steps, then the week begins again. A missed day starts it over. Days change at midnight UTC, and the first gift is ready the day after the city is founded. Amounts grow with the age.
 - **Invitations:** a new player who starts from a friend's link gets 25 diamonds at once. The friend gets 25 when that player reaches the Bronze Age, for at most ten players. Waiting for the Bronze Age makes it slow work to farm with throwaway guests.
 - Registering moves the guest city into the new account. Signing in keeps the guest city for when the player signs out.
 
+## How long the game lasts
+
+Until version 6 of the saved city, a player who followed the quests was in the Bronze Age after two minutes, in the Iron Age after 27, and had researched everything on the fourth day. Now, in a simulation that plays by the quests:
+
+| | Bronze Age | Iron Age | Renaissance |
+| --- | --- | --- | --- |
+| Three visits a day of 12 minutes | first visit, 14 minutes | day 3 | day 9 |
+| One visit a day | first visit, 14 minutes | day 5 | day 19 |
+| Never stops | 14 minutes | 6 hours | after more than 12 hours |
+
+After two months of daily visits all technologies are known and 20 to 24 treasures found, but the wonders stand at levels 5 to 7 of 10 and most chapters of the chronicle have a step or two to go.
+
+- **Prices, building times and rewards** grow by about ten times from one age to the next, and what homes and workshops bring grows with them. A home of a new age is always worth more than two of the old one.
+- **The Stone Age** has a Longhouse, a Pottery Kiln, two more technologies and eight more quests, so that it is an age and not a corridor.
+- **Old cities** (`upgradeState`) keep everything. Their savings are multiplied by 4, 8 or 13, as prices were, and they find the quest they were at. They receive the treasures of the sectors and raiders they had already beaten.
+
+## The town square
+
+Opens with the Bronze Age (`Orders`, `Chronicle`, `festivals.ts`, `treasures.ts`, `src/ui/SquareModal.ts`). Everything in it is worked out from the date and the city, so the browser and the server agree without storing a schedule. It needs no database migration, because all of it lives in the saved city.
+
+- **Orders:** three a day, drawn for the day out of those the city can carry out, and counted from midnight UTC. Each pays gold, supplies and a research point.
+- **Festivals** last from Monday to Sunday (UTC) and take turns, six in all. Each has a small advantage for everyone, a deed of the week in three steps, and five prizes for points. Three orders on five days and one step of the deed reach the fourth prize. **Prizes nobody collected are kept,** so a missed Sunday costs nothing.
+- **Treasures:** 24 on six shelves. They come from festivals, 100 hours at sea, every tenth win over the raiders and four sectors. Nothing is found twice, and none can be bought: random contents for money would be a loot box. A full shelf helps the city for good. Once all are found, a find is worth 10 diamonds.
+- **Chronicle:** 14 goals of five steps each. The first steps come in the first days and the last after months. Together they pay 1,330 diamonds.
+- **Dots** on the button show what can be collected. There are no countdowns that threaten a loss, and nothing in the square costs diamonds.
+- A new order needs an entry in `ORDERS` with a running total from `stats`, a new festival one in `FESTIVALS`. Adding a festival changes which one comes in which week.
+
 ## Showing new players around
 
-- **The guide** (`src/game/Guide.ts`) works out the next tap during the first 12 quests; `src/ui/Pointer.ts` rings it and says why. It looks at the city and the open panels afresh every time and keeps no script, so players can wander off, spend their gold on something else or build where no road leads. It never blocks a tap.
+- **The guide** (`src/game/Guide.ts`) works out the next tap during the first 20 quests; `src/ui/Pointer.ts` rings it and says why. It looks at the city and the open panels afresh every time and keeps no script, so players can wander off, spend their gold on something else or build where no road leads. It never blocks a tap.
 - It covers what a quest needs but does not mention: gold and supplies that run out, missing technologies, roads that lead nowhere, a panel in the way. In the first battle it points at the move the built-in tactics would make.
 - A new city opens with a short welcome that offers to show the player around or leave them alone. "Hide tips" in the quest panel does the same later. The browser remembers the choice; it is not part of the city.
 - Guests are reminded once, on reaching the Bronze Age, that their city lives only in this browser, with a button to create an account.
 - The pictures in the welcome are drawn one at a time after the city appears, so they do not hold up the first view.
 - When a starter quest is done, its panel says in one sentence what the player has learned.
-- The first quest is now collecting gold, because it shows a reward after one tap. "Claim new land" follows the Bronze Age, as nothing explained the signposts before. The last starter quest finishes a job with diamonds, so players know what they are for. Saved cities are moved to the matching quest when they load (save version 3).
-- At one tap a second the way through all 12 quests takes about a minute and a half, of which half a minute goes by while Clubmen train. People who read will need longer.
+- The first quest is collecting gold, because it shows a reward after one tap. After the first battle, players finish a job with diamonds, so they know what those are for. Whatever they build away from the road gets one before the guide goes on, or it would stand idle.
+- At one tap a second the first ten quests take two minutes and all 20 about a quarter of an hour. Only the last three have waits longer than two minutes. A test keeps it between 10 and 25 minutes. People who read will need longer.
 
 ## Server
 - `worker/` is the API, `migrations/` the D1 schema. Both sides run the same rules from `src/game/`.
@@ -112,7 +139,7 @@ In the Cloudflare dashboard, open the Worker `age-empires`, then Settings > Vari
 
 Then sign in with that account, buy a pack with the card `4242 4242 4242 4242`, spend a few diamonds, withdraw from it in the shop, and check the refund in Stripe and the email. If the refund is missing, the Worker’s logs show what Stripe answered, including a permission the key lacks.
 
-To sell for real, add the same webhook in live mode and replace the first two secrets with the live ones. Keep `SHOP_TESTERS` for one real purchase of your own, then delete it: the store is then open to everyone. Deleting `STRIPE_SECRET_KEY` closes it again. While `EMAIL_FROM` is empty the store stays closed too, because a withdrawal could not be confirmed.
+To sell for real, add the same webhook in live mode and replace the first two secrets with the live ones. Delete `SHOP_TESTERS` to open the store to everyone. Stripe does not allow trying it out with your own card in live mode, so the first real sale is the first real test. Deleting `STRIPE_SECRET_KEY` closes it again. While `EMAIL_FROM` is empty the store stays closed too, because a withdrawal could not be confirmed.
 
 - **Managed Payments** means that Stripe sells in its own name and handles VAT and sales tax. A sandbox accepted the request that `openCheckout` sends, on 28 December 2026. It refuses a `custom_text`, so what the buyer has to know is in the product description. With `CHECKOUT` set to plain `stripe` the tax is yours to register, collect and pay.
 - **Prices** are in euros and include tax (`src/services/packs.ts`), so players pay what the shop shows, as EU law asks. In dollars Stripe adds the tax on top, and also charges for changing the money into euros. Buyers elsewhere can still see their own currency on Stripe’s page.
@@ -138,7 +165,7 @@ EU law gives buyers 14 days to withdraw, and online shops have to offer it as a 
 - Pixel ratio is capped at 2. If frames stay above 24 ms, `Engine` lowers the drawing resolution in steps, and undoes a step that did not help.
 
 ## Tests
-`npm test` builds the game and then runs `tests/`: the rules on their own, a newcomer who only does what the guide says, also after 60 random starts, and the real Worker against an empty local database with a stand-in for Stripe. GitHub runs it for pull requests and for `main`.
+`npm test` builds the game and then runs `tests/`: the rules on their own, a newcomer who only does what the guide says, also after 60 random starts, the town square over weeks and months, and the real Worker against an empty local database with a stand-in for Stripe. GitHub runs it for pull requests and for `main`.
 
 ## Deploying to Cloudflare
 - The game was called Age Empires until 26 December 2026. The Worker, both databases, the package and the `integration_identifier` for Stripe keep the old name, because the live site and its saved cities hang on them.

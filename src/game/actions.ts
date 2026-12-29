@@ -21,6 +21,11 @@ export type Action =
   | { t: 'sail'; route: string }
   | { t: 'unload' }
   | { t: 'claim' }
+  /** Hands in one of the orders of the day, or takes one of the festival's prizes. */
+  | { t: 'order' | 'prize'; n: number }
+  /** Takes the prizes left over from earlier weeks. */
+  | { t: 'owed' }
+  | { t: 'chapter'; id: string }
   | { t: 'daily' }
   | { t: 'harvest' }
   /** Only records that the player was here, so idle time is not reported as time away. */
@@ -47,6 +52,10 @@ export function applyAction(game: Game, a: Action): boolean {
     case 'sail': return game.harbour.sail(a.route);
     case 'unload': return game.harbour.unload();
     case 'claim': return game.quests.claim();
+    case 'order': return game.orders.claim(a.n);
+    case 'prize': return game.orders.takePrize(a.n);
+    case 'owed': return game.orders.takeOwed();
+    case 'chapter': return game.chronicle.claim(a.id);
     case 'daily': return game.daily.claim();
     case 'harvest': return game.collectAll();
     case 'seen': return true;

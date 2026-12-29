@@ -1,4 +1,5 @@
 import type { Action, TimedAction } from '../src/game/actions';
+import { CHAPTERS } from '../src/game/Chronicle';
 import { armyOf, BUILDINGS, ROUTES, THEMES, UNIT_IDS } from '../src/game/data';
 import type { Army, UnitId } from '../src/game/types';
 
@@ -27,7 +28,9 @@ function parseAction(raw: unknown): Action | null {
       if (a.moves === null) return { t: 'battle', moves: null };
       return Array.isArray(a.moves) && a.moves.length <= MAX_MOVES && a.moves.every((m) => typeof m === 'string' && MOVE.test(m)) ? { t: 'battle', moves: a.moves as string[] } : null;
     case 'sail': return ROUTES.some((r) => r.id === a.route) ? { t: 'sail', route: a.route as string } : null;
-    case 'quay': case 'unload': case 'claim': case 'daily': case 'harvest': case 'seen': return { t: a.t };
+    case 'order': case 'prize': return int(a.n) ? { t: a.t, n: a.n } : null;
+    case 'chapter': return CHAPTERS.some((c) => c.id === a.id) ? { t: 'chapter', id: a.id as string } : null;
+    case 'quay': case 'owed': case 'unload': case 'claim': case 'daily': case 'harvest': case 'seen': return { t: a.t };
     default: return null;
   }
 }

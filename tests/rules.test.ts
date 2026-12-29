@@ -1,7 +1,7 @@
 import { beforeEach, describe, expect, it } from 'vitest';
 import { digest, type Action } from '../src/game/actions';
 import { clock } from '../src/game/clock';
-import { BUILDING_LIST, BUILDINGS, DAILY_GIFTS, ERAS, HARBOUR, PROVINCES, QUESTS, raiders, ROUTES, TECHS, UNIT_IDS, UNITS, WONDER, wonderStep } from '../src/game/data';
+import { BUILDING_LIST, BUILDINGS, DAILY_GIFTS, ERAS, HAPPY_THRESHOLD, HARBOUR, PROVINCES, QUESTS, raiders, ROUTES, RP_REGEN_MS, TECHS, UNIT_IDS, UNITS, WONDER, wonderStep } from '../src/game/data';
 import { Game } from '../src/game/Game';
 import { createNewState, upgradeState } from '../src/game/GameState';
 import { cityScore } from '../src/game/score';
@@ -93,7 +93,10 @@ describe('upgrading in place', () => {
     expect(g.resources.population().total).toBe(people);
     expect(g.roads.isConnected(hut)).toBe(true);
     expect(hut.anchor).toBe(START);
-    clock.at(START + MINUTE, () => g.tick(START + MINUTE));
+    const { ms } = { ms: BUILDINGS.townhouse.buildMs };
+    clock.at(START + ms - 1, () => g.tick(START + ms - 1));
+    expect(g.resources.population().total).toBe(people);
+    clock.at(START + ms, () => g.tick(START + ms));
     expect(g.resources.population().total).toBe(people - 14 + 55);
   });
 
@@ -182,7 +185,9 @@ describe('great wonders', () => {
     g.dispatch({ t: 'upgrade', id: b.id }, START);
     expect(g.dispatch({ t: 'finish', id: b.id }, START)).toBe(true);
     expect(b).toMatchObject({ level: 5, raising: null });
-    expect(s.diamonds).toBe(5000 - 20);
+    // Three hours: twenty for the first ten minutes, then one for five minutes, and one for fifteen after two hours.
+    expect(wonderStep('library', 5).ms).toBe(180 * MINUTE);
+    expect(s.diamonds).toBe(5000 - (20 + 22 + 4));
     expect(s.stats.hurried).toBe(1);
   });
 
@@ -194,10 +199,11 @@ describe('great wonders', () => {
     expect(g.resources.bankedCycles()).toBe(before.banked + 12);
     expect(g.resources.rpCap()).toBe(before.cap + 10);
     Object.assign(s, { rp: 0, rpAnchor: START });
-    clock.at(START + 30_000, () => g.tick(START + 30_000));
+    const half = RP_REGEN_MS[3] / 2;
+    clock.at(START + half, () => g.tick(START + half));
     expect(s.rp, 'twice as fast').toBe(1);
     // Without a road they are only a sight.
-    for (const r of s.buildings.filter((b) => b.def === 'road')) g.dispatch({ t: 'sell', id: r.id }, START + 30_000);
+    for (const r of s.buildings.filter((b) => b.def === 'road')) g.dispatch({ t: 'sell', id: r.id }, START + half);
     expect(g.resources.attackBonus()).toBeCloseTo(before.attack);
   });
 
@@ -226,8 +232,8 @@ describe('time', () => {
     const homes = [put('villa', 4, 1), put('hut', 6, 1)], library = put('library', 8, 1, { level: 2 }), light = put('lighthouse', 11, 1);
     for (const b of [...homes, library, light]) expect(g.dispatch({ t: 'upgrade', id: b.id }, START)).toBe(true);
     Object.assign(s, { rp: 0, rpAnchor: START });
-    const other = structuredClone(s), end = START + 9 * MINUTE + 777;
-    for (let t = START; t < end; t += 250) clock.at(t, () => g.tick(t));
+    const other = structuredClone(s), end = START + 200 * MINUTE + 777;
+    for (let t = START; t < end; t += 5000) clock.at(t, () => g.tick(t));
     clock.at(end, () => g.tick(end));
     const back = at(other, end);
     expect(digest(other)).toBe(digest(s));
@@ -401,7 +407,7 @@ describe('saved cities', () => {
     expect(old(5).harbour).toEqual({ level: 0, startedAt: 0, finishAt: null, ships: [] });
     const titles = { 16: 'Take the Copper Coast', 31: 'Light the Great Lighthouse', 41: 'Land on the Compass Isles', 48: 'Raise 35 levels of wonders' };
     for (const [n, title] of Object.entries(titles)) expect(QUESTS[old(Number(n)).quest].title).toBe(title);
-    expect(QUESTS[old(17).quest - 1].title).toBe('Send a ship to sea');
+    expect(QUESTS[old(17).quest].title, 'the one after the harbour quests').toBe(`Reach ${HAPPY_THRESHOLD}% happiness`);
     expect(QUESTS[old(75).quest].title, 'decrees wait for the last quest').toBe('Send 25 ships to sea');
   });
 

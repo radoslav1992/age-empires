@@ -125,15 +125,19 @@ const at = (stat: string, change: Partial<GameState> = {}) => Object.assign(crea
 const warfare = { warfare: { rp: 3, done: true } };
 
 describe('the guide', () => {
-  it('leads a new player from the first coin to new land in the Bronze Age', () => {
+  it('leads a new player from the first coin through a whole Stone Age', () => {
     const p = new Newcomer();
     const times: number[] = [];
-    for (let q = 1; q <= FIRST_STEPS; q++) { p.until(() => p.game.state.quest === q); times.push((p.t - START) / 1000); }
-    expect(p.game.state).toMatchObject({ era: 1, conquered: ['reed'] });
-    expect(p.game.state.plots.length).toBe(10);
+    for (let q = 1; q <= FIRST_STEPS; q++) { p.until(() => p.game.state.quest === q, 1500); times.push((p.t - START) / 60_000); }
+    expect(p.game.state).toMatchObject({ era: 1, conquered: ['reed', 'flint'] });
+    expect(p.game.state.plots.length).toBeGreaterThan(9);
     expect(p.look(), 'then keeps quiet').toBeNull();
-    // At one tap a second. Nobody should have to wait for gold or research points on the way.
-    expect(times.at(-1)).toBeLessThan(120);
+    // At one tap a second. The first steps follow each other quickly, and the age is worth a first visit.
+    expect(times[quest('conquered')]).toBeLessThan(3);
+    expect(times.at(-1)).toBeGreaterThan(10);
+    expect(times.at(-1)).toBeLessThan(25);
+    const waits = times.map((t, i) => t - (times[i - 1] ?? 0));
+    expect(Math.max(...waits.slice(0, -1)), `minutes per quest: ${waits.map((w) => w.toFixed(1)).join(' ')}`).toBeLessThan(4);
   });
 
   it('helps out when the gold is gone', () => {
@@ -171,7 +175,7 @@ describe('the guide', () => {
   it('copes with points spent on something else', () => {
     const p = new Newcomer(at('trained', { techs: { circles: { rp: 3, done: true } }, rp: 0 }));
     p.until(() => p.game.state.quest > quest('trained'));
-    expect(p.said.some((x) => x.startsWith('You are out of research points'))).toBe(true);
+    expect(p.said.some((x) => x.startsWith('Research points arrive'))).toBe(true);
   });
 
   it('shows what diamonds are for', () => {
@@ -229,14 +233,24 @@ describe('cities from before the guide', () => {
     expect(QUESTS[old(0)].stat).toBe('huts');
     expect(QUESTS[old(1)].stat).toBe('roads');
     expect(QUESTS[old(2)].stat).toBe('workshops');
-    expect(QUESTS[old(9)].stat).toBe('bronze');
+    expect(QUESTS[old(9)].stat, 'the Stone Age has more to do now').toBe('hurried');
     expect(QUESTS[old(10)]).toMatchObject({ stat: 'built', of: 'villa' });
     expect(QUESTS[old(30)]).toMatchObject({ stat: 'province', of: 'crown' });
     expect(QUESTS[old(31)].stat, 'decrees wait until the wonders are up').toBe('wonders');
     expect(upgradeState({ ...createNewState(START), quest: 5 }).quest, 'only once').toBe(5);
     expect(upgradeState({ ...createNewState(START), quest: 30 }).quest, 'only once').toBe(30);
+    // Version 5 had reached the Bronze Age by the tenth quest.
+    const fifth = (n: number, era: 0 | 1 | 2 | 3 = 1) => QUESTS[upgradeState({ ...createNewState(START), version: 5, quest: n, era }).quest];
+    expect(fifth(8, 0).stat).toBe('conquered');
+    expect(fifth(9, 0).stat).toBe('hurried');
+    expect(fifth(11)).toMatchObject({ stat: 'built', of: 'villa' });
+    expect(fifth(23)).toMatchObject({ stat: 'tech', of: 'iron' });
+    expect(fifth(40, 2)).toMatchObject({ stat: 'tech', of: 'printing' });
+    expect(fifth(52, 3)).toMatchObject({ stat: 'wonders' });
+    expect(fifth(54, 3), 'the decrees wait for the new last quests').toMatchObject({ stat: 'orders', target: 100 });
+    expect(fifth(80, 3), 'however many are done').toMatchObject({ stat: 'orders', target: 100 });
     const second = (n: number) => upgradeState({ ...createNewState(START), version: 2, quest: n }).quest;
-    expect(QUESTS[second(10)].stat).toBe('land');
+    expect(QUESTS[second(10)], 'land is claimed before the Bronze Age now').toMatchObject({ stat: 'built', of: 'villa' });
     expect(QUESTS[second(11)]).toMatchObject({ stat: 'built', of: 'villa' });
     expect(QUESTS[second(20)]).toMatchObject({ stat: 'tech', of: 'iron' });
     expect(QUESTS[second(21)]).toMatchObject({ stat: 'built', of: 'townhouse' });

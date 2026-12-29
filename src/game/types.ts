@@ -94,14 +94,19 @@ export interface ProvinceDef {
   negotiate: Cost;
   reward: Reward;
   requires: string[];
+  /** Whoever takes it finds a treasure there. */
+  treasure?: boolean;
 }
 
 export type StatKey =
   | 'huts' | 'roads' | 'collected' | 'workshops' | 'productions'
-  | 'culture' | 'techs' | 'trained' | 'conquered' | 'bronze' | 'raids' | 'hurried' | 'voyages';
+  | 'culture' | 'techs' | 'trained' | 'conquered' | 'bronze' | 'raids' | 'hurried' | 'voyages'
+  /** Gold and supplies brought in, research points spent, buildings begun or upgraded, battles won. */
+  | 'gold' | 'goods' | 'points' | 'works' | 'won'
+  | 'orders' | 'festivals' | 'gifts';
 
 /** A running total from `stats`, or something the city has right now. `of` names what is counted. */
-export type QuestGoal = StatKey | 'built' | 'army' | 'tech' | 'province' | 'wonder' | 'wonders' | 'population' | 'happiness' | 'land' | 'harbour';
+export type QuestGoal = StatKey | 'built' | 'army' | 'tech' | 'province' | 'wonder' | 'wonders' | 'population' | 'happiness' | 'land' | 'harbour' | 'treasures';
 
 export interface QuestDef {
   title: string;
@@ -111,7 +116,7 @@ export interface QuestDef {
   target: number;
   reward: Reward;
   /** The button that leads there. */
-  help?: 'build' | 'research' | 'map' | 'harbour';
+  help?: 'build' | 'research' | 'map' | 'harbour' | 'square';
   /** Shown with the reward: what the player has just learned. */
   lesson?: string;
   /** Counts from the moment the quest starts. */
@@ -123,6 +128,14 @@ export interface Voyage { route: string; startedAt: number; finishAt: number; ca
 
 /** `ships` has one entry for every level: null while that ship lies in port. `finishAt` is set while the next level is being built. */
 export interface HarbourState { level: number; startedAt: number; finishAt: number | null; ships: (Voyage | null)[] }
+
+export type OrderKind = 'harvest' | 'gold' | 'goods' | 'train' | 'sail' | 'study' | 'works' | 'raid';
+
+/** One of the orders of the day. `from` is the running total it is counted from. */
+export interface Order { kind: OrderKind; target: number; from: number; done: boolean }
+
+/** The town square. `week` is 0 until the Bronze Age. `done`, `from`, `era` and `taken` belong to the festival of that week, and `owed` are prizes nobody picked up in time. */
+export interface OrdersState { day: number; week: number; era: Era; list: Order[]; done: number; from: number; taken: number[]; owed: number[] }
 
 /** A battle in progress. The server picks the seed, so the result can be replayed there. */
 export interface BattleRecord { province: string; army: Army; seed: number; bonus: number }
@@ -152,5 +165,12 @@ export interface GameState {
   /** The day the last daily gift was collected, and how many days in a row that makes. */
   daily: { day: number; streak: number };
   harbour: HarbourState;
+  orders: OrdersState;
+  /** In the order they were found. */
+  treasures: string[];
+  /** Minutes at sea since the sailors last brought up a treasure. */
+  seaMinutes: number;
+  /** For every chapter of the chronicle, how many steps have been paid for. */
+  chronicle: Record<string, number>;
   lastSeen: number;
 }

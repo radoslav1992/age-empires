@@ -1,6 +1,8 @@
 import { BUILDINGS, ERAS, HAPPY_BONUS, HAPPY_THRESHOLD, MAX_BANKED_CYCLES, RP_CAP, RP_REGEN_MS, TECHS, WONDER } from './data';
 import type { EventBus } from './EventBus';
+import { festivalNow } from './festivals';
 import type { RoadGraph } from './RoadGraph';
+import { findTreasure, shelfBonus, SPARE } from './treasures';
 import type { Cost, GameState, Reward } from './types';
 
 export class ResourceManager {
@@ -20,6 +22,7 @@ export class ResourceManager {
     this.state.supplies -= cost.supplies ?? 0;
     this.state.diamonds -= cost.diamonds ?? 0;
     this.state.rp -= cost.rp ?? 0;
+    this.state.stats.points += cost.rp ?? 0;
     this.bus.emit('resources');
     return true;
   }
@@ -43,6 +46,14 @@ export class ResourceManager {
     this.bus.emit('resources');
   }
 
+  /** A find for the town's collection, or a few diamonds for one that is already there. */
+  treasure(): void {
+    const id = findTreasure(this.state);
+    if (!id) this.grant(SPARE);
+    this.bus.emit('treasure', id);
+    this.bus.emit('resources');
+  }
+
   /** Passive regeneration stops at the cap; earned points may exceed it. */
   regenerate(now: number): void {
     const s = this.state;
@@ -59,8 +70,8 @@ export class ResourceManager {
     return this.state.rp >= this.rpCap() ? null : Math.max(0, this.rpMs() - (now - this.state.rpAnchor));
   }
 
-  rpCap(): number { return RP_CAP + this.wonderLevel('library') * WONDER.library.points; }
-  private rpMs(): number { return Math.round(RP_REGEN_MS / (1 + this.wonderLevel('library') * WONDER.library.speed)); }
+  rpCap(): number { return RP_CAP + this.wonderLevel('library') * WONDER.library.points + shelfBonus(this.state, 'store'); }
+  private rpMs(): number { return Math.round(RP_REGEN_MS[this.state.era] / (1 + this.wonderLevel('library') * WONDER.library.speed)); }
 
   /** `workers` are the residents (`total`) and the travellers the cathedral brings. */
   population(): { total: number; workers: number; free: number } {
@@ -102,7 +113,7 @@ export class ResourceManager {
   }
 
   attackBonus(): number {
-    return this.techBonus('attack') + this.wonderLevel('arena') * WONDER.arena.attack;
+    return this.techBonus('attack') + this.wonderLevel('arena') * WONDER.arena.attack + shelfBonus(this.state, 'attack') + (festivalNow(this.state)?.attack ?? 0);
   }
 
   /** Finished cycles a building can bank before it waits for a harvest. */
@@ -111,6 +122,6 @@ export class ResourceManager {
   }
 
   multiplier(kind: 'coins' | 'supplies'): number {
-    return 1 + (this.isEnthusiastic() ? HAPPY_BONUS : 0) + this.wonderLevel('obelisk') * WONDER.obelisk.income + this.techBonus(kind);
+    return 1 + (this.isEnthusiastic() ? HAPPY_BONUS : 0) + this.wonderLevel('obelisk') * WONDER.obelisk.income + this.techBonus(kind) + shelfBonus(this.state, kind) + (festivalNow(this.state)?.[kind] ?? 0);
   }
 }

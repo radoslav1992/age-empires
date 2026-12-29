@@ -2,6 +2,7 @@ import { applyAction, type Action } from './actions';
 import { clock } from './clock';
 import { BuildingManager, type Yield } from './BuildingManager';
 import { CampaignMap } from './CampaignMap';
+import { Chronicle } from './Chronicle';
 import { CityGrid } from './CityGrid';
 import { COLLECT_ALL_COST, PREMIUM_PLOT_COST, THEMES } from './data';
 import { DailyGift } from './DailyGift';
@@ -9,6 +10,7 @@ import { EraManager } from './EraManager';
 import { EventBus } from './EventBus';
 import { plotKey } from './GameState';
 import { Harbour } from './Harbour';
+import { Orders, rollOrders } from './Orders';
 import { QuestManager } from './QuestManager';
 import { ResourceManager } from './ResourceManager';
 import { RoadGraph } from './RoadGraph';
@@ -31,6 +33,8 @@ export class Game {
   readonly quests: QuestManager;
   readonly daily: DailyGift;
   readonly harbour: Harbour;
+  readonly orders: Orders;
+  readonly chronicle: Chronicle;
   readonly offline: OfflineReport | null;
 
   constructor(readonly state: GameState) {
@@ -44,17 +48,31 @@ export class Game {
     this.quests = new QuestManager(state, this.bus, this.resources);
     this.daily = new DailyGift(state, this.bus, this.resources);
     this.harbour = new Harbour(state, this.bus, this.resources);
+    this.orders = new Orders(state, this.bus, this.resources);
+    this.chronicle = new Chronicle(state, this.bus, this.resources);
     this.offline = this.catchUp();
   }
 
   tick(now = clock.now()): void {
     this.advance(Math.max(now, this.state.lastSeen));
     this.quests.check();
+    this.orders.check();
     this.bus.emit('tick', now);
   }
 
   /** Brings timers up to `now`. One long step gives the same city as many short ones. */
   private advance(now: number): void {
+    // New orders count from what the city had at midnight, whenever it is looked at next.
+    const midnight = this.orders.due(now);
+    if (midnight !== null) {
+      this.pass(Math.max(midnight, this.state.lastSeen));
+      rollOrders(this.state, midnight);
+      this.bus.emit('resources');
+    }
+    this.pass(now);
+  }
+
+  private pass(now: number): void {
     // The Great Library changes how fast points arrive, so they are counted up to the moment it was done.
     for (let t = this.buildings.nextWonder(now); t !== null; t = this.buildings.nextWonder(now)) {
       t = Math.max(t, this.state.lastSeen);
@@ -159,7 +177,7 @@ export class Game {
 
   expansionCost(): Cost {
     const n = this.state.coinExpansions + 1;
-    return { coins: 400 * n * n, supplies: 200 * n * n };
+    return { coins: 500 * n ** 3, supplies: 250 * n ** 3 };
   }
 
   /** Unlock a 4x4 plot with a free expansion, gold and supplies, or diamonds. */

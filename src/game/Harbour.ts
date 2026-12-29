@@ -1,7 +1,9 @@
 import { clock } from './clock';
 import { HARBOUR, ROUTES, SEA_SCALE, type RouteDef } from './data';
 import type { EventBus } from './EventBus';
+import { festivalNow } from './festivals';
 import type { ResourceManager } from './ResourceManager';
+import { SEA_MINUTES, shelfSailing } from './treasures';
 import type { Cost, GameState, Voyage } from './types';
 
 /** The quay by the river mouth. Every level adds a berth with a ship, and ships earn while the player is away. */
@@ -43,6 +45,9 @@ export class Harbour {
     return { cost: scale(r.cost), cargo: scale(r.cargo) };
   }
 
+  /** How long the way out and back takes, with the wind of the week. */
+  sailMs(r: RouteDef): number { return Math.round(r.ms * (festivalNow(this.state)?.sailing ?? 1) * shelfSailing(this.state)); }
+
   /** Ships in port with nothing to do. */
   idle(): number { return this.state.harbour.ships.filter((v) => !v).length; }
 
@@ -59,7 +64,7 @@ export class Harbour {
     const { cost, cargo } = this.terms(r);
     if (!this.resources.spend(cost)) return false;
     const now = clock.now();
-    ships[berth] = { route: r.id, startedAt: now, finishAt: now + r.ms, cargo };
+    ships[berth] = { route: r.id, startedAt: now, finishAt: now + this.sailMs(r), cargo };
     this.state.stats.voyages++;
     this.bus.emit('harbour');
     return true;
@@ -69,15 +74,24 @@ export class Harbour {
   unload(): boolean {
     const now = clock.now(), { ships } = this.state.harbour;
     const landed: { berth: number; cargo: Cost }[] = [];
+    let minutes = 0;
     ships.forEach((v, berth) => {
       if (!v || !this.isHome(v, now)) return;
       ships[berth] = null;
       landed.push({ berth, cargo: v.cargo });
+      minutes += Math.round((ROUTES.find((r) => r.id === v.route)?.ms ?? 0) / 60_000);
     });
     if (!landed.length) return false;
-    for (const { cargo } of landed) this.resources.grant(cargo);
+    for (const { cargo } of landed) {
+      this.resources.grant(cargo);
+      this.state.stats.gold += cargo.coins ?? 0;
+      this.state.stats.goods += cargo.supplies ?? 0;
+    }
     this.bus.emit('harbour');
     this.bus.emit('cargo', landed);
+    // Sailors bring up something old now and then.
+    this.state.seaMinutes += minutes;
+    if (this.state.seaMinutes >= SEA_MINUTES) { this.state.seaMinutes -= SEA_MINUTES; this.resources.treasure(); }
     return true;
   }
 }
