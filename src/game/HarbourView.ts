@@ -1,3 +1,4 @@
+import { castOf } from '../assets/skies';
 import * as THREE from 'three';
 import { BERTHS, harbourModel, QUAY_EDGE, QUAY_TOP, YARD } from '../assets/harbour';
 import { scaffoldModel } from '../assets/buildings';
@@ -16,8 +17,6 @@ const IN_SIGHT = 32;
 const GROUNDS = [[-13.5, 19.5], [14.5, 21.8]];
 /** How far the ships lie off the quay. */
 const LANE = COVE.z + QUAY_EDGE + 0.62;
-/** Where a shadow falls for every unit of height, away from the sun. */
-const CAST = [22 / 24, -12 / 24];
 
 interface Ship { root: THREE.Group; port: THREE.Group; sea: THREE.Group; shade: THREE.Mesh; wake: THREE.Mesh; out: THREE.CubicBezierCurve3; back: THREE.CubicBezierCurve3; moored: boolean | null }
 
@@ -44,10 +43,10 @@ export class HarbourView {
     this.refresh();
   }
 
-  /** Call when the harbour or the age has changed. */
+  /** Call when the harbour, the age or the sails have changed. */
   refresh(): void {
     const { era, harbour } = this.game.state;
-    const key = `${era}:${harbour.level}:${harbour.finishAt !== null}`;
+    const key = `${era}:${this.game.looks().sails}:${this.showing}:${harbour.level}:${harbour.finishAt !== null}`;
     if (key === this.built) return;
     this.built = key;
     for (const s of this.ships) this.group.remove(s.root, s.shade, s.wake);
@@ -57,7 +56,8 @@ export class HarbourView {
     this.quay.clear();
     this.works.clear();
     if (harbour.level) this.quay.add(...modelToGroup(harbourModel(era, harbour.level)).children);
-    this.ships = harbour.ships.map((_, i) => this.addShip(i));
+    // Someone trying on sails has to see them, wherever the ships are.
+    this.ships = Array.from({ length: Math.max(harbour.ships.length, this.showing ? 1 : 0) }, (_, i) => this.addShip(i));
     // Before there is a quay, a boat lies on the beach. Later two of them fish off the coast.
     this.boats = harbour.level ? GROUNDS.map(([x, z]) => this.addBoat(true, x, WATER_Y - 0.16, z, 0.4)) : [this.addBoat(false, COVE.x - 0.4, -0.26, COVE.z - 0.5, 1.9)];
     if (harbour.finishAt !== null) {
@@ -74,9 +74,11 @@ export class HarbourView {
     this.changed();
   }
 
+  private get showing(): boolean { return this.game.trial?.slot === 'sails'; }
+
   private addShip(berth: number): Ship {
     const { era } = this.game.state, x = COVE.x + BERTHS[berth], root = new THREE.Group();
-    const [port, sea] = [false, true].map((set) => modelToGroup(shipModel(era, set)));
+    const [port, sea] = [false, true].map((set) => modelToGroup(shipModel(era, set, this.game.looks().sails)));
     root.add(port, sea);
     const shade = new THREE.Mesh(this.shadeShape, this.shadeLook), wake = new THREE.Mesh(this.wakeShape, this.wakeLook);
     shade.renderOrder = wake.renderOrder = 3;
@@ -89,7 +91,7 @@ export class HarbourView {
   }
 
   private addBoat(set: boolean, x: number, y: number, z: number, turn: number): THREE.Group {
-    const b = modelToGroup(boatModel(set));
+    const b = modelToGroup(boatModel(set, this.game.looks().sails));
     b.position.set(x, y, z);
     b.rotation.y = turn;
     if (!set) b.rotation.x = 0.16;
@@ -115,14 +117,14 @@ export class HarbourView {
 
   private steer(s: Ship, voyage: Voyage | null, now: number, time: number): void {
     const gone = voyage ? (now - voyage.startedAt) / 1000 : 0, left = voyage ? (voyage.finishAt - now) / 1000 : 0;
-    const moored = !voyage || left <= 0 || (!this.still && gone <= 0);
+    const { showing } = this, moored = showing || !voyage || left <= 0 || (!this.still && gone <= 0);
     const leaving = !moored && gone < IN_SIGHT, coming = !moored && left < IN_SIGHT;
     s.root.visible = moored || (!this.still && (leaving || coming));
     s.shade.visible = s.wake.visible = s.root.visible && !moored;
     if (s.moored !== moored) {
       s.moored = moored;
-      s.port.visible = moored;
-      s.sea.visible = !moored;
+      s.port.visible = moored && !showing;
+      s.sea.visible = !moored || showing;
       // Shadows are only drawn again when something changes, so a ship under way carries a painted one.
       s.root.traverse((o) => { o.castShadow = moored; });
       this.changed();
@@ -141,7 +143,8 @@ export class HarbourView {
     at.y = WATER_Y - DRAUGHT + Math.sin(time * 1.2) * 0.018 * swell;
     s.root.rotation.set(Math.sin(time * 0.9) * 0.045 * swell, turn, Math.sin(time * 1.3 + 1) * 0.022 * swell, 'YXZ');
     if (moored) return;
-    s.shade.position.set(at.x + CAST[0] * 0.5, WATER_Y + 0.012, at.z + CAST[1] * 0.5);
+    const [cx, cz] = castOf(this.game.looks().sky);
+    s.shade.position.set(at.x + cx * 0.5, WATER_Y + 0.012, at.z + cz * 0.5);
     s.shade.rotation.y = s.wake.rotation.y = turn;
     s.wake.position.set(at.x, WATER_Y + 0.02, at.z);
     s.wake.scale.set(0.2 + speed * 0.8, 1, 0.6 + speed * 0.4);

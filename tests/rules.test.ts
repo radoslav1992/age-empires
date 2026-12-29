@@ -1,7 +1,7 @@
 import { beforeEach, describe, expect, it } from 'vitest';
 import { digest, type Action } from '../src/game/actions';
 import { clock } from '../src/game/clock';
-import { BUILDING_LIST, BUILDINGS, DAILY_GIFTS, ERAS, HARBOUR, PROVINCES, QUESTS, raiders, ROUTES, TECHS, UNIT_IDS, UNITS, WONDER, wonderStep } from '../src/game/data';
+import { BUILDING_LIST, BUILDINGS, CELLAR_ROUNDS, COMFORTS, DAILY_GIFTS, ERAS, HAPPY_THRESHOLD, HARBOUR, LONG_QUEUE, MAX_BANKED_CYCLES, PLAIN_LOOKS, PROVINCES, QUESTS, raiders, ROUTES, RP_REGEN_MS, TECHS, THEMES, UNIT_IDS, UNITS, WONDER, wonderStep } from '../src/game/data';
 import { Game } from '../src/game/Game';
 import { createNewState, upgradeState } from '../src/game/GameState';
 import { cityScore } from '../src/game/score';
@@ -93,7 +93,10 @@ describe('upgrading in place', () => {
     expect(g.resources.population().total).toBe(people);
     expect(g.roads.isConnected(hut)).toBe(true);
     expect(hut.anchor).toBe(START);
-    clock.at(START + MINUTE, () => g.tick(START + MINUTE));
+    const { ms } = { ms: BUILDINGS.townhouse.buildMs };
+    clock.at(START + ms - 1, () => g.tick(START + ms - 1));
+    expect(g.resources.population().total).toBe(people);
+    clock.at(START + ms, () => g.tick(START + ms));
     expect(g.resources.population().total).toBe(people - 14 + 55);
   });
 
@@ -182,7 +185,9 @@ describe('great wonders', () => {
     g.dispatch({ t: 'upgrade', id: b.id }, START);
     expect(g.dispatch({ t: 'finish', id: b.id }, START)).toBe(true);
     expect(b).toMatchObject({ level: 5, raising: null });
-    expect(s.diamonds).toBe(5000 - 20);
+    // Three hours: twenty for the first ten minutes, then one for five minutes, and one for fifteen after two hours.
+    expect(wonderStep('library', 5).ms).toBe(180 * MINUTE);
+    expect(s.diamonds).toBe(5000 - (20 + 22 + 4));
     expect(s.stats.hurried).toBe(1);
   });
 
@@ -194,10 +199,11 @@ describe('great wonders', () => {
     expect(g.resources.bankedCycles()).toBe(before.banked + 12);
     expect(g.resources.rpCap()).toBe(before.cap + 10);
     Object.assign(s, { rp: 0, rpAnchor: START });
-    clock.at(START + 30_000, () => g.tick(START + 30_000));
+    const half = RP_REGEN_MS[3] / 2;
+    clock.at(START + half, () => g.tick(START + half));
     expect(s.rp, 'twice as fast').toBe(1);
     // Without a road they are only a sight.
-    for (const r of s.buildings.filter((b) => b.def === 'road')) g.dispatch({ t: 'sell', id: r.id }, START + 30_000);
+    for (const r of s.buildings.filter((b) => b.def === 'road')) g.dispatch({ t: 'sell', id: r.id }, START + half);
     expect(g.resources.attackBonus()).toBeCloseTo(before.attack);
   });
 
@@ -226,8 +232,8 @@ describe('time', () => {
     const homes = [put('villa', 4, 1), put('hut', 6, 1)], library = put('library', 8, 1, { level: 2 }), light = put('lighthouse', 11, 1);
     for (const b of [...homes, library, light]) expect(g.dispatch({ t: 'upgrade', id: b.id }, START)).toBe(true);
     Object.assign(s, { rp: 0, rpAnchor: START });
-    const other = structuredClone(s), end = START + 9 * MINUTE + 777;
-    for (let t = START; t < end; t += 250) clock.at(t, () => g.tick(t));
+    const other = structuredClone(s), end = START + 200 * MINUTE + 777;
+    for (let t = START; t < end; t += 5000) clock.at(t, () => g.tick(t));
     clock.at(end, () => g.tick(end));
     const back = at(other, end);
     expect(digest(other)).toBe(digest(s));
@@ -401,7 +407,7 @@ describe('saved cities', () => {
     expect(old(5).harbour).toEqual({ level: 0, startedAt: 0, finishAt: null, ships: [] });
     const titles = { 16: 'Take the Copper Coast', 31: 'Light the Great Lighthouse', 41: 'Land on the Compass Isles', 48: 'Raise 35 levels of wonders' };
     for (const [n, title] of Object.entries(titles)) expect(QUESTS[old(Number(n)).quest].title).toBe(title);
-    expect(QUESTS[old(17).quest - 1].title).toBe('Send a ship to sea');
+    expect(QUESTS[old(17).quest].title, 'the one after the harbour quests').toBe(`Reach ${HAPPY_THRESHOLD}% happiness`);
     expect(QUESTS[old(75).quest].title, 'decrees wait for the last quest').toBe('Send 25 ships to sea');
   });
 
@@ -419,6 +425,113 @@ describe('saved cities', () => {
     expect(visit.resources.population()).toEqual(game.resources.population());
     expect(visit.state.buildings.length).toBe(state.buildings.length);
     expect(visit.state.harbour.ships[0]).toMatchObject({ startedAt: START, finishAt: START + DAY });
+  });
+});
+
+describe('the shop', () => {
+  const buy = (g: Game, a: Action) => g.dispatch(a, START);
+
+  it('sells every look once, and dresses the city in it for nothing after that', () => {
+    const { state: s, game: g } = rich();
+    s.diamonds = 100_000;
+    for (const t of THEMES) {
+      const had = s.diamonds;
+      expect(buy(g, { t: 'theme', id: t.id }), t.id).toBe(true);
+      expect(had - s.diamonds, t.id).toBe(t.diamonds);
+      expect(s.themes[t.slot]).toBe(t.id);
+    }
+    const left = s.diamonds;
+    for (const t of THEMES) expect(buy(g, { t: 'theme', id: t.id })).toBe(true);
+    expect(s.diamonds).toBe(left);
+    expect(new Set(s.themes.owned).size).toBe(s.themes.owned.length);
+  });
+
+  it('starts every city in looks that cost nothing', () => {
+    for (const [slot, id] of Object.entries(PLAIN_LOOKS)) expect(THEMES.find((t) => t.id === id), slot).toMatchObject({ slot, diamonds: 0 });
+    expect(new Set(THEMES.map((t) => t.id)).size).toBe(THEMES.length);
+  });
+
+  it('sells nothing without the diamonds for it', () => {
+    const { state: s, game: g } = rich();
+    s.diamonds = 14;
+    const before = digest(s);
+    for (const t of THEMES.filter((x) => x.diamonds)) expect(buy(g, { t: 'theme', id: t.id }), t.id).toBe(false);
+    for (const id of Object.keys(COMFORTS)) expect(buy(g, { t: 'comfort', id }), id).toBe(false);
+    for (const d of BUILDING_LIST.filter((x) => x.ornament)) expect(buy(g, { t: 'place', def: d.id, x: 4, y: 4 }), d.id).toBe(false);
+    expect(digest(s)).toBe(before);
+  });
+
+  it('lets a look be tried on without touching the city', () => {
+    const before = digest(state);
+    for (const t of THEMES.filter((x) => x.diamonds)) {
+      game.tryOn(t.id);
+      expect(game.looks()).toMatchObject({ ...PLAIN_LOOKS, [t.slot]: t.id });
+    }
+    game.tryOn(null);
+    expect(game.looks()).toMatchObject(PLAIN_LOOKS);
+    expect(digest(state)).toBe(before);
+  });
+
+  it('sells ornaments for diamonds alone, as many as wanted, and away from any road', () => {
+    const { state: s, game: g } = rich();
+    const ornaments = BUILDING_LIST.filter((d) => d.ornament);
+    expect(ornaments.length).toBe(12);
+    const before = { coins: s.coins, supplies: s.supplies };
+    s.diamonds = 1000;
+    expect(buy(g, { t: 'place', def: 'spheres', x: 4, y: 4 })).toBe(true);
+    expect(buy(g, { t: 'place', def: 'spheres', x: 7, y: 4 }), 'only one of these').toBe(false);
+    expect(buy(g, { t: 'place', def: 'cherry', x: 7, y: 4 })).toBe(true);
+    expect(buy(g, { t: 'place', def: 'cherry', x: 8, y: 4 })).toBe(true);
+    expect(s.diamonds).toBe(1000 - 400 - 25 - 25);
+    expect(s).toMatchObject(before);
+    const happy = g.resources.happiness();
+    clock.at(START + DAY, () => g.tick(START + DAY));
+    expect(g.resources.happiness()).toBeGreaterThan(happy);
+    // Less for the money than the Golden Garden, and nothing at all in the rankings.
+    const worth = (id: string) => BUILDINGS[id].happiness! / BUILDINGS[id].cost.diamonds!;
+    for (const d of ornaments) expect(worth(d.id), d.id).toBeLessThan(worth('goldgarden'));
+    expect(cityScore(s)).toBe(cityScore({ ...s, buildings: s.buildings.filter((b) => !BUILDINGS[b.def].ornament) }));
+  });
+
+  it('sells comforts once and for good', () => {
+    const { state: s, game: g } = rich();
+    expect([g.buildings.queueLimit(), g.resources.bankedCycles(), g.collectAllCost()]).toEqual([5, MAX_BANKED_CYCLES, 5]);
+    for (const { id, diamonds } of Object.values(COMFORTS)) {
+      const had = s.diamonds;
+      expect(buy(g, { t: 'comfort', id }), id).toBe(true);
+      expect(buy(g, { t: 'comfort', id }), id).toBe(false);
+      expect(had - s.diamonds, id).toBe(diamonds);
+    }
+    expect([g.buildings.queueLimit(), g.resources.bankedCycles(), g.collectAllCost()]).toEqual([LONG_QUEUE, MAX_BANKED_CYCLES + CELLAR_ROUNDS, 0]);
+    expect(buy(g, { t: 'comfort', id: 'toString' })).toBe(false);
+  });
+
+  it('collects the whole city for nothing with a steward', () => {
+    const { state: s, game: g, put } = rich();
+    const home = put('hut', 4, 1), later = START + DAY;
+    clock.at(later, () => g.tick(later));
+    buy(g, { t: 'comfort', id: 'steward' });
+    const { diamonds, coins } = s;
+    expect(g.dispatch({ t: 'harvest' }, later)).toBe(true);
+    expect(s.coins).toBeGreaterThan(coins);
+    expect(s.diamonds).toBe(diamonds);
+    expect(g.buildings.readyCycles(home, later)).toBe(0);
+  });
+
+  it('pays out diamonds before the quest that needs one', () => {
+    // They may all have gone on ornaments.
+    expect(QUESTS[QUESTS.findIndex((q) => q.stat === 'hurried') - 1].reward.diamonds).toBeGreaterThan(0);
+  });
+
+  it('opens cities from before there was so much in it', () => {
+    const { comforts: _, themes, ...old } = state;
+    const { townhall, owned } = themes;
+    const now = upgradeState({ ...old, themes: { townhall, biome: 'autumn', owned: [...owned, 'autumn'] } } as unknown as GameState);
+    expect(now.themes).toMatchObject({ ...PLAIN_LOOKS, biome: 'autumn' });
+    expect(now.comforts).toEqual([]);
+    const seen = publicCity(now);
+    expect(JSON.stringify(seen)).not.toContain('owned');
+    expect(at(visitorState({ ...seen, themes: { townhall, biome: 'autumn' } } as unknown as typeof seen, START), START).looks()).toMatchObject({ ...PLAIN_LOOKS, biome: 'autumn' });
   });
 });
 

@@ -69,7 +69,7 @@ export function timberFloor(k: MeshKit, wall: string, w: number, h: number, d: n
 
 export function windowAt(k: MeshKit, x: number, y: number, z: number, side: Side, w = 0.16, h = 0.2, o: { lit?: boolean; shutter?: string; sill?: string } = {}): void {
   onWall(k, x, y, z, side, () => {
-    const lit = o.lit ?? k.rnd() < 0.3;
+    const chance = o.lit ?? k.rnd() < 0.3, lit = chance || k.lamps;
     k.box(w, h, 0.02, 0, 0, 0.005, lit ? C.window : C.glass, lit ? { slot: 'glow' } : { rough: 0.12 });
     for (const s of [-1, 1]) k.box(0.022, h + 0.03, 0.035, (s * (w + 0.018)) / 2, -0.015, 0.008, C.woodDark);
     k.box(w + 0.05, 0.026, 0.045, 0, h, 0.01, C.woodDark).box(w + 0.07, 0.026, 0.06, 0, -0.03, 0.014, o.sill ?? C.stoneLight);
@@ -88,7 +88,7 @@ export function doorAt(k: MeshKit, x: number, y: number, z: number, side: Side, 
 }
 /** A round-headed opening `w` wide and `h` high to the crown, in a stone surround. */
 export function archAt(k: MeshKit, x: number, y: number, z: number, side: Side, w: number, h: number, o: { fill?: string; lit?: boolean; frame?: string; bars?: boolean } = {}): void {
-  const fill = o.fill ?? (o.lit ? C.window : C.glass), look = o.lit ? { slot: 'glow' as const } : { rough: 0.14 }, frame = o.frame ?? C.marble, spring = h - w / 2;
+  const lit = o.lit || (k.lamps && !o.fill), fill = o.fill ?? (lit ? C.window : C.glass), look = lit ? { slot: 'glow' as const } : { rough: 0.14 }, frame = o.frame ?? C.marble, spring = h - w / 2;
   onWall(k, x, y, z, side, () => {
     k.box(w, spring, 0.02, 0, 0, 0.004, fill, look).cyl(w / 2, w / 2, 0.02, 0, spring - 0.01, 0.004, fill, 12, { rx: Math.PI / 2, ...look });
     for (const s of [-1, 1]) k.box(w * 0.16, spring, 0.045, s * w * 0.58, 0, 0.012, frame, { tex: 'plain' });

@@ -29,6 +29,10 @@ export interface GameEvents {
   army: void;
   conquered: string;
   reward: Reward;
+  /** One of the orders of the day has been carried out. */
+  orderReady: void;
+  /** What was found, or null when the collection was already complete. */
+  treasure: string | null;
   battle: BattleResult;
   /** An accepted player action, ready to be sent to the server. */
   action: TimedAction;

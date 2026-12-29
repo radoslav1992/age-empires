@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { SKIES, type Sky } from '../assets/skies';
 
 export interface Stage {
   scene: THREE.Scene;
@@ -93,13 +94,10 @@ export class Engine {
     this.stage?.resize(this.width, this.height);
   }
 
-  /** Golden-hour light rig shared by the city and battle scenes. */
-  addLights(scene: THREE.Scene, radius: number): THREE.DirectionalLight {
+  /** Light rig shared by the city and battle scenes. Returns what changes the time of day. */
+  addLights(scene: THREE.Scene, radius: number): (sky: Sky) => void {
     scene.environment = this.environment;
-    scene.environmentIntensity = 0.3;
-    scene.add(new THREE.HemisphereLight(0xb9d3ec, 0x9c8a62, 0.95));
-    const sun = new THREE.DirectionalLight(0xffd296, 4.1);
-    sun.position.set(-22, 24, 12);
+    const sky = new THREE.HemisphereLight(), sun = new THREE.DirectionalLight();
     sun.castShadow = true;
     const size = Math.min(this.width, this.height) < 700 ? 1536 : 2048;
     sun.shadow.mapSize.set(size, size);
@@ -107,8 +105,15 @@ export class Engine {
     sun.shadow.bias = -0.0006;
     sun.shadow.normalBias = 0.03;
     sun.shadow.radius = 2.4;
-    scene.add(sun, sun.target);
-    return sun;
+    scene.add(sky, sun, sun.target);
+    const set = (s: Sky) => {
+      sun.color.set(s.sun); sun.intensity = s.power; sun.position.set(...s.from);
+      sky.color.set(s.above); sky.groundColor.set(s.below); sky.intensity = s.ambient;
+      scene.environmentIntensity = s.mirror;
+      this.invalidateShadows();
+    };
+    set(SKIES.day);
+    return set;
   }
 
   /** Small gradient sky so metal surfaces have something warm to reflect. */

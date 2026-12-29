@@ -53,7 +53,7 @@ export class HarbourModal extends Modal {
     };
     return `<ul class="grid gap-2">${state.harbour.ships.map((v, i) => `
       <li class="flex items-center gap-3 rounded-lg bg-tile px-3 py-2">
-        <img src="${shipThumb(state.era, !!v && !harbour.isHome(v, now))}" alt="" class="h-14 w-14 -my-1 short:h-10 short:w-10" />
+        <img src="${shipThumb(state.era, !!v && !harbour.isHome(v, now), state.themes.sails)}" alt="" class="h-14 w-14 -my-1 short:h-10 short:w-10" />
         <div class="min-w-0 grow"><h3 class="font-display text-lg leading-tight">${SHIP_NAMES[i]}</h3>${status(v, i)}</div>
       </li>`).join('')}</ul>
       ${home.length ? `<button class="btn btn-gold mt-3 w-full" data-act="unload">Unload ${home.length > 1 ? `${home.length} ships` : 'the ship'}</button>` : ''}`;
@@ -67,7 +67,7 @@ export class HarbourModal extends Modal {
         const { cost, cargo } = harbour.terms(r), open = state.era >= r.era;
         return `<li class="flex items-center gap-3 rounded-lg bg-tile px-3 py-2.5 ${open ? '' : 'opacity-60'}">
           <div class="min-w-0 grow">
-            <h4 class="flex flex-wrap items-baseline gap-x-2.5"><span class="font-display text-lg leading-tight">${r.name}</span><span class="text-sm text-mist">${fmtTime(r.ms)}</span></h4>
+            <h4 class="flex flex-wrap items-baseline gap-x-2.5"><span class="font-display text-lg leading-tight">${r.name}</span><span class="text-sm text-mist">${fmtTime(harbour.sailMs(r))}</span></h4>
             ${open ? `<p class="mt-1 flex flex-wrap items-center gap-x-2.5 gap-y-0.5"><span class="flex gap-2">${costHtml(cost, state)}</span><span class="text-sm text-mist">for</span><span class="flex gap-3 font-semibold">${costHtml(cargo)}</span></p>` : `<p class="text-sm">${r.blurb}</p>`}
           </div>
           ${open ? `<button class="btn ${idle ? 'btn-gold' : ''} shrink-0" data-act="sail" data-arg="${r.id}" aria-label="Set sail for the ${r.name}" ${idle && this.game.resources.canAfford(cost) ? '' : 'disabled'}>Set sail</button>` : `<span class="shrink-0 text-sm text-mist">${ERAS[r.era].name}</span>`}

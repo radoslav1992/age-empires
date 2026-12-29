@@ -1,5 +1,9 @@
 import { createHmac } from 'node:crypto';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { dayOf, weekOf } from '../src/game/clock';
+import { BUILDINGS, ROUTES } from '../src/game/data';
+import { festivalOf } from '../src/game/festivals';
+import { orderDef } from '../src/game/Orders';
 import { SUPPORT_EMAIL } from '../src/services/contact';
 import { FRIEND_LIMIT, helpReward } from '../src/services/friends';
 import { INVITE_DIAMONDS, INVITE_LIMIT } from '../src/services/share';
@@ -9,7 +13,7 @@ let s: Server;
 beforeAll(async () => { s = await startServer(); });
 afterAll(() => s?.server.close());
 
-const bronze = { techs: { warfare: { rp: 3, done: true }, bronze: { rp: 6, done: false } }, coins: 5000, supplies: 5000 };
+const bronze = { techs: { warfare: { rp: 3, done: true }, pottery: { rp: 6, done: true }, settling: { rp: 5, done: true }, bronze: { rp: 9, done: false } }, coins: 5000, supplies: 5000 };
 
 describe('playing', () => {
   it('gives a new visitor a city and keeps it', async () => {
@@ -34,6 +38,14 @@ describe('playing', () => {
     expect({ ...r.state, lastSeen: 0 }).toEqual({ ...state, lastSeen: 0 });
   });
 
+  it('sells comforts and looks, and only those that exist', async () => {
+    const p = s.newPlayer();
+    await p.open();
+    await p.cheat({ diamonds: 200 });
+    const r = await p.act({ t: 'comfort', id: 'drill' }, { t: 'comfort', id: 'constructor' }, { t: 'comfort', id: 'steward' }, { t: 'theme', id: 'dawn' }, { t: 'theme', id: 'night' }, { t: 'comfort' } as never);
+    expect(r.state).toMatchObject({ diamonds: 20, comforts: ['drill'], themes: { sky: 'dawn' } });
+  });
+
   it('spends the same gold only once when requests race', async () => {
     const p = s.newPlayer();
     await p.open();
@@ -50,7 +62,7 @@ describe('playing', () => {
     await p.cheat({ era: 1, coins: 5000, supplies: 5000 });
     const r = await p.act({ t: 'upgrade', id: hut.id }, { t: 'upgrade', id: hut.id }, { t: 'finish', id: hut.id });
     expect(r.state.buildings.find((b) => b.id === hut.id)).toMatchObject({ def: 'villa', raising: null });
-    expect(r.state).toMatchObject({ supplies: 4880, diamonds: state.diamonds - 1, stats: { hurried: 1 } });
+    expect(r.state).toMatchObject({ supplies: 5000 - BUILDINGS.villa.cost.supplies!, diamonds: state.diamonds - (festivalOf(weekOf(dayOf(Date.now()))).building ? 1 : 2), stats: { hurried: 1 } });
   });
 
   it('turns buildings, but only by quarters', async () => {
@@ -72,7 +84,7 @@ describe('playing', () => {
     const lost = await p.act({ t: 'sail', route: 'nowhere' }, { t: 'sail' } as never);
     expect(lost.state.harbour.ships).toEqual([null]);
     const gone = await p.act({ t: 'sail', route: 'ports' }, { t: 'unload' });
-    expect(gone.state.harbour.ships[0]).toMatchObject({ route: 'ports', cargo: { coins: 1800 } });
+    expect(gone.state.harbour.ships[0]).toMatchObject({ route: 'ports', cargo: ROUTES[1].cargo });
     expect(gone.state.coins).toBe(5000);
     expect((await p.act({ t: 'quay' })).state.harbour.finishAt, 'the second berth is for the Iron Age').toBeNull();
   });
@@ -84,6 +96,22 @@ describe('playing', () => {
     const r = await p.act({ t: 'daily' }, { t: 'daily' });
     expect(r.state.daily).toEqual({ day: state.daily.day, streak: 4 });
     expect(r.state.coins).toBe(state.coins + 300);
+  });
+
+  it('pays for orders and steps of the chronicle, but not for made-up ones', async () => {
+    const p = s.newPlayer();
+    await p.open();
+    await p.cheat({ ...bronze });
+    const { state } = await p.act({ t: 'unlock', tech: 'bronze' });
+    const [o] = state.orders.list, stat = orderDef(o.kind).stat;
+    expect((await p.act({ t: 'order', n: 0 })).state.stats.orders).toBe(0);
+    await p.cheat({ stats: { ...state.stats, gifts: 3, [stat]: o.from + o.target } });
+    const r = await p.act({ t: 'order', n: 0 }, { t: 'order', n: 0 }, { t: 'chapter', id: 'gifts' });
+    expect(r.state).toMatchObject({ stats: { orders: 1 }, diamonds: state.diamonds + 5, chronicle: { gifts: 1 } });
+    const odd = await p.act({ t: 'order', n: -1 }, { t: 'prize', n: 0.5 }, { t: 'prize', n: 99 }, { t: 'chapter', id: '__proto__' }, { t: 'chapter' } as never);
+    expect(odd.status).toBe(200);
+    expect(odd.state).toMatchObject({ stats: { orders: 1 }, diamonds: r.state.diamonds });
+    expect(Object.keys(odd.state.chronicle)).toEqual(['gifts']);
   });
 
   it('slows down a player who sends far too much', async () => {
@@ -199,7 +227,7 @@ describe('sharing', () => {
     expect((await friend.open({ from: code })).state.diamonds).toBe(60 + INVITE_DIAMONDS);
     expect((await host.open()).gift).toBe(0);
 
-    await friend.cheat({ ...bronze, techs: { ...bronze.techs, bronze: { rp: 6, done: false } } });
+    await friend.cheat({ ...bronze, techs: { ...bronze.techs, bronze: { rp: 9, done: false } } });
     expect((await friend.act({ t: 'unlock', tech: 'bronze' })).state.era).toBe(1);
     expect(await host.open()).toMatchObject({ gift: INVITE_DIAMONDS, state: { diamonds: before + INVITE_DIAMONDS } });
     expect(await host.open()).toMatchObject({ gift: 0, state: { diamonds: before + INVITE_DIAMONDS } });

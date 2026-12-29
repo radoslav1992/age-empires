@@ -1,7 +1,6 @@
-import { clock } from './clock';
+import { clock, dayOf } from './clock';
 import { DAILY_GIFTS, DAILY_SCALE } from './data';
 import type { EventBus } from './EventBus';
-import { dayOf } from './GameState';
 import type { ResourceManager } from './ResourceManager';
 import type { GameState, Reward } from './types';
 
@@ -30,6 +29,7 @@ export class DailyGift {
     const reward = this.gifts()[this.step(now)];
     const today = dayOf(now);
     this.state.daily = { day: today, streak: today === this.state.daily.day + 1 ? this.state.daily.streak + 1 : 1 };
+    this.state.stats.gifts++;
     this.resources.grant(reward);
     this.bus.emit('reward', reward);
     return true;

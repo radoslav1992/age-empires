@@ -22,6 +22,22 @@ export const BIOMES: Record<string, BiomePalette> = {
     lawn: '#a3924a', dry: '#b58a45', wild: '#8d7a3c', dirt: '#8f6b45', sand: '#d8bd8c', rock: '#8c8177', snow: '#f3efe8',
     leaves: ['#c06a2c', '#cf8f34', '#a5442a'], pine: '#66693c', birch: '#d8a83c', reed: '#b39a55', petals: ['#efe2c4', '#d98a35', '#a5527a'], sky: '#e0d0ba',
   },
+  south: {
+    lawn: '#a3984f', dry: '#c4a55a', wild: '#928a48', dirt: '#b0714a', sand: '#e4cf9c', rock: '#ab957c', snow: '#f0eadd',
+    leaves: ['#8b9a68', '#9dab7c', '#75895a'], pine: '#56713f', birch: '#a5ab6c', reed: '#b9a55c', petals: ['#f3ead6', '#efc443', '#d8492f'], sky: '#cfdfe0',
+  },
+  lavender: {
+    lawn: '#7f8f58', dry: '#93879c', wild: '#7b6b95', dirt: '#96795a', sand: '#dccaa2', rock: '#95909a', snow: '#f1eff6',
+    leaves: ['#768f50', '#88a05e', '#658048'], pine: '#4f7052', birch: '#9db068', reed: '#97a062', petals: ['#c9b2ec', '#8f6fd0', '#a983dc'], sky: '#d2cde4',
+  },
+  spring: {
+    lawn: '#83a04c', dry: '#a5a75c', wild: '#6c8f42', dirt: '#9a7c56', sand: '#e0cfa2', rock: '#969089', snow: '#f4f4f6',
+    leaves: ['#eaa9bd', '#f3cdd6', '#df8dab'], pine: '#5b8450', birch: '#f1e2e2', reed: '#94a85a', petals: ['#ffffff', '#f5d35a', '#f0a3be'], sky: '#cde2ee',
+  },
+  winter: {
+    lawn: '#e3e9ee', dry: '#d2dae0', wild: '#dce4ea', dirt: '#a39587', sand: '#dcd8cc', rock: '#8f959c', snow: '#ffffff',
+    leaves: ['#c3d0d8', '#d9e2e8', '#b2c1ca'], pine: '#66867c', birch: '#d3dce2', reed: '#bdb193', petals: ['#f4f7fa', '#c7d4de', '#e6edf2'], sky: '#c8d6e3',
+  },
 };
 
 const hash = (x: number, z: number) => {

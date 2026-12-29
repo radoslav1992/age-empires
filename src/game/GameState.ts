@@ -1,13 +1,13 @@
-import { armyOf, BUILDINGS, PLOTS } from './data';
+import { dayOf } from './clock';
+import { armyOf, BUILDINGS, PLAIN_LOOKS, PLOTS, PROVINCES } from './data';
+import { rollOrders } from './Orders';
+import { findTreasure, RAIDS_FOR_TREASURE } from './treasures';
 import type { GameState, PlacedBuilding } from './types';
 
-export const SAVE_VERSION = 5;
+export const SAVE_VERSION = 6;
 
 /** The city starts with three by three plots. */
 export const START_PLOTS = 9;
-
-/** Days since 1970, in UTC, so the browser and the server agree on when a day starts. */
-export const dayOf = (t: number) => Math.floor(t / 86_400_000);
 
 export const plotKey = (px: number, py: number) => `${px},${py}`;
 
@@ -33,11 +33,14 @@ export function createNewState(now: number): GameState {
     buildings, nextId: id,
     army: armyOf(() => 0),
     conquered: [], battle: null, quest: 0, questFrom: 0,
-    stats: { huts: 0, roads: 0, collected: 0, workshops: 0, productions: 0, culture: 0, techs: 0, trained: 0, conquered: 0, bronze: 0, raids: 0, hurried: 0, voyages: 0 },
-    themes: { owned: ['classic', 'valley'], townhall: 'classic', biome: 'valley' },
+    stats: { huts: 0, roads: 0, collected: 0, workshops: 0, productions: 0, culture: 0, techs: 0, trained: 0, conquered: 0, bronze: 0, raids: 0, hurried: 0, voyages: 0, gold: 0, goods: 0, points: 0, works: 0, won: 0, orders: 0, festivals: 0, gifts: 0 },
+    themes: { owned: ['classic', 'valley'], ...PLAIN_LOOKS },
+    comforts: [],
     // The first gift waits for the second day, so it is a reason to come back.
     daily: { day: dayOf(now), streak: 0 },
     harbour: { level: 0, startedAt: 0, finishAt: null, ships: [] },
+    orders: { day: 0, week: 0, era: 0, list: [], done: 0, from: 0, taken: [], owed: [] },
+    treasures: [], seaMinutes: 0, chronicle: {},
     lastSeen: now,
   };
 }
@@ -51,6 +54,19 @@ const questFromV2 = (n: number) => Math.min(36, n + Number(n > 10) + Number(n > 
 /** Version 4 had no quests about the harbour. Those in the decrees go to the new last quest. */
 const questFromV4 = (n: number) => Math.min(53, n + 2 * Number(n > 16) + Number(n > 31) + Number(n > 41));
 
+/**
+ * Version 5 raced through the first age. Its quests were shuffled and new ones went in between. Those who had left the
+ * Stone Age behind skip the new ones there, and those in the decrees go to the first of the new last quests.
+ */
+const FROM_V5 = [
+  0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 20, 20,
+  20, 21, 23, 23, 24, 25, 26, 28, 29, 30, 31, 33, 34,
+  35, 36, 37, 38, 39, 40, 41, 43, 44, 45, 46, 47, 48, 50, 51,
+  52, 53, 54, 55, 56, 57, 58, 59, 60, 61, 62, 63, 64, 65, 66,
+];
+/** Prices rose with version 6, and what a city had saved in each age rose along with them. */
+const SAVINGS_V6 = [1, 4, 8, 13];
+
 /** Fills in fields added since the city was stored and drops buildings that no longer exist. */
 export function upgradeState(data: GameState): GameState {
   if (!Array.isArray(data.buildings) || !data.buildings.some((b) => b.def === 'townhall')) throw new Error('Stored city is damaged');
@@ -61,7 +77,8 @@ export function upgradeState(data: GameState): GameState {
   // Version 3 ended before the Renaissance. Players in the decrees go to its first quest.
   if (data.version < 4) quest = Math.min(37, quest);
   if (data.version < 5) quest = questFromV4(quest);
-  return {
+  if (data.version < 6) quest = FROM_V5[Math.min(quest, FROM_V5.length - 1)];
+  const state: GameState = {
     ...base, ...data,
     version: SAVE_VERSION,
     quest,
@@ -72,4 +89,15 @@ export function upgradeState(data: GameState): GameState {
     themes: { ...base.themes, ...data.themes },
     daily: { ...base.daily, ...data.daily },
   };
+  if (data.version < 6) {
+    state.coins *= SAVINGS_V6[state.era];
+    state.supplies *= SAVINGS_V6[state.era];
+    state.stats.gifts = state.daily.streak;
+    state.stats.won = state.stats.raids;
+    // The finds of what was won before there was a collection.
+    const finds = PROVINCES.filter((p) => p.treasure && state.conquered.includes(p.id)).length + Math.floor(state.stats.raids / RAIDS_FOR_TREASURE);
+    for (let i = 0; i < finds; i++) findTreasure(state);
+    if (state.era) rollOrders(state, state.lastSeen);
+  }
+  return state;
 }

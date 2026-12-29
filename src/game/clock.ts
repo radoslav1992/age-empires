@@ -1,3 +1,9 @@
+export const DAY_MS = 86_400_000;
+/** Days since 1970, in UTC, so the browser and the server agree on when a day starts. */
+export const dayOf = (t: number) => Math.floor(t / DAY_MS);
+/** Weeks since 1970. They start on Monday. */
+export const weekOf = (day: number) => Math.floor((day + 3) / 7);
+
 let offset: number | null = null;
 let fixed: number | null = null;
 

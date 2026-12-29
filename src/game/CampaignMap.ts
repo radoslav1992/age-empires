@@ -1,6 +1,7 @@
 import { ARMY_LIMIT, PROVINCES, RAIDERS, raiders, UNIT_IDS } from './data';
 import type { EventBus } from './EventBus';
 import type { ResourceManager } from './ResourceManager';
+import { RAIDS_FOR_TREASURE } from './treasures';
 import type { Army, GameState, ProvinceDef, Reward } from './types';
 
 export type ProvinceStatus = 'conquered' | 'open' | 'era-locked' | 'locked';
@@ -43,6 +44,7 @@ export class CampaignMap {
     }
     this.resources.grant(p.reward);
     this.bus.emit('conquered', p.id);
+    if (p.id === RAIDERS ? this.state.stats.raids % RAIDS_FOR_TREASURE === 0 : p.treasure) this.resources.treasure();
     return p.reward;
   }
 

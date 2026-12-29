@@ -1,16 +1,20 @@
 import * as THREE from 'three';
-import type { Era } from '../game/types';
+import { BUILDINGS } from '../game/data';
+import type { Era, Looks } from '../game/types';
 import { bush, cypress } from './foliage';
 import { MeshKit, type Model } from './MeshKit';
+import { modelToGroup } from './materials';
+import { MOVERS, moversOf, ORNAMENTS } from './ornaments';
 import { C, barrel, crate, doorAt, fence, logs, onWall, pot, sack, thatchRoof, timberFloor, windowAt } from './parts';
 import { townHall } from './townhall';
+import { SKIES } from './skies';
 import { RENAISSANCE } from './renaissance';
 import { WONDERS } from './wonders';
 
 export type Builder = (k: MeshKit, level: number, variant: number) => void;
 
 const BUILDERS: Record<string, Builder> = {
-  ...WONDERS, ...RENAISSANCE,
+  ...WONDERS, ...RENAISSANCE, ...ORNAMENTS,
   // --- Stone Age ---------------------------------------------------------------
 hut(k, _level, v) {
     const hut = (x: number, z: number, s: number, ry: number) => k.at(x, 0, z, ry, () => {
@@ -51,6 +55,54 @@ hut(k, _level, v) {
     k.cyl(0.12, 0.14, 0.2, 0.56, 0, 0.56, C.wood, 9).cyl(0.105, 0.105, 0.012, 0.56, 0.195, 0.56, C.woodLight, 9, { tex: 'plain' });
     k.cyl(0.014, 0.016, 0.34, 0.6, 0.24, 0.56, C.woodDark, 5, { rz: -0.7 }).box(0.05, 0.12, 0.05, 0.545, 0.2, 0.56, C.flint, { rz: -0.4, tex: 'rock' });
     logs(k, 0.72, 0.18, 0.2);
+  },
+  longhouse(k) {
+    k.box(2.8, 0.03, 1.8, 0, 0, 0, C.earth);
+    // Daub between stout posts under a long straw roof.
+    k.box(2.3, 0.46, 0.94, -0.1, 0.03, -0.3, C.daub, { tex: 'plaster' });
+    for (let i = 0; i < 8; i++) for (const s of [-1, 1]) k.cyl(0.032, 0.04, 0.52, -1.24 + i * 0.326, 0.02, -0.3 + s * 0.48, C.wood, 6);
+    for (const s of [-1, 1]) k.box(2.4, 0.05, 0.06, -0.1, 0.47, -0.3 + s * 0.48, C.woodDark);
+    k.gable(2.3, 0.72, 1.06, -0.1, 0.5, -0.3, C.thatch, C.daub, { over: 0.16, t: 0.1 });
+    k.cyl(0.055, 0.055, 2.62, -0.1, 1.24 - 1.31, -0.3, C.thatchDark, 8, { rz: Math.PI / 2, tex: 'thatch' });
+    for (let i = 0; i < 6; i++) k.at(-1.12 + i * 0.41, 1.2, -0.3, 0, () => { for (const s of [-1, 1]) k.cyl(0.014, 0.016, 0.34, 0, -0.1, s * 0.1, C.woodDark, 5, { rx: s * -0.75 }); });
+    // Carved boards cross over each end.
+    for (const e of [-1, 1]) for (const s of [-1, 1]) k.box(0.035, 1.02, 0.07, -0.1 + e * 1.33, 0.42, -0.3 + s * 0.34, C.woodLight, { rx: s * -0.72 });
+    k.box(0.3, 0.38, 0.03, -0.3, 0.03, 0.18, '#2a1d14').box(0.05, 0.43, 0.06, -0.48, 0.03, 0.19, C.wood).box(0.05, 0.43, 0.06, -0.12, 0.03, 0.19, C.wood).box(0.46, 0.06, 0.07, -0.3, 0.44, 0.19, C.woodLight).box(0.15, 0.35, 0.014, -0.22, 0.04, 0.215, C.hide, { ry: 0.3 });
+    for (const x of [-0.95, 0.5]) k.box(0.15, 0.13, 0.02, x, 0.24, 0.175, '#2a1d14').box(0.2, 0.025, 0.04, x, 0.37, 0.18, C.wood);
+    for (const x of [0.9, -0.95]) k.cyl(0.075, 0.075, 0.02, x, 0.28, 0.205, x > 0 ? '#8d3a2c' : C.hide, 10, { rx: Math.PI / 2, tex: 'cloth' }).ball(0.022, x, 0.28, 0.225, C.bronze);
+    // The yard: a goat pen, a hearth with a pot, firewood.
+    for (let i = 0; i < 5; i++) k.cyl(0.02, 0.026, 0.26, 0.52 + i * 0.2, 0.03, 0.84, C.wood, 5).cyl(0.02, 0.026, 0.26, 1.32, 0.03, 0.34 + i * 0.125, C.wood, 5);
+    for (const y of [0.12, 0.22]) k.cyl(0.012, 0.014, 0.82, 0.92, y - 0.41, 0.84, C.woodLight, 5, { rz: Math.PI / 2 }).cyl(0.012, 0.014, 0.5, 1.32, y - 0.25, 0.59, C.woodLight, 5, { rx: Math.PI / 2 });
+    k.at(0.92, 0.03, 0.54, 0.5, () => { k.box(0.22, 0.11, 0.1, 0, 0.1, 0, '#d8cfc0', { tex: 'cloth' }).box(0.08, 0.09, 0.07, 0.14, 0.18, 0, '#cfc4b2', { tex: 'cloth' }); for (const x of [-0.08, 0.08]) for (const z of [-0.03, 0.03]) k.cyl(0.012, 0.012, 0.11, x, 0, z, '#8c7c68', 4); for (const z of [-0.02, 0.02]) k.cone(0.012, 0.07, 0.13, 0.26, z, C.woodDark, 4, { rz: 0.5 }); });
+    for (let i = 0; i < 7; i++) { const a = (i / 7) * 6.28; k.boulder(0.05, -0.62 + Math.cos(a) * 0.15, 0.04, 0.6 + Math.sin(a) * 0.15, C.stone); }
+    k.cone(0.06, 0.17, -0.62, 0.05, 0.6, '#ff9a35', 5, { slot: 'glow' }).cyl(0.09, 0.06, 0.1, -0.62, 0.22, 0.6, C.terraDark, 9, { tex: 'plain' });
+    for (const s of [-1, 1]) k.cyl(0.014, 0.016, 0.46, -0.62 + s * 0.17, 0.03, 0.6, C.woodDark, 5, { rz: s * 0.32 });
+    logs(k, -1.14, 0.56, 0.2); pot(k, -0.12, 0.72); pot(k, 0.04, 0.6, 0.8); sack(k, 0.2, 0.42, 0.9);
+    bush(k, -1.3, -0.86, 0.12, C.leaf); bush(k, 1.28, -0.8, 0.14, C.leafDark);
+  },
+  kiln(k) {
+    k.box(2.8, 0.03, 1.8, 0, 0, 0, C.earth);
+    // Two clay domes, one of them firing.
+    const oven = (x: number, z: number, s: number, lit: boolean) => k.at(x, 0.02, z, 0.25, () => {
+      k.cyl(0.46, 0.52, 0.16, 0, 0, 0, C.stone, 12, { tex: 'masonry' }).dome(0.45, 0, 0.15, 0, '#b07a55', 12, { tex: 'plaster' });
+      k.cyl(0.1, 0.14, 0.2, 0, 0.55, 0, '#9a6444', 9, { tex: 'plaster' }).cyl(0.075, 0.075, 0.012, 0, 0.75, 0, '#1d1410', 9);
+      for (let i = 0; i < 5; i++) { const a = i * 1.15 + 0.7; k.cyl(0.03, 0.03, 0.02, Math.cos(a) * 0.33, 0.44, Math.sin(a) * 0.33, '#2a1a12', 7, { rx: Math.sin(a) * 0.9, rz: -Math.cos(a) * 0.9 }); }
+      k.box(0.3, 0.26, 0.16, 0, 0, 0.46, '#8f5c3e', { tex: 'plaster' }).box(0.17, 0.18, 0.02, 0, 0.02, 0.545, lit ? '#ff8428' : '#1d1410', lit ? { slot: 'glow' } : {});
+    }, s);
+    oven(-0.78, -0.32, 1.08, true); oven(0.1, -0.5, 0.8, false);
+    // The potter's shelter: posts, a straw lean-to, the wheel and a bench of wet clay.
+    for (const x of [0.56, 1.3]) k.cyl(0.032, 0.042, 0.92, x, 0.02, -0.76, C.wood, 6).cyl(0.032, 0.042, 0.7, x, 0.02, 0.12, C.wood, 6);
+    k.box(1.02, 0.09, 1.14, 0.93, 0.8, -0.32, C.thatch, { rx: 0.25 }).box(1.05, 0.06, 0.18, 0.93, 0.95, -0.86, C.thatchDark, { rx: 0.25 });
+    for (let i = 0; i < 7; i++) k.cyl(0.02, 0.024, 0.52, 0.62 + i * 0.105, 0.02, -0.74, C.woodLight, 5);
+    k.cyl(0.05, 0.07, 0.17, 0.78, 0.02, -0.24, C.woodDark, 7).cyl(0.15, 0.15, 0.03, 0.78, 0.19, -0.24, C.woodLight, 14, { tex: 'planks' }).cyl(0.055, 0.035, 0.1, 0.78, 0.22, -0.24, '#a8755a', 9, { tex: 'plain' });
+    k.box(0.36, 0.04, 0.2, 1.14, 0.26, -0.44, C.woodLight, { tex: 'planks' }).box(0.04, 0.26, 0.16, 1.0, 0.02, -0.44, C.wood).box(0.04, 0.26, 0.16, 1.28, 0.02, -0.44, C.wood).ball(0.08, 1.08, 0.34, -0.44, '#a8755a', 1, { tex: 'plain' }).ball(0.05, 1.22, 0.33, -0.42, '#a8755a', 1, { tex: 'plain' });
+    // Finished jars drying on a rack, tall ones in the straw, fuel for the night.
+    for (const y of [0.16, 0.4]) { k.box(0.9, 0.03, 0.2, 0.22, y, 0.56, C.wood, { tex: 'planks' }); for (let i = 0; i < 5; i++) k.cyl(0.055 - (i % 2) * 0.012, 0.035, 0.11 + (i % 3) * 0.02, -0.13 + i * 0.175, y + 0.03, 0.56, i % 2 ? C.terra : '#c08a5e', 9, { tex: 'plain' }); }
+    for (const x of [-0.25, 0.69]) k.box(0.04, 0.44, 0.2, x, 0.02, 0.56, C.woodDark);
+    pot(k, 0.92, 0.5, 1.5); pot(k, 1.16, 0.64, 1.7); pot(k, 1.24, 0.36, 1.2); pot(k, 0.9, 0.78, 1.1); pot(k, 1.28, 0.82, 1);
+    logs(k, -1.12, 0.56, 0.1); logs(k, -0.72, 0.72, 0.4);
+    k.cyl(0.2, 0.24, 0.05, -1.24, 0.02, 0.12, '#8a5d44', 10, { tex: 'plain' });
+    bush(k, -1.28, -0.82, 0.12, C.leaf); bush(k, 0.32, -0.84, 0.1, C.leafDark);
   },
   totem(k) {
     for (let i = 0; i < 7; i++) { const a = (i / 7) * 6.283; k.boulder(0.1, Math.cos(a) * 0.24, 0.03, Math.sin(a) * 0.24, C.stone); }
@@ -319,14 +371,29 @@ const cache = new Map<string, Model>();
 const VARIED = new Set(['hut', 'villa', 'townhouse', 'merchant']);
 export const variantOf = (def: string, id: number): number => (VARIED.has(def) ? id % 3 : 0);
 
-export function buildingModel(id: string, opts: { era: Era; theme: string; level?: number; variant?: number }): Model {
-  const v = VARIED.has(id) ? opts.variant ?? 0 : 0;
-  const key = id === 'townhall' ? `${id}:${opts.era}:${opts.theme}` : id in WONDERS ? `${id}:${opts.level ?? 1}` : `${id}:${v}`;
+/** Straw, tiles and slate under painted roofs. Straw only takes a tint. */
+const roofs = (straw: string, tile: string, slate: string): Record<string, string> => {
+  const dark = (c: string, by: number) => `#${new THREE.Color(c).multiplyScalar(by).getHexString()}`;
+  return {
+    [C.thatch]: straw, [C.thatchLight]: dark(straw, 1.12), [C.thatchDark]: dark(straw, 0.7),
+    [C.terra]: tile, [C.terraDark]: dark(tile, 0.62), '#8f5744': tile, '#8f4a38': tile, '#8a4e3c': dark(tile, 0.8), [C.slate]: slate, '#6b6459': dark(slate, 0.85),
+  };
+};
+export const ROOFS: Record<string, Record<string, string>> = {
+  saffron: roofs('#d9ac3e', '#d59a2c', '#c08a2a'), azure: roofs('#6f9db4', '#3478a6', '#2b628f'),
+  verdigris: roofs('#8fa978', '#55997f', '#47836f'), plum: roofs('#9a7590', '#7b3f69', '#5f3557'),
+};
+
+export type Look = Pick<Looks, 'townhall' | 'roofs' | 'sky'>;
+export function buildingModel(id: string, opts: { era: Era; look?: Look; level?: number; variant?: number }): Model {
+  const v = VARIED.has(id) ? opts.variant ?? 0 : 0, { look } = opts, theme = look?.townhall ?? 'classic';
+  const lamps = !!SKIES[look?.sky ?? 'day']?.lamps, roof = id in WONDERS || BUILDINGS[id].premium ? '' : look?.roofs ?? '';
+  const key = `${id === 'townhall' ? `${id}:${opts.era}:${theme}` : id in WONDERS ? `${id}:${opts.level ?? 1}` : `${id}:${v}:${ROOFS[roof] ? roof : ''}`}:${lamps}`;
   let model = cache.get(key);
   if (!model) {
-    if (id === 'townhall') model = townHall(opts.era, opts.theme);
+    if (id === 'townhall') model = townHall(opts.era, theme, lamps);
     else {
-      const k = new MeshKit(7 + v * 13);
+      const k = new MeshKit(7 + v * 13, { dye: ROOFS[roof], lamps });
       BUILDERS[id](k, opts.level ?? 1, v);
       model = k.build();
       if (v === 1) mirror(model);
@@ -336,10 +403,19 @@ export function buildingModel(id: string, opts: { era: Era; theme: string; level
   return model;
 }
 
+/** A building ready to be put on stage. Parts that move come last, and start where they are at `time`. */
+export function buildingGroup(id: string, opts: Parameters<typeof buildingModel>[1], override?: THREE.Material): { group: THREE.Group; moving: THREE.Group[] } {
+  const group = modelToGroup(buildingModel(id, opts), override), moving = moversOf(id).map((m) => modelToGroup(m, override));
+  // Shadows are only drawn again when something changes, so one that has stayed behind must not fall on what has moved on.
+  for (const m of moving) m.traverse((o) => { o.receiveShadow = false; });
+  if (moving.length) { MOVERS[id].move(moving, 0); group.add(...moving); }
+  return { group, moving };
+}
+
 /** Top of a wonder, for whatever floats above it. */
 export function modelHeight(id: string, level: number): number {
   let top = 0;
-  for (const g of Object.values(buildingModel(id, { era: 0, theme: 'classic', level }))) {
+  for (const g of Object.values(buildingModel(id, { era: 0, level }))) {
     if (!g.boundingBox) g.computeBoundingBox();
     top = Math.max(top, g.boundingBox!.max.y);
   }

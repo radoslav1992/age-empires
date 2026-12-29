@@ -39,6 +39,7 @@ export class QuestManager {
       case 'population': return resources.population().total;
       case 'happiness': return resources.happiness();
       case 'harbour': return state.harbour.level;
+      case 'treasures': return state.treasures.length;
       case 'land': return state.plots.length - START_PLOTS;
       default: return state.stats[q.stat];
     }

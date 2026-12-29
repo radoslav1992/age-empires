@@ -2,18 +2,20 @@ import { applyAction, type Action } from './actions';
 import { clock } from './clock';
 import { BuildingManager, type Yield } from './BuildingManager';
 import { CampaignMap } from './CampaignMap';
+import { Chronicle } from './Chronicle';
 import { CityGrid } from './CityGrid';
-import { COLLECT_ALL_COST, PREMIUM_PLOT_COST, THEMES } from './data';
+import { COLLECT_ALL_COST, COMFORTS, PREMIUM_PLOT_COST, THEMES, type ThemeDef } from './data';
 import { DailyGift } from './DailyGift';
 import { EraManager } from './EraManager';
 import { EventBus } from './EventBus';
 import { plotKey } from './GameState';
 import { Harbour } from './Harbour';
+import { Orders, rollOrders } from './Orders';
 import { QuestManager } from './QuestManager';
 import { ResourceManager } from './ResourceManager';
 import { RoadGraph } from './RoadGraph';
 import { TechTree } from './TechTree';
-import type { Cost, GameState, PlacedBuilding } from './types';
+import type { Cost, GameState, Looks, PlacedBuilding } from './types';
 
 /** `raised` lists the wonders that gained a level, `ships` counts those that came home. */
 export interface OfflineReport extends Yield { awayMs: number; raised: PlacedBuilding[]; ships: number }
@@ -31,7 +33,11 @@ export class Game {
   readonly quests: QuestManager;
   readonly daily: DailyGift;
   readonly harbour: Harbour;
+  readonly orders: Orders;
+  readonly chronicle: Chronicle;
   readonly offline: OfflineReport | null;
+  /** A look the player is trying on. Only this screen shows it, and the city itself does not know. */
+  trial: ThemeDef | null = null;
 
   constructor(readonly state: GameState) {
     this.grid = new CityGrid(state);
@@ -44,17 +50,31 @@ export class Game {
     this.quests = new QuestManager(state, this.bus, this.resources);
     this.daily = new DailyGift(state, this.bus, this.resources);
     this.harbour = new Harbour(state, this.bus, this.resources);
+    this.orders = new Orders(state, this.bus, this.resources);
+    this.chronicle = new Chronicle(state, this.bus, this.resources);
     this.offline = this.catchUp();
   }
 
   tick(now = clock.now()): void {
     this.advance(Math.max(now, this.state.lastSeen));
     this.quests.check();
+    this.orders.check();
     this.bus.emit('tick', now);
   }
 
   /** Brings timers up to `now`. One long step gives the same city as many short ones. */
   private advance(now: number): void {
+    // New orders count from what the city had at midnight, whenever it is looked at next.
+    const midnight = this.orders.due(now);
+    if (midnight !== null) {
+      this.pass(Math.max(midnight, this.state.lastSeen));
+      rollOrders(this.state, midnight);
+      this.bus.emit('resources');
+    }
+    this.pass(now);
+  }
+
+  private pass(now: number): void {
     // The Great Library changes how fast points arrive, so they are counted up to the moment it was done.
     for (let t = this.buildings.nextWonder(now); t !== null; t = this.buildings.nextWonder(now)) {
       t = Math.max(t, this.state.lastSeen);
@@ -103,7 +123,7 @@ export class Game {
     rebuilt.forEach((b) => this.bus.emit('building:completed', b));
     this.bus.emit('network');
     if (plots.join() !== s.plots.join()) this.bus.emit('plots', s.plots.at(-1)!);
-    if (themes.townhall !== s.themes.townhall || themes.biome !== s.themes.biome) this.bus.emit('theme');
+    if (JSON.stringify(themes) !== JSON.stringify(s.themes)) this.bus.emit('theme');
     if (era !== s.era) this.bus.emit('era', s.era);
     if (harbour !== JSON.stringify(s.harbour)) this.bus.emit('harbour');
     this.bus.emit('resources');
@@ -151,15 +171,18 @@ export class Game {
       this.bus.emit('toast', { text: 'Nothing is ready to harvest yet', tone: 'info' });
       return false;
     }
-    if (!this.resources.spend({ diamonds: COLLECT_ALL_COST })) return false;
+    if (!this.resources.spend({ diamonds: this.collectAllCost() })) return false;
     ready.forEach((b) => this.buildings.collect(b));
     this.harbour.unload();
     return true;
   }
 
+  /** The Town Steward does it for nothing. */
+  collectAllCost(): number { return this.state.comforts.includes('steward') ? 0 : COLLECT_ALL_COST; }
+
   expansionCost(): Cost {
     const n = this.state.coinExpansions + 1;
-    return { coins: 400 * n * n, supplies: 200 * n * n };
+    return { coins: 500 * n ** 3, supplies: 250 * n ** 3 };
   }
 
   /** Unlock a 4x4 plot with a free expansion, gold and supplies, or diamonds. */
@@ -174,6 +197,24 @@ export class Game {
     } else if (!this.resources.spend({ diamonds: PREMIUM_PLOT_COST })) return false;
     this.state.plots.push(plotKey(px, py));
     this.bus.emit('plots', plotKey(px, py));
+    this.bus.emit('resources');
+    return true;
+  }
+
+  /** What the city looks like on this screen: its own looks, and the one being tried on. */
+  looks(): Looks { return this.trial ? { ...this.state.themes, [this.trial.slot]: this.trial.id } : this.state.themes; }
+
+  tryOn(id: string | null): void {
+    const theme = THEMES.find((t) => t.id === id) ?? null;
+    if (theme === this.trial) return;
+    this.trial = theme;
+    this.bus.emit('theme');
+  }
+
+  buyComfort(id: string): boolean {
+    const comfort = Object.values(COMFORTS).find((c) => c.id === id);
+    if (!comfort || this.state.comforts.includes(id) || !this.resources.spend({ diamonds: comfort.diamonds })) return false;
+    this.state.comforts.push(id);
     this.bus.emit('resources');
     return true;
   }

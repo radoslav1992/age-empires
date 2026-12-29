@@ -7,7 +7,7 @@ export interface DiamondPack { id: string; name: string; diamonds: number; cents
 
 /** Shared by the shop and the server, which decides what an order is worth. Prices are in euro cents and include tax. */
 export const PACKS: DiamondPack[] = [
-  { id: 'starter', name: 'Starter Pouch', diamonds: 100, cents: 199, note: 'Enough for the Autumn Valley theme' },
+  { id: 'starter', name: 'Starter Pouch', diamonds: 100, cents: 199, note: 'Enough for a new look, or a few ornaments' },
   { id: 'builder', name: "Builder's Chest", diamonds: 600, cents: 999, note: '20% more diamonds per euro' },
   { id: 'emperor', name: "Emperor's Vault", diamonds: 1500, cents: 1999, note: '50% more diamonds per euro' },
 ];

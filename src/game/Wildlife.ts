@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { bird, deer, duck, sheep } from '../assets/animals';
 import { materials } from '../assets/materials';
+import { castOf } from '../assets/skies';
 import type { Model } from '../assets/MeshKit';
 import { heightAt, riverX, slopeAt, WATER_Y } from '../assets/terrain';
 import { GRID } from './data';
@@ -15,8 +16,6 @@ const HERDS = [
 const DUCKS = 7, GULLS = 5, FLOCK = 11;
 /** Seconds between two flocks passing over. */
 const PASSING = 45;
-/** Where a shadow falls for every unit of height, away from the sun. */
-const CAST = [22 / 24, -12 / 24];
 
 interface Beast { kind: 'deer' | 'sheep'; form: number; x: number; z: number; home: readonly [number, number]; goal: [number, number]; turn: number; rest: number; grazing: boolean }
 
@@ -121,10 +120,12 @@ export class Wildlife {
 
   /** Gulls circle over the shore, and from time to time a flock crosses the valley. */
   private fly(time: number): void {
+    // Where a shadow falls for every unit of height, away from the light.
+    const cast = castOf(this.game.looks().sky);
     const wing = (key: string, x: number, y: number, z: number, turn: number, bank: number) => {
       this.put(key, x, y, z, turn, 1, bank);
-      const g = Math.max(WATER_Y, heightAt(x + CAST[0] * y, z + CAST[1] * y));
-      this.put('shadow', x + CAST[0] * (y - g), g + 0.04, z + CAST[1] * (y - g), turn, 0.8);
+      const g = Math.max(WATER_Y, heightAt(x + cast[0] * y, z + cast[1] * y));
+      this.put('shadow', x + cast[0] * (y - g), g + 0.04, z + cast[1] * (y - g), turn, 0.8);
     };
     for (let i = 0; i < GULLS; i++) {
       const a = time * (0.16 + i * 0.012) + i * 1.9, r = 2.2 + (i % 3) * 0.9, cx = 6 + Math.sin(time * 0.03 + i) * 5, cz = 16.5;

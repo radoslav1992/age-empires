@@ -38,15 +38,16 @@ export class Modal {
   get canDismiss(): boolean { return this.closable; }
   setTitle(t: string): void { this.root.querySelector('[data-title]')!.textContent = t; }
 
-  /** Replaces the content only when it changed, and keeps keyboard focus on the same control. */
-  protected paint(html: string): void {
-    if (html === this.painted) return;
+  /** Replaces the content only when it changed, and says so. Keeps keyboard focus on the same control. */
+  protected paint(html: string): boolean {
+    if (html === this.painted) return false;
     const at = this.body.contains(document.activeElement) ? (document.activeElement as HTMLElement).dataset : null;
     this.painted = html;
     this.body.innerHTML = html;
-    if (!at) return;
+    if (!at) return true;
     const same = [...this.body.querySelectorAll<HTMLElement>('[data-act]')].find((n) => n.dataset.act === at.act && n.dataset.arg === at.arg && !n.hasAttribute('disabled'));
     (same ?? this.root.querySelector<HTMLElement>('.modal')!).focus({ preventScroll: true });
+    return true;
   }
 
   open(): void {

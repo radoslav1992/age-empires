@@ -6,7 +6,7 @@ import { icons, type IconName } from './icons';
 /** Bars that show how full the store of research points is. */
 const PIPS = 10;
 
-export type HudAction = 'build' | 'research' | 'map' | 'harvest' | 'shop' | 'account' | 'sound' | 'effects' | 'music' | 'diamonds' | 'hall' | 'share' | 'friends' | 'gift' | 'harbour';
+export type HudAction = 'build' | 'research' | 'map' | 'harvest' | 'shop' | 'account' | 'sound' | 'effects' | 'music' | 'diamonds' | 'hall' | 'share' | 'friends' | 'gift' | 'harbour' | 'square';
 
 /** Resource lintel along the top and the action bar along the bottom. */
 export class Hud {
@@ -16,6 +16,7 @@ export class Hud {
   private sounds: HTMLElement;
   private shown: Record<string, number> = {};
   private nodes = new Map<string, HTMLElement>();
+  private price = el('<span class="absolute -top-2 right-0 flex items-center gap-0.5 rounded bg-abyss px-1.5 py-0.5 text-xs font-bold"></span>');
 
   constructor(parent: HTMLElement, private game: Game, act: (a: HudAction) => void) {
     const stat = (key: string, icon: IconName, title: string) =>
@@ -63,12 +64,12 @@ export class Hud {
         </nav>
       </div>`);
     const harvest = this.bottom.querySelector('[data-act=harvest]')!;
-    harvest.setAttribute('aria-label', 'Collect all for 5 diamonds');
-    harvest.append(el(`<span class="absolute -top-2 right-0 flex items-center gap-0.5 rounded bg-abyss px-1.5 py-0.5 text-xs font-bold">5${icons.diamonds}</span>`));
+    harvest.append(this.price);
 
     this.side = el(`
       <div class="side absolute z-10 flex flex-col gap-3 pointer-events-auto">
         <button class="btn btn-icon relative hidden text-2xl" data-act="harbour" title="Harbour" aria-label="Harbour">${icons.ship}</button>
+        <button class="btn btn-icon relative hidden text-2xl" data-act="square" title="Town square" aria-label="Town square">${icons.square}</button>
         <button class="btn btn-icon text-2xl" data-act="share" title="Share your city" aria-label="Share your city">${icons.share}</button>
         <button class="btn btn-icon relative text-2xl" data-act="friends" title="Friends and rankings" aria-label="Friends and rankings">${icons.friends}</button>
         <button class="btn btn-gold btn-icon pulse-hint hidden text-2xl" data-act="gift" title="Daily gift" aria-label="Collect the daily gift">${icons.gift}</button>
@@ -110,8 +111,8 @@ export class Hud {
 
   giftReady(v: boolean): void { this.side.querySelector('[data-act=gift]')!.classList.toggle('hidden', !v); }
 
-  /** Ships come with the Bronze Age. */
-  harbourOpen(v: boolean): void { this.side.querySelector('[data-act=harbour]')!.classList.toggle('hidden', !v); }
+  /** Ships, orders and festivals come with the Bronze Age. */
+  bronzeOpen(v: boolean): void { this.side.querySelectorAll('[data-act=harbour], [data-act=square]').forEach((b) => b.classList.toggle('hidden', !v)); }
 
   badge(act: HudAction, on: boolean): void {
     const b = (this.bottom.querySelector(`[data-act=${act}]`) ?? this.side.querySelector(`[data-act=${act}]`))!;
@@ -122,7 +123,14 @@ export class Hud {
 
   hint(act: HudAction | null): void {
     this.bottom.querySelectorAll('[data-act]').forEach((b) => b.classList.toggle('pulse-hint', (b as HTMLElement).dataset.act === act));
-    this.side.querySelector('[data-act=harbour]')!.classList.toggle('pulse-hint', act === 'harbour');
+    for (const a of ['harbour', 'square']) this.side.querySelector(`[data-act=${a}]`)!.classList.toggle('pulse-hint', act === a);
+  }
+
+  /** What collecting everything at once costs. */
+  harvestCost(diamonds: number): void {
+    this.price.classList.toggle('hidden', !diamonds);
+    this.price.innerHTML = `${diamonds}${icons.diamonds}`;
+    this.bottom.querySelector('[data-act=harvest]')!.setAttribute('aria-label', diamonds ? `Collect all for ${diamonds} diamonds` : 'Collect all');
   }
 
   /** Called every frame: balances roll towards their new value. */

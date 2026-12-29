@@ -81,3 +81,13 @@ export function eraFrieze(era: Era): string {
   }
   return c.toDataURL();
 }
+
+/** Light that fades out evenly on all sides. */
+export function puddleTexture(): THREE.CanvasTexture {
+  const [c, g] = canvas(64);
+  const glow = g.createRadialGradient(32, 32, 0, 32, 32, 32);
+  for (let i = 0; i <= 8; i++) glow.addColorStop(i / 8, `rgba(255,255,255,${(1 - i / 8) ** 1.8})`);
+  g.fillStyle = glow;
+  g.fillRect(0, 0, 64, 64);
+  return finish(c);
+}

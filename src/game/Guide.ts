@@ -10,7 +10,7 @@ export interface Screen {
   /** The sector shown on the map, and whether its army is being chosen. */
   sector: { id: string; picking: boolean } | null;
   /** The open tab of the build menu. */
-  menu: Category | null;
+  menu: Category | 'ornament' | null;
   placing: PlacementState | null;
   /** The building whose panel is open. */
   building: PlacedBuilding | null;
@@ -25,7 +25,10 @@ export type Spot = { act: string; arg?: string; or?: string } | { building: Plac
 /** Without a spot there is nothing to do but wait, or something to put right by hand. */
 export interface Step { text: string; spot: Spot | null }
 
-const SQUAD = 3;
+/** How many units are enough for the first sectors. */
+/** Quests from the time when building beside a road is no longer news. */
+const LATER = new Set(['built', 'land', 'province', 'population', 'happiness', 'goods', 'bronze']);
+const SQUADS: Record<string, number> = { reed: 3, flint: 7 };
 const DIRS = [[1, 0], [0, 1], [-1, 0], [0, -1]];
 const TAB_NAMES: Partial<Record<Category, string>> = { residential: 'Homes', production: 'Production', culture: 'Culture', military: 'Military', road: 'Roads' };
 
@@ -40,12 +43,15 @@ export class Guide {
 
   /** The next tap, or null when the guide should keep quiet. */
   step(screen: Screen): Step | null {
-    const { quests } = this.game;
+    const { quests, state, resources } = this.game;
     if (!quests.isIntro() || screen.dialog === 'other' || screen.placing?.moving) return null;
     this.screen = screen;
     const q = quests.current();
     const left = q.target - quests.progress();
     if (left <= 0) return this.claim();
+    // Whatever was built away from the road gets one before anything else, or it would stand idle.
+    const lost = LATER.has(q.stat) && (!screen.placing || screen.placing.defId === 'road') ? this.stranded() : null;
+    if (lost && this.nextRoad(lost)) return this.pave(lost);
     switch (q.stat) {
       case 'collected': return this.harvest();
       case 'huts': return this.build('hut', left);
@@ -55,9 +61,14 @@ export class Guide {
       case 'culture': return this.build('totem', left);
       case 'techs': return this.research('warfare');
       case 'trained': return this.train('club', left);
-      case 'conquered': return this.conquer();
+      case 'conquered': return this.conquer('reed');
       case 'bronze': return this.research('bronze');
-      case 'land': return this.expand();
+      case 'land': return this.settle();
+      case 'built': return this.build(q.of!, left);
+      case 'province': return this.conquer(q.of!);
+      case 'population': return this.crowd();
+      case 'goods': return this.earn({ supplies: state.supplies + 1 });
+      case 'happiness': return this.build(state.techs.circles?.done && resources.canAfford(BUILDINGS.circle.cost) ? 'circle' : 'totem', 1);
       case 'hurried': return this.hurry();
       default: return null;
     }
@@ -104,7 +115,8 @@ export class Guide {
       return { text: def.needsRoad ? 'Move it onto free ground beside a road' : 'Move it onto free ground', spot: null };
     }
     if (!buildings.isUnlocked(def)) return this.research(def.tech!);
-    if (resources.population().free < -(def.population ?? 0)) return this.build('hut', 1);
+    if (!this.game.grid.findSpot(def, 0, 0)) return this.expand();
+    if (resources.population().free < -(def.population ?? 0)) return this.crowd();
     if (!resources.canAfford(def.cost)) return this.earn(def.cost);
     if (menu === def.category) return { text: `Pick the ${def.name}`, spot: { act: 'pick', arg: id } };
     if (menu) return { text: `Look under ${TAB_NAMES[def.category]}`, spot: { act: 'tab', arg: def.category } };
@@ -125,7 +137,9 @@ export class Guide {
 
   /** What is missing before supplies are being made, or null when they are. */
   private workshop(): Step | null {
-    const shop = this.owned((b) => !!BUILDINGS[b.def].supplyMult);
+    const makes = (b: PlacedBuilding) => !!BUILDINGS[b.def].supplyMult;
+    // One that stands idle comes first.
+    const shop = this.owned((b) => makes(b) && b.recipe === null && this.game.roads.isConnected(b)) ?? this.owned(makes);
     if (!shop) return this.build('workshop', 1);
     if (!this.game.roads.isConnected(shop)) return this.pave(shop);
     if (shop.recipe !== null) return null;
@@ -140,9 +154,28 @@ export class Guide {
     if (first) return this.research(first);
     const funded = tech.status(t) === 'funded';
     if (funded && !resources.canAfford(t.cost)) return this.earn(t.cost);
-    if (!funded && !state.rp) return this.wait('You are out of research points. One arrives every minute');
+    if (!funded && !state.rp) return this.meanwhile();
     if (this.screen.dialog !== 'research') return this.bar('research', 'Open Research');
     return funded ? { text: `Now unlock ${t.name}`, spot: { act: 'unlock', arg: id } } : { text: `Put your points into ${t.name}`, spot: { act: 'invest', arg: id } };
+  }
+
+  /** Out of research points. There is always gold to collect, and more to build. */
+  private meanwhile(): Step {
+    const b = this.ready('coins') ?? this.ready('supplies');
+    return b ? this.world({ text: 'Research points arrive one a minute. Collect this meanwhile', spot: { building: b } })
+      : this.wait('Research points arrive one a minute. Build whatever you like meanwhile');
+  }
+
+  /** The best home there is money for. */
+  private crowd(): Step {
+    const { state, resources } = this.game;
+    return this.build(state.techs.timber?.done && resources.canAfford(BUILDINGS.longhouse.cost) ? 'longhouse' : 'hut', 1);
+  }
+
+  /** Free land from research comes before land for gold. */
+  private settle(): Step {
+    const { state } = this.game;
+    return state.expansionTokens || state.techs.settling?.done ? this.expand() : this.research('settling');
   }
 
   private train(unit: UnitId, left: number): Step {
@@ -151,19 +184,24 @@ export class Guide {
     if (!camp) return this.build('warcamp', 1);
     if (!roads.isConnected(camp)) return this.pave(camp);
     left -= camp.queue.length;
-    if (left <= 0) return this.wait('They are training. It only takes a moment', { building: camp });
+    if (left <= 0 || camp.queue.length >= this.game.buildings.queueLimit()) return this.wait('They are training. It only takes a moment', { building: camp });
     if (!resources.canAfford(UNITS[unit].cost)) return this.earn(UNITS[unit].cost);
-    if (this.screen.building?.id === camp.id) return { text: left > 1 ? `Tap ${left} times for a squad of ${UNITS[unit].name}` : 'One more', spot: { act: 'train', arg: unit } };
+    if (this.screen.building?.id === camp.id) return { text: left > 1 ? `Tap ${Math.min(left, this.game.buildings.queueLimit() - camp.queue.length)} times for a squad of ${UNITS[unit].name}` : 'One more', spot: { act: 'train', arg: unit } };
     return this.world({ text: `Tap your ${BUILDINGS[camp.def].name}`, spot: { building: camp } });
   }
 
-  private conquer(): Step {
+  private conquer(id: string): Step {
     const { state, campaign, resources } = this.game;
     const { dialog, sector } = this.screen;
-    const p = PROVINCES.find((x) => campaign.status(x) === 'open')!;
+    const p = PROVINCES.find((x) => x.id === id)!;
+    // Whoever has gone another way has to win what lies before it.
+    const before = p.requires.find((r) => !state.conquered.includes(r));
+    if (before) return this.conquer(before);
+    if (campaign.status(p) !== 'open') return this.world({ text: 'Well done', spot: null });
+    const squad = SQUADS[id] ?? 7;
     const army = UNIT_IDS.reduce((n, u) => n + state.army[u], 0);
-    const strong = army >= SQUAD;
-    if (!strong && !resources.canAfford(p.negotiate)) return this.train('club', SQUAD - army);
+    const strong = army >= squad;
+    if (!strong && !resources.canAfford(p.negotiate)) return this.train('club', squad - army);
     if (dialog !== 'map') return this.bar('map', 'Open the Map');
     if (sector?.id !== p.id) return { text: `Look at ${p.name}`, spot: { act: 'province', arg: p.id } };
     if (sector.picking) return { text: 'Your army is ready. Begin the battle', spot: { act: 'fight' } };

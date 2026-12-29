@@ -59,7 +59,9 @@ export class TechTreeModal extends Modal {
     const st = g.tech.status(t);
     const got = g.tech.invested(t);
     const art = t.advanceTo ? buildingThumb('townhall', t.advanceTo as Era) : t.unit && !t.building ? unitThumb(t.unit) : t.building ? buildingThumb(t.building, 0) : null;
-    const pips = Array.from({ length: t.rp }, (_, i) => `<i class="h-2 grow rounded-sm ${i < got ? 'bg-[#b48be6]' : 'bg-abyss'}"></i>`).join('');
+    // Up to a dozen points can be counted. More become one bar.
+    const pips = t.rp > 12 ? `<div class="h-2 grow rounded-sm bg-abyss"><i class="block h-full rounded-sm bg-[#b48be6]" style="width:${(got / t.rp) * 100}%"></i></div>`
+      : Array.from({ length: t.rp }, (_, i) => `<i class="h-2 grow rounded-sm ${i < got ? 'bg-[#b48be6]' : 'bg-abyss'}"></i>`).join('');
     const foot =
       st === 'done' ? `<div class="flex items-center gap-1 text-sm font-semibold text-[#b7e07a]">${icons.check} Researched</div>`
       : st === 'locked' ? `<div class="flex gap-3 text-sm text-mist">${icons.lock}${costHtml(t.cost)}</div>`

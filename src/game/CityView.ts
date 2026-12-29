@@ -1,9 +1,11 @@
 import * as THREE from 'three';
-import { buildingModel, modelHeight, scaffoldModel, variantOf } from '../assets/buildings';
+import { buildingGroup, modelHeight, scaffoldModel, variantOf } from '../assets/buildings';
 import { roadMaterial } from '../assets/ground';
 import { ghostBad, ghostOk, materials, modelToGroup, time as sharedTime } from '../assets/materials';
+import { MOVERS } from '../assets/ornaments';
+import { SKIES, type Sky } from '../assets/skies';
 import { COVE } from '../assets/terrain';
-import { frameTexture } from '../assets/textures';
+import { frameTexture, puddleTexture } from '../assets/textures';
 import { BuildingManager } from './BuildingManager';
 import { footprint } from './CityGrid';
 import { clock } from './clock';
@@ -19,7 +21,7 @@ import { Tweens, easeOutBack } from './Tweens';
 import type { BuildingDef, PlacedBuilding } from './types';
 import { Wildlife } from './Wildlife';
 
-interface Entity { root: THREE.Group; body: THREE.Group; b: PlacedBuilding }
+interface Entity { root: THREE.Group; body: THREE.Group; moving: THREE.Group[]; b: PlacedBuilding }
 
 const HALF = GRID / 2;
 const DIRS = [[1, 0], [0, 1], [-1, 0], [0, -1]] as const;
@@ -30,8 +32,13 @@ const SMOKE: Record<string, [number, number, number][]> = {
   foundry: [[0.88, 2.1, -0.5], [1.22, 1.58, -0.3]],
   townhouse: [[-0.62, 2.55, -0.5]],
   hut: [[-0.2, 1.3, -0.2]],
+  longhouse: [[0.4, 1.35, -0.3]],
+  kiln: [[-0.78, 0.95, -0.32]],
   merchant: [[-0.62, 2.36, -0.5], [0.3, 2.04, -0.6]],
 };
+
+/** Ornaments and monuments with a light of their own. */
+const BRIGHT = new Set(['lanterns', 'pavilion', 'carousel', 'spheres', 'balloon', 'chapel', 'playhouse']);
 
 const UP = new THREE.Vector3(0, 1, 0);
 const facing = (turn: number) => (-turn * Math.PI) / 2;
@@ -52,7 +59,11 @@ export class CityView implements Stage {
   private wildlife: Wildlife;
   private harbour: HarbourView;
   private roads: THREE.InstancedMesh;
-  private roadEra = -1;
+  private roadLook = '';
+  /** Lamplight on the ground around the houses, once it is dark enough to see. */
+  private lamplight: THREE.InstancedMesh;
+  private setSky: (sky: Sky) => void;
+  private still = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
   private folk: Townsfolk;
   private ghost: THREE.Group | null = null;
   private ghostKey = '';
@@ -61,7 +72,7 @@ export class CityView implements Stage {
   private smokeClock = 0;
 
   constructor(private game: Game, private engine: Engine) {
-    engine.addLights(this.scene, 17);
+    this.setSky = engine.addLights(this.scene, 17);
     this.scene.fog = new THREE.Fog(0xffffff, 108, 138);
     this.land = new Landscape(game);
     this.wildlife = new Wildlife(game);
@@ -80,11 +91,14 @@ export class CityView implements Stage {
     this.cellMarks.renderOrder = 2;
     this.cellMarks.count = 0;
     this.cellMarks.setColorAt(0, new THREE.Color());
+    this.lamplight = new THREE.InstancedMesh(new THREE.PlaneGeometry(1, 1).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ map: puddleTexture(), color: '#ff9d42', transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, fog: false }), GRID * GRID);
+    this.lamplight.frustumCulled = false;
+    this.lamplight.renderOrder = 3;
     this.gridLines.visible = false;
     this.gridLines.position.y = 0.02;
     this.gridLines.frustumCulled = false;
 
-    this.scene.add(this.land.group, this.wildlife.group, this.harbour.group, this.roads, this.cellMarks, this.gridLines, this.particles.mesh, this.folk.group);
+    this.scene.add(this.land.group, this.wildlife.group, this.harbour.group, this.roads, this.lamplight, this.cellMarks, this.gridLines, this.particles.mesh, this.folk.group);
     this.rebuildEnvironment();
     for (const b of game.state.buildings) this.addEntity(b, false);
     this.listen();
@@ -108,7 +122,7 @@ export class CityView implements Stage {
     this.wildlife.update(dt, time);
     this.harbour.update(time);
     sharedTime.value = time;
-    materials.glow.emissiveIntensity = 0.85 + Math.sin(time * 9) * 0.06 + Math.sin(time * 23) * 0.05;
+    materials.glow.emissiveIntensity = this.sky.glow * (1 + Math.sin(time * 9) * 0.07 + Math.sin(time * 23) * 0.06);
 
     const now = clock.now();
     for (const e of this.entities.values()) {
@@ -116,10 +130,13 @@ export class CityView implements Stage {
         const k = THREE.MathUtils.clamp((now - e.b.startedAt) / Math.max(1, e.b.finishAt - e.b.startedAt), 0, 1);
         e.body.scale.y = 0.06 + k * 0.84;
       }
+      if (e.moving.length && !this.still) MOVERS[e.b.def].move(e.moving, time + e.b.id * 7);
     }
     this.smokeClock += dt;
     if (this.smokeClock > 0.42) { this.smokeClock = 0; this.emitSmoke(); }
   }
+
+  private get sky(): Sky { return SKIES[this.game.looks().sky] ?? SKIES.day; }
 
   // --- Coordinates ----------------------------------------------------------------
 
@@ -158,6 +175,11 @@ export class CityView implements Stage {
 
   berthAnchor(berth: number): { x: number; y: number; z: number } { return this.harbour.anchor(berth); }
 
+  showHall(): void {
+    const hall = this.game.state.buildings.find((b) => b.def === 'townhall');
+    if (hall) { const c = BuildingManager.center(hall, BUILDINGS.townhall); this.iso.focusOn(c.x, c.z); }
+  }
+
   /** Moves the ships to just below the middle of the screen, where no panel covers them and there is room to sail off. */
   showHarbour(): void { this.iso.focusOn(COVE.x - 1.5, COVE.z - 2.2); }
 
@@ -178,7 +200,7 @@ export class CityView implements Stage {
       this.clearGhost();
       this.ghostKey = key;
       if (defId !== 'road') {
-        this.ghost = modelToGroup(buildingModel(defId, { era: this.game.state.era, theme: this.game.state.themes.townhall, level }), ok ? ghostOk : ghostBad);
+        this.ghost = buildingGroup(defId, { era: this.game.state.era, look: this.game.looks(), level }, ok ? ghostOk : ghostBad).group;
         this.scene.add(this.ghost);
       }
       this.gridLines.visible = true;
@@ -263,6 +285,7 @@ export class CityView implements Stage {
     });
     bus.on('building:completed', (b) => {
       this.refreshEntity(b);
+      this.lightLamps();
       const c = BuildingManager.center(b, BUILDINGS[b.def]);
       this.particles.burst({ ...c, y: 1, count: 26, colors: ['#ffd24a', '#fff3d2', '#7fd0ee'], speed: 2.3, up: 4, life: 1, size: 0.07, spread: 1 });
     });
@@ -291,7 +314,9 @@ export class CityView implements Stage {
     });
     bus.on('theme', () => {
       this.rebuildEnvironment();
-      this.refreshHall();
+      this.lightLamps();
+      this.harbour.refresh();
+      for (const e of this.entities.values()) this.buildBody(e);
     });
     bus.on('era', () => {
       this.refreshHall();
@@ -326,7 +351,7 @@ export class CityView implements Stage {
     if (b.def === 'road') return;
     const root = new THREE.Group();
     this.scene.add(root);
-    const e: Entity = { root, body: new THREE.Group(), b };
+    const e: Entity = { root, body: new THREE.Group(), moving: [], b };
     this.entities.set(b.id, e);
     this.buildBody(e);
     this.positionEntity(e);
@@ -338,7 +363,9 @@ export class CityView implements Stage {
     e.root.clear();
     const s = this.game.state;
     const def = BUILDINGS[e.b.def];
-    e.body = modelToGroup(buildingModel(e.b.def, { era: s.era, theme: s.themes.townhall, level: e.b.level, variant: variantOf(e.b.def, e.b.id) }));
+    const { group, moving } = buildingGroup(e.b.def, { era: s.era, look: this.game.looks(), level: e.b.level, variant: variantOf(e.b.def, e.b.id) });
+    e.body = group;
+    e.moving = moving;
     e.root.add(e.body);
     if (!e.b.built || e.b.raising) e.root.add(modelToGroup(scaffoldModel(def.w, def.h)));
   }
@@ -387,10 +414,11 @@ export class CityView implements Stage {
 
   private rebuildRoads(): void {
     const { grid, roads, state } = this.game;
-    if (this.roadEra !== state.era) {
-      this.roadEra = state.era;
+    const look = this.game.looks().roads, key = `${state.era}:${look}`;
+    if (this.roadLook !== key) {
+      this.roadLook = key;
       (this.roads.material as THREE.Material).dispose();
-      this.roads.material = roadMaterial(state.era, this.land.ground.texture);
+      this.roads.material = roadMaterial(state.era, look, this.land.ground.texture);
     }
     const m = new THREE.Matrix4();
     const color = new THREE.Color();
@@ -411,15 +439,32 @@ export class CityView implements Stage {
       roads: paths.map((b) => ({ x: b.x, y: b.y, links: DIRS.filter(([dx, dy]) => { const near = grid.at(b.x + dx, b.y + dy); return near?.def === 'road' || (state.era > 0 && near?.def === 'townhall'); }) })),
     });
     this.land.grow();
+    this.lightLamps();
     this.folk.refresh();
     this.engine.invalidateShadows();
+  }
+
+  private lightLamps(): void {
+    const m = new THREE.Matrix4();
+    let n = 0;
+    if (this.sky.lamps) for (const b of this.game.state.buildings) {
+      const def = BUILDINGS[b.def];
+      if (b.def === 'road' || !b.built || (def.category === 'culture' && !BRIGHT.has(b.def))) continue;
+      const { w, h } = footprint(def, b.turn), c = BuildingManager.center(b, def);
+      this.lamplight.setMatrixAt(n++, m.makeScale(w * 1.75 + 1.6, 1, h * 1.75 + 1.6).setPosition(c.x, 0.11, c.z));
+    }
+    this.lamplight.count = n;
+    this.lamplight.visible = n > 0;
+    this.lamplight.instanceMatrix.needsUpdate = true;
+    (this.lamplight.material as THREE.MeshBasicMaterial).opacity = this.sky === SKIES.night ? 0.75 : 0.32;
   }
 
   // --- Landscape ----------------------------------------------------------------------------
 
   private rebuildEnvironment(): void {
     this.land.rebuild();
-    const sky = new THREE.Color(this.land.palette.sky);
+    this.setSky(this.sky);
+    const sky = new THREE.Color(this.sky.air ?? this.land.palette.sky);
     this.scene.background = sky;
     (this.scene.fog as THREE.Fog).color.copy(sky);
     const lines: number[] = [];

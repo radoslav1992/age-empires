@@ -1,4 +1,4 @@
-import { buildingThumb, unitThumb } from '../assets/thumbnails';
+import { buildingThumb, treasureThumb, unitThumb } from '../assets/thumbnails';
 import type { AudioEngine } from '../audio/AudioEngine';
 import { BattleView } from '../game/BattleView';
 import type { CityController } from '../game/CityController';
@@ -10,6 +10,7 @@ import type { Engine } from '../game/Engine';
 import type { Game } from '../game/Game';
 import { Guide, type Screen } from '../game/Guide';
 import type { InputController } from '../game/InputController';
+import { SHELVES, shelfFull, SPARE } from '../game/treasures';
 import type { Placement } from '../game/Placement';
 import type { Army, Era, PlacedBuilding, ProvinceDef } from '../game/types';
 import { ApiError } from '../services/api';
@@ -32,7 +33,9 @@ import { Pointer } from './Pointer';
 import { QuestAdvisor } from './QuestAdvisor';
 import { ShareModal } from './ShareModal';
 import { ShopModal } from './ShopModal';
+import { SquareModal } from './SquareModal';
 import { TechTreeModal } from './TechTreeModal';
+import { TrialBar } from './TrialBar';
 import { WorldOverlay } from './WorldOverlay';
 import { applyTheme } from './theme';
 
@@ -60,6 +63,8 @@ export class UI {
   private share: ShareModal;
   private friends: FriendsModal;
   private harbour: HarbourModal;
+  private square: SquareModal;
+  private trial: TrialBar;
   /** Ships that were waiting to be unloaded a moment ago. */
   private home: number;
   private notice: Modal;
@@ -88,7 +93,10 @@ export class UI {
     this.tech = new TechTreeModal(root, game, audio);
     this.campaign = new CampaignModal(root, game, audio, (p, army) => void this.startBattle(p, army));
     this.shop = new ShopModal(root, game, store, audio, d.user, d.mail, {
-      build: (id) => this.beginPlacement(id), land: () => this.showLand(), account: () => this.account.open(),
+      build: (id) => this.beginPlacement(id), land: () => this.showLand(), account: () => this.account.open(), tryOn: (id) => this.tryOn(id),
+    });
+    this.trial = new TrialBar(root, game, {
+      buy: () => this.buyTrial(), back: () => { this.endTrial(); this.shop.open(); }, more: () => { this.endTrial(); this.shop.open('diamonds'); },
     });
     this.account = new AccountModal(root, game, d.user, d.mail, d.account, () => { this.account.close(); this.shop.openWithdrawal(); });
     this.share = new ShareModal(root, game, d.engine, d.user);
@@ -98,6 +106,7 @@ export class UI {
     this.hud.badge('friends', d.news.waiting > 0);
     this.harbour = new HarbourModal(root, game, audio, () => view.showHarbour());
     this.home = game.harbour.home().length;
+    this.square = new SquareModal(root, game, audio, (a) => this.action(a));
     this.notice = new Modal(root, 'Notice', 'max-w-md');
     this.notice.onClose = () => this.waiting.shift()?.();
     onAct(this.notice.body, (act) => {
@@ -190,6 +199,8 @@ export class UI {
     bus.on('plots', () => audio.play('build'));
     bus.on('army', () => audio.play('clash'));
     bus.on('questReady', () => audio.play('quest'));
+    bus.on('orderReady', () => { audio.play('quest'); this.toast('An order is done. Your reward waits in the town square', 'good'); });
+    bus.on('treasure', (id) => this.treasureNotice(id));
     bus.on('conquered', (id) => this.campaign.isOpen && this.toast(`${id === 'citadel' ? 'The continent is yours' : id === 'crown' ? 'The far shore is yours' : 'The treaty is signed'}. Reward delivered`, 'good'));
     bus.on('era', (era) => {
       applyTheme(era);
@@ -210,6 +221,7 @@ export class UI {
     this.quests.render();
     if (this.sheet.isOpen) this.sheet.render();
     this.harbour.render();
+    this.square.render();
     const home = this.d.game.harbour.home(now).length;
     if (home > this.home) this.d.audio.play('bell');
     this.home = home;
@@ -221,7 +233,10 @@ export class UI {
     this.shop.render();
     this.campaign.render();
     const { game } = this.d;
-    this.hud.harbourOpen(game.state.era > 0);
+    this.hud.bronzeOpen(game.state.era > 0);
+    this.hud.harvestCost(game.collectAllCost());
+    this.trial.render();
+    this.hud.badge('square', game.orders.waiting() || game.chronicle.hasWaiting());
     this.hud.badge('research', game.tech.hasActionable());
     this.hud.badge('map', game.campaign.hasOpenSector() && Object.values(game.state.army).some((n) => n > 0));
     this.hud.hint(this.tips.on && game.quests.isIntro() ? null : this.quests.hint());
@@ -236,7 +251,7 @@ export class UI {
   }
 
   private lead(): void {
-    const on = this.tips.on && this.d.game.quests.isIntro();
+    const on = this.tips.on && this.d.game.quests.isIntro() && !this.d.game.trial;
     if (this.battle) { this.pointer.at(on ? this.battle.view.tip() : null); return; }
     const t = performance.now();
     if (t - this.guidedAt > 100) {
@@ -248,7 +263,7 @@ export class UI {
 
   private screen(): Screen {
     const { placement } = this.d;
-    const other = [this.notice, this.account, this.share, this.friends, this.shop, this.harbour].some((m) => m.isOpen);
+    const other = [this.notice, this.account, this.share, this.friends, this.shop, this.harbour, this.square].some((m) => m.isOpen);
     return {
       dialog: other ? 'other' : this.campaign.isOpen ? 'map' : this.tech.isOpen ? 'research' : null,
       sector: this.campaign.isOpen ? this.campaign.sector : null,
@@ -257,8 +272,35 @@ export class UI {
     };
   }
 
+  // --- Trying on looks -----------------------------------------------------------------------
+
+  private tryOn(id: string): void {
+    const { game, view } = this.d;
+    this.select(null);
+    game.tryOn(id);
+    if (game.trial?.slot === 'sails') view.showHarbour();
+    else if (game.trial?.slot === 'townhall') view.showHall();
+    this.layout();
+  }
+
+  private endTrial(): void {
+    this.d.game.tryOn(null);
+    this.layout();
+  }
+
+  private buyTrial(): void {
+    const { game, audio } = this.d, wanted = game.trial!.id;
+    // The city takes the look over without showing its old one in between.
+    game.trial = null;
+    const ok = game.dispatch({ t: 'theme', id: wanted });
+    audio.play(ok ? 'shower' : 'error');
+    if (!ok) game.tryOn(wanted);
+    this.layout();
+  }
+
   private action(a: HudAction): void {
     const { game, audio } = this.d;
+    if (game.trial) this.endTrial();
     if (a !== 'harvest') audio.play('click');
     if (a === 'build') { this.select(null); this.drawer.open(); this.layout(); }
     else if (a === 'research') this.tech.open();
@@ -269,6 +311,7 @@ export class UI {
     else if (a === 'share') this.share.open();
     else if (a === 'friends') this.friends.open();
     else if (a === 'harbour') { this.select(null); this.harbour.open(); }
+    else if (a === 'square') { this.select(null); this.square.open(); }
     else if (a === 'gift') this.dailyNotice();
     else if (a === 'sound') this.hud.showSounds(!this.hud.soundsOpen);
     else if (a === 'effects' || a === 'music') {
@@ -287,8 +330,9 @@ export class UI {
   private key(e: KeyboardEvent): void {
     if (e.key.toLowerCase() === 'r' && !e.ctrlKey && !e.metaKey && !e.altKey && this.d.placement.state) this.d.placement.turn();
     if (e.key !== 'Escape') return;
-    const open = [this.notice, this.account, this.share, this.friends, this.shop, this.harbour, this.campaign, this.tech].find((m) => m.isOpen);
+    const open = [this.notice, this.account, this.share, this.friends, this.shop, this.harbour, this.square, this.campaign, this.tech].find((m) => m.isOpen);
     if (this.hud.soundsOpen) this.hud.showSounds(false);
+    else if (this.d.game.trial && !open) { this.endTrial(); this.shop.open(); }
     else if (open) { if (open.canDismiss) open.close(); } else if (this.d.placement.state) this.d.placement.cancel();
     else if (this.drawer.isOpen) this.drawer.close();
     else this.select(null);
@@ -310,6 +354,7 @@ export class UI {
   }
 
   private select(b: PlacedBuilding | null): void {
+    if (this.d.game.trial) return;
     this.drawer.close();
     if (b && b.def !== 'road') this.d.audio.play('click');
     if (b) this.sheet.showBuilding(b); else this.sheet.hide();
@@ -318,6 +363,7 @@ export class UI {
   }
 
   private selectPlot(px: number, py: number): void {
+    if (this.d.game.trial) return;
     this.drawer.close();
     this.d.audio.play('click');
     this.sheet.showPlot(px, py);
@@ -333,9 +379,11 @@ export class UI {
 
   /** The bottom of the screen shows one thing at a time. */
   private layout(): void {
-    const busy = this.sheet.isOpen || this.drawer.isOpen;
+    const trying = !!this.d.game.trial, busy = this.sheet.isOpen || this.drawer.isOpen || trying;
+    this.trial.render();
     this.hud.setBottomVisible(!busy && !this.battle);
-    this.quests.setVisible(!this.battle && !(busy && window.innerHeight < 640));
+    this.overlay.setVisible(!trying && !this.battle);
+    this.quests.setVisible(!this.battle && !trying && !(busy && window.innerHeight < 640));
   }
 
   // --- Battle -------------------------------------------------------------------------------
@@ -425,7 +473,7 @@ export class UI {
         <li><img data-hall="${i}" alt="" class="niche mx-auto aspect-square w-full max-w-24 short:max-w-16" />${e.name}</li>`).join('')}</ol>`,
     'Show me around', '', '<button class="btn btn-quiet mt-1 w-full" data-close data-act="alone">I’ll find my own way</button>');
     // These are the first pictures drawn, which takes a slow phone a second. One at a time keeps the page alive.
-    this.notice.body.querySelectorAll<HTMLImageElement>('[data-hall]').forEach((img, i) => window.setTimeout(() => (img.src = buildingThumb('townhall', i as Era, themes.townhall)), 250 + i * 120));
+    this.notice.body.querySelectorAll<HTMLImageElement>('[data-hall]').forEach((img, i) => window.setTimeout(() => (img.src = buildingThumb('townhall', i as Era, themes)), 250 + i * 120));
   }
 
   private eraNotice(era: Era): void {
@@ -433,11 +481,27 @@ export class UI {
     const art = BUILDING_LIST.filter((b) => b.era === era && !b.tech && !b.province && !b.premium).map((b) => [buildingThumb(b.id, era), b.name]);
     for (const u of Object.values(UNITS)) if (u.era === era && !u.tech) art.push([unitThumb(u.id), u.name]);
     this.showNotice(`Welcome to the ${ERAS[era].name}`, `
-      <img src="${buildingThumb('townhall', era, game.state.themes.townhall)}" alt="" class="mx-auto h-40 w-40 max-sm:h-28 max-sm:w-28 short:hidden" />
+      <img src="${buildingThumb('townhall', era, game.state.themes)}" alt="" class="mx-auto h-40 w-40 max-sm:h-28 max-sm:w-28 short:hidden" />
       <p class="text-center">Your Town Hall is now a ${ERAS[era].townHall}. New this age:</p>
       <div class="mt-2 flex flex-wrap justify-center gap-2 text-center text-xs">${art.map(([src, name]) => `<div class="w-22"><img src="${src}" alt="" class="mx-auto h-16 w-16" />${name}</div>`).join('')}</div>
+      ${era === 1 ? `<p class="mt-3 text-center">The town square is open too. Look there every day for new orders, and every week for a festival with prizes.</p>` : ''}
       <p class="mt-3 text-center text-sm text-mist">Older buildings can be upgraded where they stand. Select one to see what it can become.</p>`, 'Continue building', '',
     this.d.user.guest ? '<p class="mt-4 text-center text-sm">You are playing as a guest, so this city is only in this browser.</p><button class="btn mt-2 w-full" data-act="account">Create an account to keep it</button>' : '');
+  }
+
+  private treasureNotice(id: string | null): void {
+    if (!id) { this.toast(`Your collection is complete, so this find was sold for ${SPARE.diamonds} diamonds`, 'good'); return; }
+    const shelf = SHELVES.find((s) => s.items.some((i) => i.id === id))!, item = shelf.items.find((i) => i.id === id)!;
+    const { state } = this.d.game, n = shelf.items.filter((i) => state.treasures.includes(i.id)).length;
+    this.waiting.push(() => {
+      this.d.audio.play('quest');
+      this.showNotice('A treasure', `
+        <img src="${treasureThumb(id)}" alt="" class="niche mx-auto h-44 w-44 short:h-28 short:w-28" />
+        <h3 class="mt-1 text-center font-display text-2xl">${item.name}</h3><p class="mt-1 text-center">${item.lore}</p>
+        <p class="mt-3 text-center text-sm ${n === 4 ? 'font-semibold text-gilt' : 'text-mist'}">${n === 4 && shelfFull(state, shelf) ? `The shelf is full. From now on: ${shelf.effect}.` : `${shelf.name}: ${n} of 4 found`}</p>`, 'Put it on the shelf');
+    });
+    // Whatever else has just happened is told first.
+    window.setTimeout(() => this.greet());
   }
 
   private welcomeBack(): void {
@@ -467,12 +531,13 @@ export class UI {
   }
 
   private dailyNotice(): void {
-    const { daily } = this.d.game;
+    const { daily, orders } = this.d.game;
+    const feast = orders.festival();
     const today = daily.step();
     this.showNotice('Daily gift', `
       <p class="text-sm text-mist">Come back every day to fill the week. Missing a day starts it again.</p>
       <ol class="mt-3 grid grid-cols-4 gap-2 text-center text-sm">${daily.gifts().map((g, i) => `
         <li class="rounded-lg px-1 py-2.5 ${i === 6 ? 'col-span-2' : ''} ${i === today ? 'bg-gilt text-[#2a1b06] font-bold' : `bg-tile ${i < today ? 'opacity-55' : ''}`}" ${i === today ? 'aria-current="date"' : ''}>
-          <span class="block">Day ${i + 1}</span><span class="mt-1 flex justify-center">${rewardHtml(g)}</span></li>`).join('')}</ol>`, 'Collect today’s gift', 'daily');
+          <span class="block">Day ${i + 1}</span><span class="mt-1 flex justify-center">${rewardHtml(g)}</span></li>`).join('')}</ol>${feast ? `<p class="mt-3 text-sm short:hidden"><span class="font-semibold text-gilt">${feast.name}.</span> ${feast.perk} this week, and new orders hang in the town square.</p>` : ''}`, 'Collect today’s gift', 'daily');
   }
 }

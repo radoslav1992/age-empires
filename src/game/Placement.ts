@@ -113,7 +113,7 @@ export class Placement {
     this.audio.play('build');
     // Single tiles stay in hand so rows of them are quick to lay.
     const def = BUILDINGS[s.defId];
-    if (def.w * def.h === 1 && !this.game.buildings.blocker(def)) this.refresh();
+    if (def.w * def.h === 1 && !def.premium && !this.game.buildings.blocker(def)) this.refresh();
     else this.end();
     return true;
   }

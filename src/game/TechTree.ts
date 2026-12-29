@@ -28,6 +28,7 @@ export class TechTree {
       return false;
     }
     this.state.rp -= amount;
+    this.state.stats.points += amount;
     this.state.techs[t.id] = { rp: this.invested(t) + amount, done: false };
     this.bus.emit('resources');
     this.bus.emit('tech', t.id);
