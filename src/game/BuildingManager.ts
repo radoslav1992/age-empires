@@ -1,5 +1,5 @@
 import { clock } from './clock';
-import { BUILDINGS, ERAS, GRID, QUEUE_LIMIT, SUPPLY_RECIPES, TOWNHALL_CYCLE_MS, UNITS, WONDER, wonderStep } from './data';
+import { BUILDINGS, ERAS, GRID, LONG_QUEUE, QUEUE_LIMIT, SUPPLY_RECIPES, TOWNHALL_CYCLE_MS, UNITS, WONDER, wonderStep } from './data';
 import { footprint, type CityGrid } from './CityGrid';
 import type { EventBus } from './EventBus';
 import { festivalNow } from './festivals';
@@ -178,14 +178,17 @@ export class BuildingManager {
     return u.era <= this.state.era && (!u.tech || !!this.state.techs[u.tech]?.done);
   }
 
+  /** How many recruits a building takes in a row. */
+  queueLimit(): number { return this.state.comforts.includes('drill') ? LONG_QUEUE : QUEUE_LIMIT; }
+
   train(b: PlacedBuilding, unit: UnitId): boolean {
     if (!b.built || !BUILDINGS[b.def].trains?.includes(unit) || !this.unitUnlocked(unit)) return false;
     if (!this.roads.isConnected(b)) {
       this.bus.emit('toast', { text: 'Connect this building to the Town Hall first', tone: 'bad' });
       return false;
     }
-    if (b.queue.length >= QUEUE_LIMIT) {
-      this.bus.emit('toast', { text: `The queue holds ${QUEUE_LIMIT} units`, tone: 'bad' });
+    if (b.queue.length >= this.queueLimit()) {
+      this.bus.emit('toast', { text: `The queue holds ${this.queueLimit()} units`, tone: 'bad' });
       return false;
     }
     if (!this.resources.spend(UNITS[unit].cost)) return false;

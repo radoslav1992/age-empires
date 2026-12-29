@@ -45,13 +45,13 @@ export class Landscape {
     this.group.add(this.land, this.tiles, water, this.woods, this.meadow, this.signs);
   }
 
-  get palette() { return BIOMES[this.game.state.themes.biome] ?? BIOMES.valley; }
+  get palette() { return BIOMES[this.game.looks().biome] ?? BIOMES.valley; }
 
   /** Call when land is bought or the season changes. */
   rebuild(): void {
-    const p = this.palette, { state, grid } = this.game;
-    if (this.biome !== state.themes.biome) {
-      this.biome = state.themes.biome;
+    const p = this.palette, { state, grid } = this.game, { biome } = this.game.looks();
+    if (this.biome !== biome) {
+      this.biome = biome;
       (this.land.material as THREE.Material).dispose();
       this.land.material = this.tiles.material = groundMaterial(p, this.ground.texture);
       clear(this.meadow);

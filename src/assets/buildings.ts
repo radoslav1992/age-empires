@@ -1,16 +1,20 @@
 import * as THREE from 'three';
-import type { Era } from '../game/types';
+import { BUILDINGS } from '../game/data';
+import type { Era, Looks } from '../game/types';
 import { bush, cypress } from './foliage';
 import { MeshKit, type Model } from './MeshKit';
+import { modelToGroup } from './materials';
+import { MOVERS, moversOf, ORNAMENTS } from './ornaments';
 import { C, barrel, crate, doorAt, fence, logs, onWall, pot, sack, thatchRoof, timberFloor, windowAt } from './parts';
 import { townHall } from './townhall';
+import { SKIES } from './skies';
 import { RENAISSANCE } from './renaissance';
 import { WONDERS } from './wonders';
 
 export type Builder = (k: MeshKit, level: number, variant: number) => void;
 
 const BUILDERS: Record<string, Builder> = {
-  ...WONDERS, ...RENAISSANCE,
+  ...WONDERS, ...RENAISSANCE, ...ORNAMENTS,
   // --- Stone Age ---------------------------------------------------------------
 hut(k, _level, v) {
     const hut = (x: number, z: number, s: number, ry: number) => k.at(x, 0, z, ry, () => {
@@ -367,14 +371,29 @@ const cache = new Map<string, Model>();
 const VARIED = new Set(['hut', 'villa', 'townhouse', 'merchant']);
 export const variantOf = (def: string, id: number): number => (VARIED.has(def) ? id % 3 : 0);
 
-export function buildingModel(id: string, opts: { era: Era; theme: string; level?: number; variant?: number }): Model {
-  const v = VARIED.has(id) ? opts.variant ?? 0 : 0;
-  const key = id === 'townhall' ? `${id}:${opts.era}:${opts.theme}` : id in WONDERS ? `${id}:${opts.level ?? 1}` : `${id}:${v}`;
+/** Straw, tiles and slate under painted roofs. Straw only takes a tint. */
+const roofs = (straw: string, tile: string, slate: string): Record<string, string> => {
+  const dark = (c: string, by: number) => `#${new THREE.Color(c).multiplyScalar(by).getHexString()}`;
+  return {
+    [C.thatch]: straw, [C.thatchLight]: dark(straw, 1.12), [C.thatchDark]: dark(straw, 0.7),
+    [C.terra]: tile, [C.terraDark]: dark(tile, 0.62), '#8f5744': tile, '#8f4a38': tile, '#8a4e3c': dark(tile, 0.8), [C.slate]: slate, '#6b6459': dark(slate, 0.85),
+  };
+};
+export const ROOFS: Record<string, Record<string, string>> = {
+  saffron: roofs('#d9ac3e', '#d59a2c', '#c08a2a'), azure: roofs('#6f9db4', '#3478a6', '#2b628f'),
+  verdigris: roofs('#8fa978', '#55997f', '#47836f'), plum: roofs('#9a7590', '#7b3f69', '#5f3557'),
+};
+
+export type Look = Pick<Looks, 'townhall' | 'roofs' | 'sky'>;
+export function buildingModel(id: string, opts: { era: Era; look?: Look; level?: number; variant?: number }): Model {
+  const v = VARIED.has(id) ? opts.variant ?? 0 : 0, { look } = opts, theme = look?.townhall ?? 'classic';
+  const lamps = !!SKIES[look?.sky ?? 'day']?.lamps, roof = id in WONDERS || BUILDINGS[id].premium ? '' : look?.roofs ?? '';
+  const key = `${id === 'townhall' ? `${id}:${opts.era}:${theme}` : id in WONDERS ? `${id}:${opts.level ?? 1}` : `${id}:${v}:${ROOFS[roof] ? roof : ''}`}:${lamps}`;
   let model = cache.get(key);
   if (!model) {
-    if (id === 'townhall') model = townHall(opts.era, opts.theme);
+    if (id === 'townhall') model = townHall(opts.era, theme, lamps);
     else {
-      const k = new MeshKit(7 + v * 13);
+      const k = new MeshKit(7 + v * 13, { dye: ROOFS[roof], lamps });
       BUILDERS[id](k, opts.level ?? 1, v);
       model = k.build();
       if (v === 1) mirror(model);
@@ -384,10 +403,19 @@ export function buildingModel(id: string, opts: { era: Era; theme: string; level
   return model;
 }
 
+/** A building ready to be put on stage. Parts that move come last, and start where they are at `time`. */
+export function buildingGroup(id: string, opts: Parameters<typeof buildingModel>[1], override?: THREE.Material): { group: THREE.Group; moving: THREE.Group[] } {
+  const group = modelToGroup(buildingModel(id, opts), override), moving = moversOf(id).map((m) => modelToGroup(m, override));
+  // Shadows are only drawn again when something changes, so one that has stayed behind must not fall on what has moved on.
+  for (const m of moving) m.traverse((o) => { o.receiveShadow = false; });
+  if (moving.length) { MOVERS[id].move(moving, 0); group.add(...moving); }
+  return { group, moving };
+}
+
 /** Top of a wonder, for whatever floats above it. */
 export function modelHeight(id: string, level: number): number {
   let top = 0;
-  for (const g of Object.values(buildingModel(id, { era: 0, theme: 'classic', level }))) {
+  for (const g of Object.values(buildingModel(id, { era: 0, level }))) {
     if (!g.boundingBox) g.computeBoundingBox();
     top = Math.max(top, g.boundingBox!.max.y);
   }

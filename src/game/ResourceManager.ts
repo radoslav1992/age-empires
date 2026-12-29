@@ -1,4 +1,4 @@
-import { BUILDINGS, ERAS, HAPPY_BONUS, HAPPY_THRESHOLD, MAX_BANKED_CYCLES, RP_CAP, RP_REGEN_MS, TECHS, WONDER } from './data';
+import { BUILDINGS, CELLAR_ROUNDS, ERAS, HAPPY_BONUS, HAPPY_THRESHOLD, MAX_BANKED_CYCLES, RP_CAP, RP_REGEN_MS, TECHS, WONDER } from './data';
 import type { EventBus } from './EventBus';
 import { festivalNow } from './festivals';
 import type { RoadGraph } from './RoadGraph';
@@ -118,7 +118,7 @@ export class ResourceManager {
 
   /** Finished cycles a building can bank before it waits for a harvest. */
   bankedCycles(): number {
-    return MAX_BANKED_CYCLES + this.wonderLevel('lighthouse') * WONDER.lighthouse.rounds;
+    return MAX_BANKED_CYCLES + this.wonderLevel('lighthouse') * WONDER.lighthouse.rounds + (this.state.comforts.includes('cellars') ? CELLAR_ROUNDS : 0);
   }
 
   multiplier(kind: 'coins' | 'supplies'): number {

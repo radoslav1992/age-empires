@@ -5,18 +5,21 @@ import type { BuildingDef, Category } from '../game/types';
 import { costHtml, el, fmt, fmtTime, onAct } from './dom';
 import { icons } from './icons';
 
-const TABS: { id: Category; label: string }[] = [
+/** The tabs follow the categories, and ornaments have one to themselves. */
+type Tab = Category | 'ornament';
+const TABS: { id: Tab; label: string }[] = [
   { id: 'residential', label: 'Homes' },
   { id: 'production', label: 'Production' },
   { id: 'culture', label: 'Culture' },
   { id: 'military', label: 'Military' },
   { id: 'road', label: 'Roads' },
   { id: 'wonder', label: 'Wonders' },
+  { id: 'ornament', label: 'Ornaments' },
 ];
 
 export class BuildDrawer {
   readonly root: HTMLElement;
-  private tab: Category = 'residential';
+  private tab: Tab = 'residential';
   private list: HTMLElement;
 
   constructor(parent: HTMLElement, private game: Game, private onPick: (id: string) => void, private onErase: () => void, private onClose: () => void) {
@@ -34,7 +37,7 @@ export class BuildDrawer {
     this.list.addEventListener('wheel', (e) => { if (!e.deltaX) this.list.scrollLeft += e.deltaY; }, { passive: true });
     onAct(this.root, (act, arg) => {
       if (act === 'close') this.close();
-      if (act === 'tab') { this.tab = arg as Category; this.render(); this.list.scrollLeft = 0; }
+      if (act === 'tab') { this.tab = arg as Tab; this.render(); this.list.scrollLeft = 0; }
       if (act === 'pick') { this.close(); this.onPick(arg); }
       if (act === 'eraser') { this.close(); this.onErase(); }
     });
@@ -44,7 +47,7 @@ export class BuildDrawer {
   get isOpen(): boolean { return !this.root.classList.contains('hidden'); }
 
   /** The tab on show, or null while the menu is closed. */
-  get openTab(): Category | null { return this.isOpen ? this.tab : null; }
+  get openTab(): Tab | null { return this.isOpen ? this.tab : null; }
 
   open(): void {
     this.root.classList.remove('hidden');
@@ -63,7 +66,7 @@ export class BuildDrawer {
     const era = this.game.state.era;
     // Current era first, then premium, older eras, and finally what is still locked.
     const rank = (d: BuildingDef) => (!this.game.buildings.isUnlocked(d) ? 10 + d.era : d.premium ? 3 : era - d.era);
-    const defs = BUILDING_LIST.filter((d) => d.category === this.tab).sort((a, b) => rank(a) - rank(b));
+    const defs = BUILDING_LIST.filter((d) => (d.ornament ? 'ornament' : d.category) === this.tab).sort((a, b) => rank(a) - rank(b));
     this.list.innerHTML = defs.map((d) => this.card(d)).join('') + (this.tab === 'road' ? this.eraser() : '');
   }
 
@@ -94,13 +97,13 @@ export class BuildDrawer {
     return `
       <button class="btn w-44 shrink-0 disabled:opacity-75 flex-col items-stretch justify-start gap-1 p-2.5 text-left short:w-60 ${d.premium ? 'btn-gem' : ''}" data-act="pick" data-arg="${d.id}" ${why ? 'disabled' : ''}>
         <span class="flex flex-col short:flex-row short:gap-2">
-          <img src="${buildingThumb(d.id, g.state.era, 'classic', own ? own.level : undefined)}" alt="" class="niche mx-auto h-24 w-24 short:mx-0 short:h-16 short:w-16 ${unlocked ? '' : 'opacity-40 grayscale'}" />
+          <img src="${buildingThumb(d.id, g.state.era, g.state.themes, own ? own.level : undefined)}" alt="" class="niche mx-auto h-24 w-24 short:mx-0 short:h-16 short:w-16 ${unlocked ? '' : 'opacity-40 grayscale'}" />
           <span class="grow">
             <span class="flex justify-between gap-2"><span>${d.name}</span><span class="text-mist font-normal">${d.w}×${d.h}</span></span>
             <span class="mt-1 flex flex-wrap gap-x-2.5 text-sm font-normal">${facts.join('')}</span>
           </span>
         </span>
-        <span class="mt-auto border-t border-white/15 pt-1.5 text-sm ${unlocked ? 'flex flex-wrap gap-x-3' : 'font-normal text-mist'}">${own ? `Level ${own.level}. Select it in the city to raise it` : unlocked ? costHtml(d.cost, g.state) : `${icons.lock} ${need}`}</span>
+        <span class="mt-auto border-t border-white/15 pt-1.5 text-sm ${unlocked ? 'flex flex-wrap gap-x-3' : 'font-normal text-mist'}">${own ? d.premium ? 'It already stands in your city' : `Level ${own.level}. Select it in the city to raise it` : unlocked ? costHtml(d.cost, g.state) : `${icons.lock} ${need}`}</span>
         ${unlocked && why && !own && g.resources.canAfford(d.cost) ? `<span class="text-xs font-normal text-[#ffb3a6]">${why}</span>` : ''}
       </button>`;
   }

@@ -4,9 +4,16 @@ import { MeshKit, registerSurfaces, type Model } from './MeshKit';
 import { limb } from './people';
 import { arcade, archAt, C, barrel, crate, doorAt, logs, onWall, pot, sack, thatchRoof, windowAt, type Side } from './parts';
 
-interface HallPalette { stone: string; wall: string; roof: string; trim: string; wood: string; flag: string; royal: boolean }
+interface HallPalette { stone: string; wall: string; roof: string; trim: string; wood: string; flag: string; royal: boolean; /** The roof is made of the same metal as the trim. */ gilt?: boolean }
 
-const ROYAL: HallPalette = { stone: '#dfe0e2', wall: '#f0ede5', roof: '#34538c', trim: '#dcaa3e', wood: '#b9b2a6', flag: '#6a3a86', royal: true };
+/** Looks for diamonds. Each replaces the materials of all four ages. */
+const ROYAL: Record<string, HallPalette> = {
+  marble: { stone: '#dfe0e2', wall: '#f0ede5', roof: '#34538c', trim: '#dcaa3e', wood: '#b9b2a6', flag: '#6a3a86', royal: true },
+  rose: { stone: '#dccbbd', wall: '#e2b4a2', roof: '#74405a', trim: '#c9835a', wood: '#9a776a', flag: '#f1e2cb', royal: true },
+  jade: { stone: '#a09a86', wall: '#7a563e', roof: '#2f8468', trim: '#dba83c', wood: '#55392a', flag: '#b5382c', royal: true },
+  midnight: { stone: '#565a66', wall: '#666b79', roof: '#262c42', trim: '#d3dae6', wood: '#43444e', flag: '#3d60b4', royal: true },
+  gilded: { stone: '#f1e8d4', wall: '#f7f0e2', roof: '#e2ab36', trim: '#e3ad3a', wood: '#b08a4a', flag: '#8f2740', royal: true, gilt: true },
+};
 const CLASSIC: HallPalette[] = [
   { stone: '#a29b8d', wall: '#a9875f', roof: '#b9975a', trim: '#6b4a30', wood: '#765538', flag: '#a93c31', royal: false },
   { stone: '#c9ba98', wall: '#e2d6bc', roof: '#a8603e', trim: '#bd8740', wood: '#7a5a3e', flag: '#2f667c', royal: false },
@@ -14,8 +21,8 @@ const CLASSIC: HallPalette[] = [
   { stone: '#c6b594', wall: '#dcb27c', roof: '#a35540', trim: '#6fa08c', wood: '#6d4a34', flag: '#7d2f45', royal: false },
 ];
 registerSurfaces({
-  ashlar: [ROYAL.stone, ROYAL.wall, CLASSIC[1].stone, CLASSIC[1].wall, CLASSIC[3].stone], slate: [ROYAL.roof, CLASSIC[2].roof], masonry: [CLASSIC[2].stone, CLASSIC[2].wall], rock: [CLASSIC[0].stone],
-  plaster: [CLASSIC[0].wall, CLASSIC[3].wall], thatch: [CLASSIC[0].roof], tile: [CLASSIC[1].roof, CLASSIC[3].roof], wood: [CLASSIC[0].trim, CLASSIC[0].wood, CLASSIC[2].wood, CLASSIC[3].wood, ROYAL.wood], cloth: [ROYAL.flag, CLASSIC[1].flag, CLASSIC[2].flag, CLASSIC[3].flag],
+  ashlar: [ROYAL.marble.stone, ROYAL.marble.wall, ROYAL.rose.stone, ROYAL.gilded.stone, ROYAL.gilded.wall, CLASSIC[1].stone, CLASSIC[1].wall, CLASSIC[3].stone], slate: [ROYAL.marble.roof, ROYAL.rose.roof, ROYAL.midnight.roof, CLASSIC[2].roof], masonry: [ROYAL.midnight.stone, ROYAL.midnight.wall, ROYAL.jade.stone, CLASSIC[2].stone, CLASSIC[2].wall], rock: [CLASSIC[0].stone],
+  planks: [ROYAL.jade.wall], plaster: [ROYAL.rose.wall, CLASSIC[0].wall, CLASSIC[3].wall], thatch: [CLASSIC[0].roof], tile: [ROYAL.jade.roof, CLASSIC[1].roof, CLASSIC[3].roof], wood: [CLASSIC[0].trim, CLASSIC[0].wood, CLASSIC[2].wood, CLASSIC[3].wood, ...Object.values(ROYAL).map((p) => p.wood)], cloth: [...Object.values(ROYAL).map((p) => p.flag), CLASSIC[1].flag, CLASSIC[2].flag, CLASSIC[3].flag],
 });
 
 function flag(k: MeshKit, x: number, y: number, z: number, h: number, color: string): void {
@@ -25,14 +32,15 @@ function flag(k: MeshKit, x: number, y: number, z: number, h: number, color: str
   for (let i = 0; i < 3; i++) k.box(0.125, 0.21 - i * 0.012, 0.01, x + 0.07 + i * 0.118, y + h - 0.25 + i * 0.006, z + [0.012, 0.012, -0.01][i], color, { ry: [0.25, -0.22, 0.3][i], tex: 'cloth' });
 }
 
-export function townHall(era: Era, theme: string): Model {
-  const k = new MeshKit(23);
-  const p = theme === 'marble' ? ROYAL : CLASSIC[era];
+export function townHall(era: Era, theme: string, lamps = false): Model {
+  const k = new MeshKit(23, { lamps });
+  const p = ROYAL[theme] ?? CLASSIC[era];
   const slot = p.royal ? ('metal' as const) : ('matte' as const);
   [stoneHall, bronzeHall, ironHall, palazzo][era](k, p, slot);
   return k.build();
 }
 
+const top = (p: HallPalette) => (p.gilt ? { slot: 'metal' as const } : {});
 type Hall = (k: MeshKit, p: HallPalette, slot: 'metal' | 'matte') => void;
 
 const stoneHall: Hall = (k, p, slot) => {
@@ -59,7 +67,7 @@ const stoneHall: Hall = (k, p, slot) => {
   k.cyl(0.8, 0.84, 0.62, 0, 0.03, -0.22, p.wall, 14);
   for (let i = 0; i < 16; i++) { const a = (i / 16) * Math.PI * 2 + 0.2; if (Math.abs(a - Math.PI / 2) > 0.22) k.cyl(0.035, 0.042, 0.66, Math.cos(a) * 0.83, 0.03, -0.22 + Math.sin(a) * 0.83, p.wood, 6); }
   for (const y of [0.22, 0.42]) k.ring(0.83, 0.016, 0, y, -0.22, C.woodLight, { tex: 'wood' });
-  if (p.royal) { k.cone(1.14, 1.15, 0, 0.62, -0.22, p.roof, 20).ring(1.12, 0.03, 0, 0.64, -0.22, p.trim, { slot: 'metal' }); }
+  if (p.royal) { k.cone(1.14, 1.15, 0, 0.62, -0.22, p.roof, 20, top(p)).ring(1.12, 0.03, 0, 0.64, -0.22, p.trim, { slot: 'metal' }); }
   else thatchRoof(k, 1.16, 1.12, 0, 0.64, -0.22, p.roof);
   for (let i = 0; i < 6; i++) k.cyl(0.02, 0.026, 0.55, 0, 1.6, -0.22, p.wood, 5, { rz: 0.3, ry: i * 1.047 });
   k.box(0.36, 0.48, 0.14, 0, 0.03, 0.56, '#22170f').box(0.06, 0.54, 0.12, -0.21, 0.03, 0.6, p.trim, { tex: 'wood' }).box(0.06, 0.54, 0.12, 0.21, 0.03, 0.6, p.trim, { tex: 'wood' }).box(0.58, 0.06, 0.14, 0, 0.55, 0.61, p.trim, { tex: 'wood' });
@@ -96,7 +104,7 @@ const bronzeHall: Hall = (k, p, slot) => {
   k.box(2.28, 0.07, 2.08, 0, 1.37, -0.25, p.wall, { tex: 'plain' }).box(2.24, 0.09, 2.04, 0, 1.44, -0.25, p.royal ? p.roof : '#3b6c82', { tex: 'plaster' });
   for (let i = 0; i < 14; i++) k.box(0.05, 0.09, 0.02, -1.06 + i * 0.163, 1.44, 0.775, p.trim, { slot, tex: 'plain' }).box(0.02, 0.09, 0.05, 1.125, 1.44, -1.2 + i * 0.146, p.trim, { slot, tex: 'plain' });
   k.box(2.4, 0.045, 2.2, 0, 1.53, -0.25, p.stone, { tex: 'plain' });
-  k.gable(2.05, 0.5, 2.25, 0, 1.575, -0.25, p.roof, p.wall, { ry: Math.PI / 2, over: 0.1 });
+  k.gable(2.05, 0.5, 2.25, 0, 1.575, -0.25, p.roof, p.wall, { ry: Math.PI / 2, over: 0.1, ...top(p) });
   // Sun disc and figures in the pediment, acroteria on the roof.
   k.at(0, 1.74, 0.785, 0, () => { k.cyl(0.14, 0.14, 0.03, 0, 0, 0, C.gold, 14, { rx: Math.PI / 2, slot: 'metal' }); for (let i = 0; i < 12; i++) k.box(0.014, 0.42, 0.014, 0, -0.195, 0.0, C.gold, { rz: (i / 12) * Math.PI, slot: 'metal' }); });
   for (const s of [-1, 1]) for (const [x, h] of [[0.34, 0.2], [0.52, 0.14], [0.68, 0.09]]) k.cyl(0.018, 0.034, h, s * x, 1.6, 0.8, C.marble, 6, { tex: 'plain' }).ball(0.026, s * x, 1.62 + h, 0.8, C.marble);
@@ -128,7 +136,7 @@ const ironHall: Hall = (k, p, slot) => {
     const x = sx * 1.17, z = sz * 1.17;
     k.cyl(0.3, 0.37, 0.22, x, 0.04, z, p.stone, 14).cyl(0.27, 0.29, 0.98, x, 0.24, z, p.wall, 14);
     for (let i = 0; i < 12; i++) { const a = i * 0.5236; k.box(0.05, 0.08, 0.05, x + Math.cos(a) * 0.29, 1.16, z + Math.sin(a) * 0.29, p.stone, { ry: -a, tex: 'plain' }); }
-    k.cyl(0.33, 0.33, 0.13, x, 1.23, z, p.wall, 14).cone(0.4, 0.66, x, 1.36, z, p.roof, 14).ball(0.032, x, 2.02, z, C.gold, 1, { slot: 'metal' });
+    k.cyl(0.33, 0.33, 0.13, x, 1.23, z, p.wall, 14).cone(0.4, 0.66, x, 1.36, z, p.roof, 14, top(p)).ball(0.032, x, 2.02, z, C.gold, 1, { slot: 'metal' });
     slit(x + 0.28, 0.68, z, 'x', 0.18); slit(x, 0.68, z + 0.28, 'z', 0.18);
   }
   // Gatehouse with a raised portcullis.
@@ -145,7 +153,7 @@ const ironHall: Hall = (k, p, slot) => {
   for (let i = 0; i < 9; i++) k.box(0.06, 0.09, 0.07, -0.6 + i * 0.15, 1.6, 0.44, p.stone, { tex: 'plain' }).box(0.07, 0.09, 0.06, 0.69, 1.6, -0.74 + i * 0.137, p.stone, { tex: 'plain' });
   k.box(1.46, 0.1, 1.36, 0, 1.68, -0.2, p.wall);
   for (const s of [-1, 1]) { crenel(0, -0.2 + s * 0.65, 1.42, 1.78, 'x'); crenel(s * 0.7, -0.2, 1.3, 1.78, 'z'); }
-  k.hip(1.14, 1.04, 0.78, 0, 1.76, -0.2, p.roof, 0.1);
+  k.hip(1.14, 1.04, 0.78, 0, 1.76, -0.2, p.roof, 0.1, top(p));
   for (const x of [-0.34, 0.34]) for (const y of [0.98, 1.32]) windowAt(k, x, y, 0.402, 'z', 0.11, 0.2, { sill: p.stone });
   for (const z of [-0.5, 0.1]) { windowAt(k, 0.652, 1.24, z, 'x', 0.11, 0.2, { sill: p.stone, lit: true }); slit(0.652, 0.6, z, 'x'); }
   k.cyl(0.014, 0.014, 0.44, 0, 1.52 - 0.22, 0.43, C.woodDark, 5, { rz: Math.PI / 2 });
@@ -167,7 +175,7 @@ const palazzo: Hall = (k, p, slot) => {
   for (const s of [-1, 1]) for (const t of [-1, 1]) for (let i = 0; i < 8; i++) k.box(i % 2 ? 0.12 : 0.17, 0.1, i % 2 ? 0.17 : 0.12, s * (W / 2 - 0.075), base + 0.73 + i * 0.118, z0 + t * (D / 2 - 0.075), pale, { tex: 'plain' });
   for (let i = 0; i < 15; i++) for (const t of [-1, 1]) k.box(0.05, 0.05, 0.08, -W / 2 + 0.09 + (i * (W - 0.18)) / 14, base + 1.7, z0 + t * (D / 2 + 0.03), pale, { tex: 'plain' });
   for (let i = 0; i < 10; i++) for (const s of [-1, 1]) k.box(0.08, 0.05, 0.05, s * (W / 2 + 0.03), base + 1.7, z0 - D / 2 + 0.09 + (i * (D - 0.18)) / 9, pale, { tex: 'plain' });
-  k.hip(W + 0.26, D + 0.26, 0.36, 0, base + 1.79, z0, p.roof, 0.42, { tex: p.royal ? 'slate' : 'tile' });
+  k.hip(W + 0.26, D + 0.26, 0.36, 0, base + 1.79, z0, p.roof, 0.42, { tex: p.royal ? 'slate' : 'tile', ...top(p) });
   const row = (side: Side, at: number, off: number, n: number, span: number) => {
     for (let i = 0; i < n; i++) {
       const o = -span / 2 + (i * span) / (n - 1), [x, z] = side === 'z' || side === '-z' ? [o, at] : [at, z0 + o];

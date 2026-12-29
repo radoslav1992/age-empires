@@ -29,8 +29,18 @@ export class MeshKit {
   private parts: Record<Slot, THREE.BufferGeometry[]> = { matte: [], metal: [], glow: [], leaf: [] };
   private stack: THREE.Matrix4[] = [new THREE.Matrix4()];
   private seed: number;
+  /** Every window is lit. */
+  readonly lamps: boolean;
+  private dye: Record<string, string>;
 
-  constructor(seed = 7) { this.seed = seed; }
+  /** `dye` paints some colours over with others. What a thing is made of stays the same. */
+  constructor(seed = 7, o: { dye?: Record<string, string>; lamps?: boolean } = {}) {
+    this.seed = seed;
+    this.dye = o.dye ?? {};
+    this.lamps = !!o.lamps;
+  }
+
+  private hue(color: THREE.ColorRepresentation): THREE.ColorRepresentation { return typeof color === 'string' ? this.dye[color] ?? color : color; }
 
   rnd(): number {
     this.seed = (this.seed * 16807) % 2147483647;
@@ -64,7 +74,7 @@ export class MeshKit {
       new THREE.Vector3(1, 1, 1),
     );
     g.applyMatrix4(this.stack[this.stack.length - 1].clone().multiply(local));
-    const c = new THREE.Color(color).multiplyScalar(slot === 'matte' ? 0.93 + this.rnd() * 0.14 : 1);
+    const c = new THREE.Color(this.hue(color)).multiplyScalar(slot === 'matte' ? 0.93 + this.rnd() * 0.14 : 1);
     this.paint(g, c);
     this.parts[slot].push(g);
     return this;
@@ -196,7 +206,7 @@ export class MeshKit {
   }
 
   /** Pitched roof with its ridge along local x, gable walls, rafters under the eaves and ridge caps. */
-  gable(w: number, h: number, d: number, x: number, y: number, z: number, roof: THREE.ColorRepresentation, wall: THREE.ColorRepresentation, o: { ry?: number; over?: number; t?: number; tex?: Surface } = {}): this {
+  gable(w: number, h: number, d: number, x: number, y: number, z: number, roof: THREE.ColorRepresentation, wall: THREE.ColorRepresentation, o: { ry?: number; over?: number; t?: number; tex?: Surface; slot?: Slot } = {}): this {
     const over = o.over ?? 0.1;
     const t = o.t ?? 0.05;
     const beam = '#4e3828';
@@ -211,15 +221,15 @@ export class MeshKit {
       const len = Math.hypot(h, d / 2) + over;
       const width = w + over * 2;
       for (const ry of [0, Math.PI]) {
-        this.add(new THREE.BoxGeometry(width, t, len).translate(0, t / 2 + 0.02, len / 2), roof, 0, h, 0, { rx: slope, ry, tex: o.tex });
+        this.add(new THREE.BoxGeometry(width, t, len).translate(0, t / 2 + 0.02, len / 2), roof, 0, h, 0, { rx: slope, ry, tex: o.tex, slot: o.slot });
         // Barge boards close the gable ends, rafter tails carry the eaves.
         for (const s of [-1, 1]) this.add(new THREE.BoxGeometry(0.035, t + 0.045, len + 0.01).translate(s * (width / 2 + 0.012), t / 2 + 0.005, len / 2), beam, 0, h, 0, { rx: slope, ry, tex: 'wood' });
         const n = Math.max(2, Math.round(w / 0.24));
         for (let i = 0; i <= n; i++) this.add(new THREE.BoxGeometry(0.032, 0.04, 0.15).translate(-w / 2 + (w * i) / n, 0, len - 0.09), beam, 0, h, 0, { rx: slope, ry, tex: 'wood' });
       }
-      const cap = new THREE.Color(roof).multiplyScalar(0.86);
+      const cap = new THREE.Color(this.hue(roof)).multiplyScalar(0.86);
       const caps = Math.round(width / 0.17);
-      for (let i = 0; i < caps; i++) this.cyl(0.04, 0.046, width / caps + 0.02, -width / 2 + ((i + 0.5) * width) / caps, h + t + 0.012 - (width / caps + 0.02) / 2, 0, cap, 6, { rz: Math.PI / 2, tex: 'plain' });
+      for (let i = 0; i < caps; i++) this.cyl(0.04, 0.046, width / caps + 0.02, -width / 2 + ((i + 0.5) * width) / caps, h + t + 0.012 - (width / caps + 0.02) / 2, 0, cap, 6, { rz: Math.PI / 2, tex: 'plain', slot: o.slot });
     });
   }
 

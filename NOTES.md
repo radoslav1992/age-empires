@@ -22,7 +22,7 @@
 ## Assumptions
 - **Era unlocks:** entering an era unlocks its house, workshop, barracks and first unit at once. The rest of that era's buildings are unlocked by technologies.
 - **Production repeats** the chosen timer until changed. Each building banks up to 20 finished cycles, online or offline, then waits to be harvested. This is what caps offline income.
-- **Roads:** a building must touch a road that leads to the Town Hall. Touching the hall itself does not count. 1x1 decorations and the Golden Garden need no road. Cutting a road pauses production and keeps its progress.
+- **Roads:** a building must touch a road that leads to the Town Hall. Touching the hall itself does not count. 1x1 decorations, ornaments and the Golden Garden need no road. Cutting a road pauses production and keeps its progress.
 - **Happiness** = culture points / total population. Reaching 120% gives +20% gold and supplies. Low happiness has no penalty.
 - **Roads and turning:** dragging with the remove tool takes up roads. Any building can be turned while it is placed or moved. One with unequal sides then swaps width and depth.
 - **Four ages:** Stone, Bronze, Iron and Renaissance. The Renaissance (save version 4) brings merchant houses, windmills, the Star Fort, the Playhouse and Musketeers, with provinces on a third map, the New World. How long each age lasts is under “How long the game lasts”.
@@ -34,7 +34,7 @@
 - **The harbour** opens with the Bronze Age and grows once per age, to three berths with a ship each. The price of a voyage is paid at departure and the cargo is agreed then, so entering a new age meanwhile changes nothing. Cargo grows with the age (1, 4 and 12 times), research points do not. Short trips earn more by the hour and long ones suit a night away. Overnight one ship adds about a seventh to what a Bronze Age city of six villas sets aside; in the Renaissance three ships on the longest route bring about as much as ten Merchant Houses. Nothing is random or lost at sea, and voyages cannot be hurried with diamonds. "Collect all" unloads ships too, at no extra price.
 - **The suggested army** favours the strongest units and weighs counters against the share of defenders they work on.
 - **Fonts** are system fonts, in keeping with zero external assets.
-- **Starting diamonds:** 60, so the diamond features can be tried without the store.
+- **Starting diamonds:** 60, so the diamond features can be tried without the store. They may all go on ornaments, so the quest before “Hurry a job” pays out five more.
 - **Great Wonders** are the long-term use for gold. There are five: the Sun Obelisk (gold, supplies and happiness), the Great Library (research speed and storage), the Grand Arena (attack), the Great Lighthouse (rounds stored while away) and the Grand Cathedral (extra workers who need no homes). The cathedral needs Architecture, a Renaissance technology. The library, the arena and the lighthouse need the plans held by Cedar Pass, High Citadel and Gull Harbour. Each has ten levels. Levels 2 to 5 take between 15 minutes and 3 hours; 6 to 10 take between 5 and 24 hours, cost steeply more and also need 10 research points, which is what the store holds at least. Never ask for more than that, or a city without a library could not pay.
 - **Upgrading in place:** homes, forges and decorations can become the best later version that fits the same ground and has been learnt. The price is the new building's price less half of the old one's, so it is never cheaper or dearer than selling and building again. The old building keeps working until the new one is ready. Its new workers are needed from the start.
 - **While something is being raised** it cannot be sold. It can be moved, and diamonds finish it at the usual rate.
@@ -68,6 +68,19 @@ Opens with the Bronze Age (`Orders`, `Chronicle`, `festivals.ts`, `treasures.ts`
 - **Chronicle:** 14 goals of five steps each. The first steps come in the first days and the last after months. Together they pay 1,330 diamonds.
 - **Dots** on the button show what can be collected. There are no countdowns that threaten a loss, and nothing in the square costs diamonds.
 - A new order needs an entry in `ORDERS` with a running total from `stats`, a new festival one in `FESTIVALS`. Adding a festival changes which one comes in which week.
+
+## What diamonds buy
+
+Everything is on show in the shop (`src/ui/ShopModal.ts`), at a fixed price, and nothing in it ends or runs out. **None of it shortens an age:** in the simulation above, a player who owns every comfort from the first minute reaches each age at the same time as one who owns none, because research points set the pace.
+
+- **Looks** (`THEMES`) change the picture and nothing else. There are six groups, and the city wears one of each: Town Hall, valley, sky, roofs, roads and sails. 23 cost diamonds, from 40 to 400. What has been unlocked stays, and changing back is free. Friends see them too.
+- **Trying on** (`Game.tryOn`) shows a look in the player's own city before it is paid for. It lives in the browser only and never touches the saved city. While sails are tried on, a ship lies at anchor even if all of them are at sea or none has been built.
+- **Skies** (`src/assets/skies.ts`) set the light, the haze and the lamps. The clock of the game knows nothing of them, and battles keep the daylight.
+- **Roofs** dye the colours of thatch, tiles and slate as a model is built (`MeshKit`). Golden buildings, wonders and the Town Hall keep their own.
+- **Ornaments** (`src/assets/ornaments.ts`) are 12 decorations from 15 to 400 diamonds, for any number of places, except the Golden Spheres, of which there is one. They need no road and no age. Diamond for diamond they please people less than the Golden Garden, and they count for nothing in the rankings. Four have parts that move. Those receive no shadows, because shadows are only drawn again when the city changes, and they stand still with reduced motion.
+- **Comforts** (`COMFORTS`) are bought once: ten recruits in a row instead of five, “Collect all” for nothing, and four more rounds banked while away.
+- Looks and comforts ask a second time before diamonds are spent, and an ornament has to be placed. After a purchase the hand is empty, so that a stray tap does not buy a second one.
+- **Old cities** need no migration: `upgradeState` fills in the plain looks.
 
 ## Showing new players around
 

@@ -1,6 +1,6 @@
 import { buildingThumb, unitThumb } from '../assets/thumbnails';
 import { clock } from '../game/clock';
-import { BUILDINGS, ERAS, PREMIUM_PLOT_COST, QUEUE_LIMIT, SUPPLY_RECIPES, TECHS, UNITS, WONDER, wonderEffect } from '../game/data';
+import { BUILDINGS, ERAS, PREMIUM_PLOT_COST, SUPPLY_RECIPES, TECHS, UNITS, WONDER, wonderEffect } from '../game/data';
 import type { Game } from '../game/Game';
 import type { Placement } from '../game/Placement';
 import type { PlacedBuilding, UnitId } from '../game/types';
@@ -89,7 +89,7 @@ export class InfoSheet {
     const mode = (act: string, label: string, on: boolean) => `<button class="btn grow ${on ? 'ring-3 ring-gilt' : ''}" data-act="${act}" aria-pressed="${on}">${label}</button>`;
     return [`
       <div class="flex items-center gap-3 max-[24rem]:gap-2">
-        <img src="${buildingThumb(def.id, this.game.state.era, this.game.state.themes.townhall)}" alt="" class="h-14 w-14 max-[24rem]:hidden short:h-10 short:w-10" />
+        <img src="${buildingThumb(def.id, this.game.state.era, this.game.state.themes)}" alt="" class="h-14 w-14 max-[24rem]:hidden short:h-10 short:w-10" />
         <div class="grow min-w-0">
           <div class="font-display text-lg leading-tight">${road ? (s.removing ? 'Remove roads' : 'Lay roads') : `${s.moving ? 'Move ' : ''}${def.name}`}</div>
           <div class="text-sm leading-snug ${s.removing || (s.ok && s.linked) ? 'text-mist' : 'text-[#ffb3a6]'}">${note}</div>
@@ -157,7 +157,7 @@ export class InfoSheet {
       body = `<div class="grid gap-2 ${def.trains.length > 2 ? 'min-[28rem]:grid-cols-2' : ''} sm:grid-cols-${def.trains.length === 4 ? 2 : def.trains.length}">${def.trains.map((id) => {
         const u = UNITS[id];
         const open = g.buildings.unitUnlocked(id);
-        return `<button class="btn justify-start gap-2 px-2 text-left" data-act="train" data-arg="${id}" ${open && b.queue.length < QUEUE_LIMIT ? '' : 'disabled'}>
+        return `<button class="btn justify-start gap-2 px-2 text-left" data-act="train" data-arg="${id}" ${open && b.queue.length < this.game.buildings.queueLimit() ? '' : 'disabled'}>
           <img src="${unitThumb(id)}" alt="" class="h-12 w-12 -my-1" />
           <span class="text-sm"><span class="block">${u.name} <span class="font-normal text-mist">own ${s.army[id]}</span></span>
           <span class="flex gap-2 font-normal">${open ? costHtml(u.cost, s) : `Research ${TECHS.find((t) => t.id === u.tech)?.name ?? ERAS[u.era].name}`}</span></span></button>`;
@@ -208,7 +208,7 @@ export class InfoSheet {
     const title = def.category === 'townhall' ? ERAS[s.era].townHall : def.name;
     const sub = def.category === 'townhall' ? `${def.blurb} ${ERAS[s.era + 1] ? `Research ${TECHS.find((t) => t.advanceTo === s.era + 1)!.name} to enter the ${ERAS[s.era + 1].name}.` : ''}` : def.blurb;
     return [`
-      ${this.header(`<img src="${buildingThumb(def.id, s.era, s.themes.townhall, b.level)}" alt="" class="h-16 w-16 short:h-12 short:w-12" />`, title, sub)}
+      ${this.header(`<img src="${buildingThumb(def.id, s.era, s.themes, b.level)}" alt="" class="h-16 w-16 short:h-12 short:w-12" />`, title, sub)}
       <div class="mt-2.5">${body}</div>
       <div class="mt-3 flex flex-wrap gap-2">${actions}</div>`, live];
   }

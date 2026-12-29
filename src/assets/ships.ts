@@ -179,18 +179,29 @@ function galleon(k: MeshKit, set: boolean): void {
   pennant(k, 0.02, 2.46, C.velvet); pennant(k, 0.72, 2.14, C.gold); pennant(k, -0.72, 1.92, C.velvet);
 }
 
+/** What light and dark cloth, and the pennants, become under sails for diamonds. */
+const CLOTH: Record<string, [light: string, dark: string, flag: string]> = {
+  bluesails: ['#eee8da', '#2f6690', '#2f6690'], blacksails: ['#33343a', '#26272c', '#b23a2e'], royalsails: ['#6d3a86', '#d8a53c', '#d8a53c'],
+};
+const dyed = (sails: string): Record<string, string> => {
+  const [light, dark, flag] = CLOTH[sails] ?? [];
+  if (!light) return {};
+  return Object.fromEntries([...['#ead9b2', '#ece2cc', '#ece3cd', '#d9b483'].map((c) => [c, light]), ...['#b5623a', '#a5362c', '#e4d8bd', '#cfa673'].map((c) => [c, dark]), [C.red, flag], [C.velvet, flag]]);
+};
+
 const cache = new Map<string, Model>();
-function made(key: string, seed: number, draw: (k: MeshKit) => void): Model {
+function made(key: string, seed: number, sails: string, draw: (k: MeshKit) => void): Model {
+  key += `:${sails}`;
   let m = cache.get(key);
-  if (!m) { const k = new MeshKit(seed); draw(k); cache.set(key, (m = k.build())); }
+  if (!m) { const k = new MeshKit(seed, { dye: dyed(sails) }); draw(k); cache.set(key, (m = k.build())); }
   return m;
 }
 
 /** The big ship of an age, bow towards +x. */
-export const shipModel = (era: Era, set: boolean): Model => made(`${era}:${set}`, 91 + era, (k) => [galley, galley, cog, galleon][era](k, set));
+export const shipModel = (era: Era, set: boolean, sails: string): Model => made(`${era}:${set}`, 91 + era, sails, (k) => [galley, galley, cog, galleon][era](k, set));
 
 /** A fishing boat, under sail or with its mast down. */
-export const boatModel = (set: boolean): Model => made(`boat:${set}`, 97, (k) => {
+export const boatModel = (set: boolean, sails: string): Model => made(`boat:${set}`, 97, sails, (k) => {
   hull(k, { long: 0.92, beam: 0.34, deck: 0.31, bow: 0.1, stern: 0.05, full: 2.2, color: '#5f7f86', trim: '#e2d6bd' });
   for (const x of [-0.2, 0.12]) k.box(0.07, 0.02, 0.3, x, 0.28, 0, C.woodLight, { tex: 'planks' });
   if (!set) { limb(k, [-0.3, 0.31, 0.05], [0.42, 0.33, 0.12], 0.009, 0.009, C.woodLight, WOOD); return; }

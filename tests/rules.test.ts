@@ -1,7 +1,7 @@
 import { beforeEach, describe, expect, it } from 'vitest';
 import { digest, type Action } from '../src/game/actions';
 import { clock } from '../src/game/clock';
-import { BUILDING_LIST, BUILDINGS, DAILY_GIFTS, ERAS, HAPPY_THRESHOLD, HARBOUR, PROVINCES, QUESTS, raiders, ROUTES, RP_REGEN_MS, TECHS, UNIT_IDS, UNITS, WONDER, wonderStep } from '../src/game/data';
+import { BUILDING_LIST, BUILDINGS, CELLAR_ROUNDS, COMFORTS, DAILY_GIFTS, ERAS, HAPPY_THRESHOLD, HARBOUR, LONG_QUEUE, MAX_BANKED_CYCLES, PLAIN_LOOKS, PROVINCES, QUESTS, raiders, ROUTES, RP_REGEN_MS, TECHS, THEMES, UNIT_IDS, UNITS, WONDER, wonderStep } from '../src/game/data';
 import { Game } from '../src/game/Game';
 import { createNewState, upgradeState } from '../src/game/GameState';
 import { cityScore } from '../src/game/score';
@@ -425,6 +425,113 @@ describe('saved cities', () => {
     expect(visit.resources.population()).toEqual(game.resources.population());
     expect(visit.state.buildings.length).toBe(state.buildings.length);
     expect(visit.state.harbour.ships[0]).toMatchObject({ startedAt: START, finishAt: START + DAY });
+  });
+});
+
+describe('the shop', () => {
+  const buy = (g: Game, a: Action) => g.dispatch(a, START);
+
+  it('sells every look once, and dresses the city in it for nothing after that', () => {
+    const { state: s, game: g } = rich();
+    s.diamonds = 100_000;
+    for (const t of THEMES) {
+      const had = s.diamonds;
+      expect(buy(g, { t: 'theme', id: t.id }), t.id).toBe(true);
+      expect(had - s.diamonds, t.id).toBe(t.diamonds);
+      expect(s.themes[t.slot]).toBe(t.id);
+    }
+    const left = s.diamonds;
+    for (const t of THEMES) expect(buy(g, { t: 'theme', id: t.id })).toBe(true);
+    expect(s.diamonds).toBe(left);
+    expect(new Set(s.themes.owned).size).toBe(s.themes.owned.length);
+  });
+
+  it('starts every city in looks that cost nothing', () => {
+    for (const [slot, id] of Object.entries(PLAIN_LOOKS)) expect(THEMES.find((t) => t.id === id), slot).toMatchObject({ slot, diamonds: 0 });
+    expect(new Set(THEMES.map((t) => t.id)).size).toBe(THEMES.length);
+  });
+
+  it('sells nothing without the diamonds for it', () => {
+    const { state: s, game: g } = rich();
+    s.diamonds = 14;
+    const before = digest(s);
+    for (const t of THEMES.filter((x) => x.diamonds)) expect(buy(g, { t: 'theme', id: t.id }), t.id).toBe(false);
+    for (const id of Object.keys(COMFORTS)) expect(buy(g, { t: 'comfort', id }), id).toBe(false);
+    for (const d of BUILDING_LIST.filter((x) => x.ornament)) expect(buy(g, { t: 'place', def: d.id, x: 4, y: 4 }), d.id).toBe(false);
+    expect(digest(s)).toBe(before);
+  });
+
+  it('lets a look be tried on without touching the city', () => {
+    const before = digest(state);
+    for (const t of THEMES.filter((x) => x.diamonds)) {
+      game.tryOn(t.id);
+      expect(game.looks()).toMatchObject({ ...PLAIN_LOOKS, [t.slot]: t.id });
+    }
+    game.tryOn(null);
+    expect(game.looks()).toMatchObject(PLAIN_LOOKS);
+    expect(digest(state)).toBe(before);
+  });
+
+  it('sells ornaments for diamonds alone, as many as wanted, and away from any road', () => {
+    const { state: s, game: g } = rich();
+    const ornaments = BUILDING_LIST.filter((d) => d.ornament);
+    expect(ornaments.length).toBe(12);
+    const before = { coins: s.coins, supplies: s.supplies };
+    s.diamonds = 1000;
+    expect(buy(g, { t: 'place', def: 'spheres', x: 4, y: 4 })).toBe(true);
+    expect(buy(g, { t: 'place', def: 'spheres', x: 7, y: 4 }), 'only one of these').toBe(false);
+    expect(buy(g, { t: 'place', def: 'cherry', x: 7, y: 4 })).toBe(true);
+    expect(buy(g, { t: 'place', def: 'cherry', x: 8, y: 4 })).toBe(true);
+    expect(s.diamonds).toBe(1000 - 400 - 25 - 25);
+    expect(s).toMatchObject(before);
+    const happy = g.resources.happiness();
+    clock.at(START + DAY, () => g.tick(START + DAY));
+    expect(g.resources.happiness()).toBeGreaterThan(happy);
+    // Less for the money than the Golden Garden, and nothing at all in the rankings.
+    const worth = (id: string) => BUILDINGS[id].happiness! / BUILDINGS[id].cost.diamonds!;
+    for (const d of ornaments) expect(worth(d.id), d.id).toBeLessThan(worth('goldgarden'));
+    expect(cityScore(s)).toBe(cityScore({ ...s, buildings: s.buildings.filter((b) => !BUILDINGS[b.def].ornament) }));
+  });
+
+  it('sells comforts once and for good', () => {
+    const { state: s, game: g } = rich();
+    expect([g.buildings.queueLimit(), g.resources.bankedCycles(), g.collectAllCost()]).toEqual([5, MAX_BANKED_CYCLES, 5]);
+    for (const { id, diamonds } of Object.values(COMFORTS)) {
+      const had = s.diamonds;
+      expect(buy(g, { t: 'comfort', id }), id).toBe(true);
+      expect(buy(g, { t: 'comfort', id }), id).toBe(false);
+      expect(had - s.diamonds, id).toBe(diamonds);
+    }
+    expect([g.buildings.queueLimit(), g.resources.bankedCycles(), g.collectAllCost()]).toEqual([LONG_QUEUE, MAX_BANKED_CYCLES + CELLAR_ROUNDS, 0]);
+    expect(buy(g, { t: 'comfort', id: 'toString' })).toBe(false);
+  });
+
+  it('collects the whole city for nothing with a steward', () => {
+    const { state: s, game: g, put } = rich();
+    const home = put('hut', 4, 1), later = START + DAY;
+    clock.at(later, () => g.tick(later));
+    buy(g, { t: 'comfort', id: 'steward' });
+    const { diamonds, coins } = s;
+    expect(g.dispatch({ t: 'harvest' }, later)).toBe(true);
+    expect(s.coins).toBeGreaterThan(coins);
+    expect(s.diamonds).toBe(diamonds);
+    expect(g.buildings.readyCycles(home, later)).toBe(0);
+  });
+
+  it('pays out diamonds before the quest that needs one', () => {
+    // They may all have gone on ornaments.
+    expect(QUESTS[QUESTS.findIndex((q) => q.stat === 'hurried') - 1].reward.diamonds).toBeGreaterThan(0);
+  });
+
+  it('opens cities from before there was so much in it', () => {
+    const { comforts: _, themes, ...old } = state;
+    const { townhall, owned } = themes;
+    const now = upgradeState({ ...old, themes: { townhall, biome: 'autumn', owned: [...owned, 'autumn'] } } as unknown as GameState);
+    expect(now.themes).toMatchObject({ ...PLAIN_LOOKS, biome: 'autumn' });
+    expect(now.comforts).toEqual([]);
+    const seen = publicCity(now);
+    expect(JSON.stringify(seen)).not.toContain('owned');
+    expect(at(visitorState({ ...seen, themes: { townhall, biome: 'autumn' } } as unknown as typeof seen, START), START).looks()).toMatchObject({ ...PLAIN_LOOKS, biome: 'autumn' });
   });
 });
 

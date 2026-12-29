@@ -1,4 +1,4 @@
-import type { Army, BuildingDef, Cost, Era, ProvinceDef, QuestDef, Reward, TechDef, UnitId } from './types';
+import type { Army, BuildingDef, Cost, Era, Looks, LookSlot, ProvinceDef, QuestDef, Reward, TechDef, UnitId } from './types';
 
 export const GRID = 20;
 export const PLOT = 4;
@@ -72,6 +72,19 @@ const defs: BuildingDef[] = [
 
   { id: 'goldvilla', name: 'Golden Villa', blurb: 'Houses more, pays more, and earns extra in every age.', category: 'residential', era: 0, w: 2, h: 2, cost: { diamonds: 150 }, buildMs: 5_000, population: 60, coins: { amount: 400, ms: 300_000 }, needsRoad: true, premium: true },
   { id: 'goldgarden', name: 'Golden Garden', blurb: 'Gilded hedges and a mirror pool. Needs no road.', category: 'culture', era: 0, w: 2, h: 2, cost: { diamonds: 120 }, buildMs: 5_000, happiness: 220, needsRoad: false, premium: true },
+
+  { id: 'rosearch', name: 'Rose Arch', blurb: 'Everyone takes the long way round to walk through it.', category: 'culture', era: 0, w: 1, h: 1, cost: { diamonds: 15 }, buildMs: 3_000, happiness: 12, needsRoad: false, premium: true, ornament: true },
+  { id: 'sundial', name: 'Sundial', blurb: 'Right whenever the sun is, which is more than the miller can say.', category: 'culture', era: 0, w: 1, h: 1, cost: { diamonds: 15 }, buildMs: 3_000, happiness: 12, needsRoad: false, premium: true, ornament: true },
+  { id: 'topiary', name: 'Clipped Hedges', blurb: 'A spiral, a ball and a gardener with opinions.', category: 'culture', era: 0, w: 1, h: 1, cost: { diamonds: 20 }, buildMs: 3_000, happiness: 16, needsRoad: false, premium: true, ornament: true },
+  { id: 'cherry', name: 'Cherry Tree', blurb: 'In blossom all year. Nobody has asked how.', category: 'culture', era: 0, w: 1, h: 1, cost: { diamonds: 25 }, buildMs: 3_000, happiness: 20, needsRoad: false, premium: true, ornament: true },
+  { id: 'lanterns', name: 'Lantern Tree', blurb: 'Paper lamps on every branch. Best under a night sky.', category: 'culture', era: 0, w: 1, h: 1, cost: { diamonds: 30 }, buildMs: 3_000, happiness: 24, needsRoad: false, premium: true, ornament: true },
+  { id: 'well', name: 'Wishing Well', blurb: 'Most wishes are about the weather.', category: 'culture', era: 0, w: 1, h: 1, cost: { diamonds: 30 }, buildMs: 3_000, happiness: 24, needsRoad: false, premium: true, ornament: true },
+  { id: 'pond', name: 'Swan Pond', blurb: 'Two swans, one pond and a lot of dignity.', category: 'culture', era: 0, w: 2, h: 2, cost: { diamonds: 60 }, buildMs: 5_000, happiness: 50, needsRoad: false, premium: true, ornament: true },
+  { id: 'maze', name: 'Hedge Maze', blurb: 'The baker went in on Tuesday.', category: 'culture', era: 0, w: 2, h: 2, cost: { diamonds: 75 }, buildMs: 5_000, happiness: 60, needsRoad: false, premium: true, ornament: true },
+  { id: 'pavilion', name: 'Music Pavilion', blurb: 'A copper dome on marble columns, and a lute on Sundays.', category: 'culture', era: 0, w: 2, h: 2, cost: { diamonds: 100 }, buildMs: 5_000, happiness: 80, needsRoad: false, premium: true, ornament: true },
+  { id: 'balloon', name: 'Painted Balloon', blurb: 'A few centuries early, and very proud of it.', category: 'culture', era: 0, w: 2, h: 2, cost: { diamonds: 150 }, buildMs: 5_000, happiness: 115, needsRoad: false, premium: true, ornament: true },
+  { id: 'carousel', name: 'Carousel', blurb: 'Six wooden horses that have never been anywhere, at full gallop.', category: 'culture', era: 0, w: 2, h: 2, cost: { diamonds: 200 }, buildMs: 5_000, happiness: 150, needsRoad: false, premium: true, ornament: true },
+  { id: 'spheres', name: 'The Golden Spheres', blurb: 'Sun, moon and stars in moving rings of gold. The largest ever made, and you can have only one.', category: 'culture', era: 0, w: 3, h: 3, cost: { diamonds: 400 }, buildMs: 10_000, happiness: 300, needsRoad: false, premium: true, ornament: true, unique: true },
 ];
 
 export const BUILDINGS: Record<string, BuildingDef> = Object.fromEntries(defs.map((d) => [d.id, d]));
@@ -239,7 +252,7 @@ export const QUESTS: QuestDef[] = [
   { title: 'Raise a Totem', hint: 'You will find it under Culture. It makes people happy.', lesson: `At ${HAPPY_THRESHOLD}% happiness the whole city earns 20% more.`, stat: 'culture', target: 1, reward: { coins: 100, rp: 1 }, help: 'build' },
   { title: 'Research a technology', hint: 'Open Research and invest points in Tribal Warfare.', lesson: 'Research points arrive on their own. You can store up to 10.', stat: 'techs', target: 1, reward: { coins: 100, supplies: 40, rp: 1 }, help: 'research' },
   { title: 'Train 3 Clubmen', hint: 'Build a War Camp, then tap it to train.', lesson: 'Units you lose in battle are gone. Those that survive heal.', stat: 'trained', target: 3, reward: { coins: 100, supplies: 60, rp: 1 }, help: 'build' },
-  { title: 'Conquer your first sector', hint: 'Open the Map and take Reed Marsh by treaty or battle.', lesson: 'Every sector pays a reward and opens the way to the next.', stat: 'conquered', target: 1, reward: { coins: 150, supplies: 60, rp: 1 }, help: 'map' },
+  { title: 'Conquer your first sector', hint: 'Open the Map and take Reed Marsh by treaty or battle.', lesson: 'Every sector pays a reward and opens the way to the next.', stat: 'conquered', target: 1, reward: { coins: 150, supplies: 60, rp: 1, diamonds: 5 }, help: 'map' },
   { title: 'Hurry a job', hint: 'Diamonds finish any work at once. Tap a busy building to see the price.', lesson: 'Quests, sectors and daily gifts bring more diamonds.', stat: 'hurried', target: 1, reward: { coins: 150, diamonds: 10 } },
   { title: 'Raise a Stone Circle', hint: 'Research Stone Circles first. Then you will find it under Culture.', lesson: 'Most buildings have to be learnt before they can be built.', stat: 'built', of: 'circle', target: 1, reward: { coins: 150, supplies: 60 }, help: 'build' },
   { title: 'Claim new land', hint: 'Land Clearing gives you a free piece. Tap a signpost at the edge of your city.', lesson: 'Some technologies and sectors give you land for free.', stat: 'land', target: 1, reward: { coins: 200, supplies: 80 } },
@@ -319,13 +332,56 @@ export function decree(n: number): QuestDef {
 export interface ThemeDef {
   id: string;
   name: string;
-  slot: 'townhall' | 'biome';
+  slot: LookSlot;
   blurb: string;
   diamonds: number;
 }
+/** The looks every city starts with. They cost nothing. */
+export const PLAIN_LOOKS: Looks = { townhall: 'classic', biome: 'valley', sky: 'day', roofs: 'plain', roads: 'town', sails: 'linen' };
+/** Looks for diamonds change nothing but what a city looks like. Each is bought once, and every one can be tried on first. */
 export const THEMES: ThemeDef[] = [
   { id: 'classic', name: 'Classic Hall', slot: 'townhall', blurb: 'The natural materials of each age.', diamonds: 0 },
+  { id: 'rose', name: 'Rose Palace', slot: 'townhall', blurb: 'Blushing plaster, plum roofs and a great deal of copper.', diamonds: 90 },
   { id: 'marble', name: 'Royal Marble', slot: 'townhall', blurb: 'White marble, lapis roofs and gilded trim in every age.', diamonds: 120 },
+  { id: 'jade', name: 'Jade Court', slot: 'townhall', blurb: 'Dark timber under roofs as green as the river.', diamonds: 140 },
+  { id: 'midnight', name: 'Midnight Keep', slot: 'townhall', blurb: 'Black stone and silver. Nobody arrives late to a meeting here.', diamonds: 180 },
+  { id: 'gilded', name: 'House of Gold', slot: 'townhall', blurb: 'The roof is gold. So is the trim. Restraint was discussed.', diamonds: 400 },
+
   { id: 'valley', name: 'Green Valley', slot: 'biome', blurb: 'The coast in early summer.', diamonds: 0 },
+  { id: 'south', name: 'Southern Summer', slot: 'biome', blurb: 'Bleached grass, silver olives and red earth.', diamonds: 80 },
   { id: 'autumn', name: 'Autumn Valley', slot: 'biome', blurb: 'Copper woods and golden meadows.', diamonds: 100 },
+  { id: 'lavender', name: 'Lavender Hills', slot: 'biome', blurb: 'Purple meadows that the bees talk about for weeks.', diamonds: 120 },
+  { id: 'spring', name: 'Blossom Valley', slot: 'biome', blurb: 'Every tree on the coast in flower at once.', diamonds: 140 },
+  { id: 'winter', name: 'First Snow', slot: 'biome', blurb: 'White fields and frosted pines. The deer look splendid.', diamonds: 180 },
+
+  { id: 'day', name: 'Fair Weather', slot: 'sky', blurb: 'A warm afternoon with a few clouds.', diamonds: 0 },
+  { id: 'dawn', name: 'Rosy Dawn', slot: 'sky', blurb: 'Pink light, long shadows and the first bread.', diamonds: 90 },
+  { id: 'dusk', name: 'Golden Evening', slot: 'sky', blurb: 'The hour painters wait for, all day long.', diamonds: 120 },
+  { id: 'night', name: 'Moonlit Night', slot: 'sky', blurb: 'Blue moonlight, and a lamp in every window.', diamonds: 220 },
+
+  { id: 'plain', name: 'Natural Roofs', slot: 'roofs', blurb: 'Straw, clay and slate, as they come.', diamonds: 0 },
+  { id: 'saffron', name: 'Saffron Roofs', slot: 'roofs', blurb: 'The whole town in warm yellow.', diamonds: 70 },
+  { id: 'azure', name: 'Azure Roofs', slot: 'roofs', blurb: 'Blue as the bay on a clear morning.', diamonds: 70 },
+  { id: 'verdigris', name: 'Copper Roofs', slot: 'roofs', blurb: 'Green with age, from the first day.', diamonds: 80 },
+  { id: 'plum', name: 'Plum Roofs', slot: 'roofs', blurb: 'A colour the neighbours cannot afford.', diamonds: 90 },
+
+  { id: 'town', name: 'Town Roads', slot: 'roads', blurb: 'Earth, cobbles, paving and brick, one for each age.', diamonds: 0 },
+  { id: 'gravel', name: 'White Gravel', slot: 'roads', blurb: 'Raked every morning by someone very patient.', diamonds: 40 },
+  { id: 'mosaic', name: 'Sea Mosaic', slot: 'roads', blurb: 'Blue and white tiles in a pattern of waves.', diamonds: 110 },
+  { id: 'golden', name: 'Golden Brick', slot: 'roads', blurb: 'Follow it. It leads to the Town Hall.', diamonds: 160 },
+
+  { id: 'linen', name: 'Plain Linen', slot: 'sails', blurb: 'The sails each ship was built with.', diamonds: 0 },
+  { id: 'bluesails', name: 'Blue Stripes', slot: 'sails', blurb: 'White and sea blue, easy to spot from the quay.', diamonds: 40 },
+  { id: 'blacksails', name: 'Black Sails', slot: 'sails', blurb: 'Honest merchants. Really.', diamonds: 70 },
+  { id: 'royalsails', name: 'Purple and Gold', slot: 'sails', blurb: 'The dye alone cost a voyage.', diamonds: 100 },
 ];
+
+export interface ComfortDef { id: string; name: string; blurb: string; diamonds: number }
+/** Bought once and kept for good. They save trips and taps, and leave the length of the ages alone. */
+export const COMFORTS: Record<'steward' | 'drill' | 'cellars', ComfortDef> = {
+  drill: { id: 'drill', name: 'Longer Muster Roll', blurb: 'Every barracks takes ten recruits in a row instead of five.', diamonds: 90 },
+  steward: { id: 'steward', name: 'Town Steward', blurb: '“Collect all” costs nothing any more, as often as you like.', diamonds: 180 },
+  cellars: { id: 'cellars', name: 'Deep Cellars', blurb: 'Homes and workshops put four more rounds aside while you are away.', diamonds: 240 },
+};
+/** What the longer roll and the cellars add. */
+export const LONG_QUEUE = 10, CELLAR_ROUNDS = 4;

@@ -1,5 +1,5 @@
 import { dayOf } from './clock';
-import { armyOf, BUILDINGS, PLOTS, PROVINCES } from './data';
+import { armyOf, BUILDINGS, PLAIN_LOOKS, PLOTS, PROVINCES } from './data';
 import { rollOrders } from './Orders';
 import { findTreasure, RAIDS_FOR_TREASURE } from './treasures';
 import type { GameState, PlacedBuilding } from './types';
@@ -34,7 +34,8 @@ export function createNewState(now: number): GameState {
     army: armyOf(() => 0),
     conquered: [], battle: null, quest: 0, questFrom: 0,
     stats: { huts: 0, roads: 0, collected: 0, workshops: 0, productions: 0, culture: 0, techs: 0, trained: 0, conquered: 0, bronze: 0, raids: 0, hurried: 0, voyages: 0, gold: 0, goods: 0, points: 0, works: 0, won: 0, orders: 0, festivals: 0, gifts: 0 },
-    themes: { owned: ['classic', 'valley'], townhall: 'classic', biome: 'valley' },
+    themes: { owned: ['classic', 'valley'], ...PLAIN_LOOKS },
+    comforts: [],
     // The first gift waits for the second day, so it is a reason to come back.
     daily: { day: dayOf(now), streak: 0 },
     harbour: { level: 0, startedAt: 0, finishAt: null, ships: [] },

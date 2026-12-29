@@ -14,6 +14,7 @@ export type Action =
   | { t: 'treaty'; province: string }
   | { t: 'expand'; x: number; y: number; with: 'token' | 'coins' | 'diamonds' }
   | { t: 'theme'; id: string }
+  | { t: 'comfort'; id: string }
   /** Ends the open battle. `moves` is the full log, or null to let the captains fight it out. */
   | { t: 'battle'; moves: string[] | null }
   /** Starts work on the harbour's next level. */
@@ -47,6 +48,7 @@ export function applyAction(game: Game, a: Action): boolean {
     }
     case 'expand': return game.expand(a.x, a.y, a.with);
     case 'theme': return game.applyTheme(a.id);
+    case 'comfort': return game.buyComfort(a.id);
     case 'battle': return settleBattle(game, a.moves);
     case 'quay': return game.harbour.build();
     case 'sail': return game.harbour.sail(a.route);

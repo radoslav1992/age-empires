@@ -1,5 +1,5 @@
 import { CityGrid, footprint } from './CityGrid';
-import { BUILDINGS, PROVINCES, QUEUE_LIMIT, TECHS, UNIT_IDS, UNITS } from './data';
+import { BUILDINGS, PROVINCES, TECHS, UNIT_IDS, UNITS } from './data';
 import type { Game } from './Game';
 import type { PlacementState } from './Placement';
 import type { BuildingDef, Category, Cost, PlacedBuilding, UnitId } from './types';
@@ -10,7 +10,7 @@ export interface Screen {
   /** The sector shown on the map, and whether its army is being chosen. */
   sector: { id: string; picking: boolean } | null;
   /** The open tab of the build menu. */
-  menu: Category | null;
+  menu: Category | 'ornament' | null;
   placing: PlacementState | null;
   /** The building whose panel is open. */
   building: PlacedBuilding | null;
@@ -184,9 +184,9 @@ export class Guide {
     if (!camp) return this.build('warcamp', 1);
     if (!roads.isConnected(camp)) return this.pave(camp);
     left -= camp.queue.length;
-    if (left <= 0 || camp.queue.length >= QUEUE_LIMIT) return this.wait('They are training. It only takes a moment', { building: camp });
+    if (left <= 0 || camp.queue.length >= this.game.buildings.queueLimit()) return this.wait('They are training. It only takes a moment', { building: camp });
     if (!resources.canAfford(UNITS[unit].cost)) return this.earn(UNITS[unit].cost);
-    if (this.screen.building?.id === camp.id) return { text: left > 1 ? `Tap ${Math.min(left, QUEUE_LIMIT - camp.queue.length)} times for a squad of ${UNITS[unit].name}` : 'One more', spot: { act: 'train', arg: unit } };
+    if (this.screen.building?.id === camp.id) return { text: left > 1 ? `Tap ${Math.min(left, this.game.buildings.queueLimit() - camp.queue.length)} times for a squad of ${UNITS[unit].name}` : 'One more', spot: { act: 'train', arg: unit } };
     return this.world({ text: `Tap your ${BUILDINGS[camp.def].name}`, spot: { building: camp } });
   }
 

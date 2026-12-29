@@ -38,7 +38,10 @@ export interface BuildingDef {
   province?: string;
   /** The next age's building for the same ground. */
   next?: string;
+  /** Bought with diamonds, in any age. */
   premium?: boolean;
+  /** Mostly there to be looked at. */
+  ornament?: boolean;
   unique?: boolean;
 }
 
@@ -140,6 +143,10 @@ export interface OrdersState { day: number; week: number; era: Era; list: Order[
 /** A battle in progress. The server picks the seed, so the result can be replayed there. */
 export interface BattleRecord { province: string; army: Army; seed: number; bonus: number }
 
+/** Everything about a city that can be given another look. */
+export type LookSlot = 'townhall' | 'biome' | 'sky' | 'roofs' | 'roads' | 'sails';
+export type Looks = Record<LookSlot, string>;
+
 export interface GameState {
   version: number;
   coins: number;
@@ -161,7 +168,9 @@ export interface GameState {
   /** The running total when the current quest started, for quests that count from then. */
   questFrom: number;
   stats: Record<StatKey, number>;
-  themes: { owned: string[]; townhall: string; biome: string };
+  themes: Looks & { owned: string[] };
+  /** Lasting comforts the town has paid for. */
+  comforts: string[];
   /** The day the last daily gift was collected, and how many days in a row that makes. */
   daily: { day: number; streak: number };
   harbour: HarbourState;

@@ -53,7 +53,7 @@ export class HarbourModal extends Modal {
     };
     return `<ul class="grid gap-2">${state.harbour.ships.map((v, i) => `
       <li class="flex items-center gap-3 rounded-lg bg-tile px-3 py-2">
-        <img src="${shipThumb(state.era, !!v && !harbour.isHome(v, now))}" alt="" class="h-14 w-14 -my-1 short:h-10 short:w-10" />
+        <img src="${shipThumb(state.era, !!v && !harbour.isHome(v, now), state.themes.sails)}" alt="" class="h-14 w-14 -my-1 short:h-10 short:w-10" />
         <div class="min-w-0 grow"><h3 class="font-display text-lg leading-tight">${SHIP_NAMES[i]}</h3>${status(v, i)}</div>
       </li>`).join('')}</ul>
       ${home.length ? `<button class="btn btn-gold mt-3 w-full" data-act="unload">Unload ${home.length > 1 ? `${home.length} ships` : 'the ship'}</button>` : ''}`;

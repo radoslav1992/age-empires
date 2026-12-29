@@ -38,6 +38,14 @@ describe('playing', () => {
     expect({ ...r.state, lastSeen: 0 }).toEqual({ ...state, lastSeen: 0 });
   });
 
+  it('sells comforts and looks, and only those that exist', async () => {
+    const p = s.newPlayer();
+    await p.open();
+    await p.cheat({ diamonds: 200 });
+    const r = await p.act({ t: 'comfort', id: 'drill' }, { t: 'comfort', id: 'constructor' }, { t: 'comfort', id: 'steward' }, { t: 'theme', id: 'dawn' }, { t: 'theme', id: 'night' }, { t: 'comfort' } as never);
+    expect(r.state).toMatchObject({ diamonds: 20, comforts: ['drill'], themes: { sky: 'dawn' } });
+  });
+
   it('spends the same gold only once when requests race', async () => {
     const p = s.newPlayer();
     await p.open();

@@ -64,6 +64,9 @@
 
   .tab { @apply px-3.5 min-h-11 font-semibold text-mist border-b-[3px] border-transparent whitespace-nowrap; }
   .tab:hover { @apply text-lime; }
+  .chip { @apply min-h-10 rounded-lg bg-tile px-2 text-sm font-semibold text-mist whitespace-nowrap; }
+  .chip:hover { @apply text-lime; }
+  .chip[aria-selected='true'] { @apply bg-gilt text-abyss; }
   .tab[aria-selected='true'] { @apply text-lime border-gilt; }
 
   .switch { @apply relative h-6 w-11 shrink-0 rounded-full bg-abyss; box-shadow: inset 0 1px 3px rgb(0 0 0 / 0.6), 0 0 0 1px var(--color-seam); transition: background-color 0.15s; }

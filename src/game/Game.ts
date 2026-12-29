@@ -4,7 +4,7 @@ import { BuildingManager, type Yield } from './BuildingManager';
 import { CampaignMap } from './CampaignMap';
 import { Chronicle } from './Chronicle';
 import { CityGrid } from './CityGrid';
-import { COLLECT_ALL_COST, PREMIUM_PLOT_COST, THEMES } from './data';
+import { COLLECT_ALL_COST, COMFORTS, PREMIUM_PLOT_COST, THEMES, type ThemeDef } from './data';
 import { DailyGift } from './DailyGift';
 import { EraManager } from './EraManager';
 import { EventBus } from './EventBus';
@@ -15,7 +15,7 @@ import { QuestManager } from './QuestManager';
 import { ResourceManager } from './ResourceManager';
 import { RoadGraph } from './RoadGraph';
 import { TechTree } from './TechTree';
-import type { Cost, GameState, PlacedBuilding } from './types';
+import type { Cost, GameState, Looks, PlacedBuilding } from './types';
 
 /** `raised` lists the wonders that gained a level, `ships` counts those that came home. */
 export interface OfflineReport extends Yield { awayMs: number; raised: PlacedBuilding[]; ships: number }
@@ -36,6 +36,8 @@ export class Game {
   readonly orders: Orders;
   readonly chronicle: Chronicle;
   readonly offline: OfflineReport | null;
+  /** A look the player is trying on. Only this screen shows it, and the city itself does not know. */
+  trial: ThemeDef | null = null;
 
   constructor(readonly state: GameState) {
     this.grid = new CityGrid(state);
@@ -121,7 +123,7 @@ export class Game {
     rebuilt.forEach((b) => this.bus.emit('building:completed', b));
     this.bus.emit('network');
     if (plots.join() !== s.plots.join()) this.bus.emit('plots', s.plots.at(-1)!);
-    if (themes.townhall !== s.themes.townhall || themes.biome !== s.themes.biome) this.bus.emit('theme');
+    if (JSON.stringify(themes) !== JSON.stringify(s.themes)) this.bus.emit('theme');
     if (era !== s.era) this.bus.emit('era', s.era);
     if (harbour !== JSON.stringify(s.harbour)) this.bus.emit('harbour');
     this.bus.emit('resources');
@@ -169,11 +171,14 @@ export class Game {
       this.bus.emit('toast', { text: 'Nothing is ready to harvest yet', tone: 'info' });
       return false;
     }
-    if (!this.resources.spend({ diamonds: COLLECT_ALL_COST })) return false;
+    if (!this.resources.spend({ diamonds: this.collectAllCost() })) return false;
     ready.forEach((b) => this.buildings.collect(b));
     this.harbour.unload();
     return true;
   }
+
+  /** The Town Steward does it for nothing. */
+  collectAllCost(): number { return this.state.comforts.includes('steward') ? 0 : COLLECT_ALL_COST; }
 
   expansionCost(): Cost {
     const n = this.state.coinExpansions + 1;
@@ -192,6 +197,24 @@ export class Game {
     } else if (!this.resources.spend({ diamonds: PREMIUM_PLOT_COST })) return false;
     this.state.plots.push(plotKey(px, py));
     this.bus.emit('plots', plotKey(px, py));
+    this.bus.emit('resources');
+    return true;
+  }
+
+  /** What the city looks like on this screen: its own looks, and the one being tried on. */
+  looks(): Looks { return this.trial ? { ...this.state.themes, [this.trial.slot]: this.trial.id } : this.state.themes; }
+
+  tryOn(id: string | null): void {
+    const theme = THEMES.find((t) => t.id === id) ?? null;
+    if (theme === this.trial) return;
+    this.trial = theme;
+    this.bus.emit('theme');
+  }
+
+  buyComfort(id: string): boolean {
+    const comfort = Object.values(COMFORTS).find((c) => c.id === id);
+    if (!comfort || this.state.comforts.includes(id) || !this.resources.spend({ diamonds: comfort.diamonds })) return false;
+    this.state.comforts.push(id);
     this.bus.emit('resources');
     return true;
   }

@@ -123,12 +123,26 @@ export function groundMaterial(p: BiomePalette, city: THREE.Texture): THREE.Mesh
   });
 }
 
-const PAVED: { layer: Surface; color: string }[] = [{ layer: 'earth', color: '#a58760' }, { layer: 'cobble', color: '#b3a68c' }, { layer: 'paving', color: '#a3a39f' }, { layer: 'brick', color: '#b28a6c' }];
+interface Paving { layer: Surface; color: string; roughness?: number; metalness?: number; extra?: string }
+/** Roads for diamonds, the same in every age. */
+export const LAID: Record<string, Paving> = {
+  gravel: { layer: 'earth', color: '#e2ddd0' },
+  // Small tiles set in waves of three blues. The joints fade before they get too fine to draw.
+  mosaic: { layer: 'plain', color: '#ece6d6', roughness: 0.5, extra: `
+      vec2 tile = at / 0.085, middle = (floor(tile) + 0.5) * 0.085, off = abs(fract(tile) - 0.5);
+      float wave = fract((middle.y + sin(middle.x * 6.2832) * 0.11) * 2.0 + 0.1);
+      float speck = fract(sin(dot(floor(tile), vec2(12.99, 78.23))) * 43758.5);
+      vec3 glaze = wave < 0.3 ? vec3(0.035, 0.16, 0.36) : wave < 0.52 ? vec3(0.1, 0.42, 0.56) : wave < 0.62 ? vec3(0.75, 0.5, 0.13) : vec3(0.82, 0.8, 0.73);
+      float joint = smoothstep(0.4, 0.47, max(off.x, off.y)) * smoothstep(0.5, 0.15, fwidth(tile.x) + fwidth(tile.y));
+      diffuseColor.rgb = mix(glaze * (0.78 + speck * 0.4), vec3(0.32, 0.3, 0.27), joint * 0.75);` },
+  golden: { layer: 'brick', color: '#eab23c', roughness: 0.42, metalness: 0.45 },
+};
+const PAVED: Paving[] = [{ layer: 'earth', color: '#a58760' }, { layer: 'cobble', color: '#b3a68c' }, { layer: 'paving', color: '#a3a39f' }, { layer: 'brick', color: '#b28a6c' }];
 
 /** Stone: a trodden path. Bronze: cobbles. Iron: dressed paving. Renaissance: brick. All but the first are held by a kerb. */
-export function roadMaterial(era: Era, city: THREE.Texture): THREE.MeshStandardMaterial {
-  const { layer, color } = PAVED[era];
-  return finish(new THREE.MeshStandardMaterial({ color, roughness: 0.92, transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 }), {
+export function roadMaterial(era: Era, look: string, city: THREE.Texture): THREE.MeshStandardMaterial {
+  const { layer, color, extra = '', ...skin } = LAID[look] ?? PAVED[era], path = !LAID[look] && era === 0;
+  return finish(new THREE.MeshStandardMaterial({ color, roughness: 0.92, ...skin, transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 }), {
     uniforms: { uCity: { value: city } },
     head: 'uniform sampler2D uCity;',
     color: `
@@ -139,7 +153,8 @@ export function roadMaterial(era: Era, city: THREE.Texture): THREE.MeshStandardM
       float inside = city.a - 0.5;
       vec2 lean = top.gb * 2.0 - 1.0;
       diffuseColor.rgb *= top.r * 2.0 * mix(vec3(0.95, 0.99, 1.05), vec3(1.06, 1.0, 0.93), top.a) * (0.8 + worn.r * 0.42);
-      ${era === 0 ? `
+      ${extra}
+      ${path ? `
       float blade = ${read('at / 2.6', 'grass')}.r - 0.5;
       diffuseColor.rgb *= 0.9 + smoothstep(0.12, 0.3, inside) * 0.2;
       diffuseColor.a = smoothstep(-0.03, 0.13, inside + blade * 0.34);` : `
