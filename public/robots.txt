@@ -1,2 +1,4 @@
 User-agent: *
 Disallow: /api/
+
+Sitemap: https://mudtomarble.com/sitemap.xml

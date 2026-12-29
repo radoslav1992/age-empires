@@ -382,6 +382,16 @@ describe('pages', () => {
     expect(await (await s.server.fetch('http://game.test/')).text()).toContain('content="http://game.test/preview/1.jpg"');
     expect((await s.server.fetch('http://game.test/c/ffffffffffff')).headers.get('X-Robots-Tag')).toBe('noindex');
   });
+
+  it('are listed for search engines, each under its main address', async () => {
+    const SITE = 'https://mudtomarble.com';
+    const get = async (path: string) => (await s.server.fetch(`http://game.test${path}`)).text();
+    expect(await get('/robots.txt')).toContain(`Sitemap: ${SITE}/sitemap.xml`);
+    const listed = [...(await get('/sitemap.xml')).matchAll(/<loc>(.+?)<\/loc>/g)].map((m) => m[1]);
+    expect(listed).toEqual([`${SITE}/`, `${SITE}/terms`, `${SITE}/privacy`]);
+    for (const page of listed) expect(await get(page.slice(SITE.length))).toMatch(new RegExp(`<link rel="canonical" href="${page}" ?/?>`));
+    expect(await get('/c/ffffffffffff')).not.toContain('canonical');
+  });
 });
 
 describe('real payments', () => {

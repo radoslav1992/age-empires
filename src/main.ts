@@ -121,4 +121,8 @@ const shared = /^\/([cf])\/([^/]*)/.exec(location.pathname);
   console.error(err);
   splash.textContent = err instanceof ApiError ? err.message : 'The 3D view could not start. Turn on WebGL or try another browser.';
   if (shared) splash.append(el('<a class="btn btn-gold font-sans text-base" href="/">Play Mud to Marble</a>'));
+  // Search engines get no further than this screen, because robots.txt keeps them from founding cities. It has to say what the game is.
+  else splash.prepend(
+    el('<h1 class="text-4xl text-gilt">Mud to Marble</h1>'),
+    el(`<p class="max-w-prose font-sans text-base">${document.querySelector<HTMLMetaElement>('meta[name="description"]')!.content}</p>`));
 });

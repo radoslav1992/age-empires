@@ -85,6 +85,8 @@ export async function page(req: Request, env: Env): Promise<Response> {
   const page = new HTMLRewriter()
     .on('meta[property="og:url"]', set(url.origin + url.pathname))
     .on('meta[property="og:image"]', set(url.origin + image));
+  // A shared city is kept out of search engines, and must not say so about the main page too.
+  if (shared) page.on('link[rel="canonical"]', { element(e) { e.remove(); } });
   if (title) {
     page.on('meta[property="og:title"]', set(title))
       .on('meta[property="og:description"]', set('Look around the city, then start your own.'))
