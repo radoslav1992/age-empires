@@ -113,6 +113,7 @@ Everything is on show in the shop (`src/ui/ShopModal.ts`), at a fixed price, and
 ## Sharing and growth
 - **A shared city** lives at `/c/<code>`. Visitors get buildings, land, themes, conquered sectors, the ships in the harbour without their cargo and the ruler's name, and nothing else (`publicCity`). Looking does not create a city. Switching the link off deletes its code for good.
 - **Link previews:** `/` and `/c/*` run through `worker/share.ts`, which fills in full addresses and the city's title. Shared cities are kept out of search engines.
+- **Search engines** get the main address of each page from its `canonical` link, and the list of pages from `public/sitemap.xml`. Both name `https://mudtomarble.com`, so change them with the domain. `robots.txt` keeps search engines away from `/api/`, because every visit there founds a city. They therefore see the screen for a game that cannot start, which is why it says what the game is.
 - **The pictures** in `public/preview` and `public/icons` are renders of this game and its own icon, not outside assets. Render them again if the look changes much.
 - **Installing:** the manifest and icons let phones add the game to the home screen. There is no offline mode, because playing needs the server.
 - **Security headers** are in `public/_headers`. The content security policy only allows this site's own files. If you switch on Cloudflare Web Analytics, add `https://static.cloudflareinsights.com` to `script-src` and `https://cloudflareinsights.com` to `connect-src`, and mention it on the privacy page.
