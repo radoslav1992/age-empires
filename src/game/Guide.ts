@@ -1,3 +1,4 @@
+import { later, low, t } from '../i18n';
 import { CityGrid, footprint } from './CityGrid';
 import { BUILDINGS, PROVINCES, TECHS, UNIT_IDS, UNITS } from './data';
 import type { Game } from './Game';
@@ -30,7 +31,7 @@ export interface Step { text: string; spot: Spot | null }
 const LATER = new Set(['built', 'land', 'province', 'population', 'happiness', 'goods', 'bronze']);
 const SQUADS: Record<string, number> = { reed: 3, flint: 7 };
 const DIRS = [[1, 0], [0, 1], [-1, 0], [0, -1]];
-const TAB_NAMES: Partial<Record<Category, string>> = { residential: 'Homes', production: 'Production', culture: 'Culture', military: 'Military', road: 'Roads' };
+const TAB_NAMES: Partial<Record<Category, string>> = { residential: later('Homes'), production: later('Production'), culture: later('Culture'), military: later('Military'), road: later('Roads') };
 
 /**
  * Leads a new player through the first quests. Every step is worked out afresh from the city and the screen, so it
@@ -79,28 +80,28 @@ export class Guide {
   private claim(): Step {
     const { dialog, placing, menu, building, land, small } = this.screen;
     const covered = dialog || placing || (small && (menu || building || land));
-    return covered ? { text: 'Well done! Close this and claim your reward', spot: this.exit() } : { text: 'Well done! Claim your reward', spot: { act: 'claim' } };
+    return covered ? { text: t('Well done! Close this and claim your reward'), spot: this.exit() } : { text: t('Well done! Claim your reward'), spot: { act: 'claim' } };
   }
 
   private exit(): Spot { return { act: this.screen.placing ? 'cancel' : 'close' }; }
 
   /** A place in the city. Dialogs cover it, and with a building in hand a tap would put that down. */
   private world(step: Step): Step {
-    return this.screen.dialog || this.screen.placing ? { text: 'Close this to go on', spot: this.exit() } : step;
+    return this.screen.dialog || this.screen.placing ? { text: t('Close this to go on'), spot: this.exit() } : step;
   }
 
   /** A button of the bar at the bottom, which makes way for every other panel. */
   private bar(act: string, text: string): Step {
     const { menu, building, land } = this.screen;
-    return menu || building || land ? { text: 'Close this to go on', spot: this.exit() } : this.world({ text, spot: { act } });
+    return menu || building || land ? { text: t('Close this to go on'), spot: this.exit() } : this.world({ text, spot: { act } });
   }
 
   // --- Goals --------------------------------------------------------------------------
 
   private harvest(): Step {
     const b = this.ready('coins');
-    return b ? this.world({ text: 'Gold is waiting. Tap the floating coin', spot: { building: b } })
-      : { text: 'Nothing is ready yet. New coins appear within a minute', spot: null };
+    return b ? this.world({ text: t('Gold is waiting. Tap the floating coin'), spot: { building: b } })
+      : { text: t('Nothing is ready yet. New coins appear within a minute'), spot: null };
   }
 
   private build(id: string, left: number): Step {
@@ -108,31 +109,31 @@ export class Guide {
     const { placing, menu } = this.screen;
     const def = BUILDINGS[id];
     const sites = state.buildings.filter((b) => b.def === id && !b.built);
-    if (sites.length >= left) return this.world({ text: 'Your builders are at work. It only takes a moment', spot: { building: sites[0] } });
+    if (sites.length >= left) return this.world({ text: t('Your builders are at work. It only takes a moment'), spot: { building: sites[0] } });
     if (placing?.defId === id) {
-      if (placing.ok && placing.linked) return { text: 'It fits here. Press the tick to build it', spot: { act: 'place' } };
-      if (placing.ok && !this.roadside(def)) return { text: 'It fits here. The road can follow', spot: { act: 'place' } };
-      return { text: def.needsRoad ? 'Move it onto free ground beside a road' : 'Move it onto free ground', spot: null };
+      if (placing.ok && placing.linked) return { text: t('It fits here. Press the tick to build it'), spot: { act: 'place' } };
+      if (placing.ok && !this.roadside(def)) return { text: t('It fits here. The road can follow'), spot: { act: 'place' } };
+      return { text: t(def.needsRoad ? 'Move it onto free ground beside a road' : 'Move it onto free ground'), spot: null };
     }
     if (!buildings.isUnlocked(def)) return this.research(def.tech!);
     if (!this.game.grid.findSpot(def, 0, 0)) return this.expand();
     if (resources.population().free < -(def.population ?? 0)) return this.crowd();
     if (!resources.canAfford(def.cost)) return this.earn(def.cost);
-    if (menu === def.category) return { text: `Pick the ${def.name}`, spot: { act: 'pick', arg: id } };
-    if (menu) return { text: `Look under ${TAB_NAMES[def.category]}`, spot: { act: 'tab', arg: def.category } };
-    return this.bar('build', 'Open the build menu');
+    if (menu === def.category) return { text: t('Pick the {0}', t(def.name)), spot: { act: 'pick', arg: id } };
+    if (menu) return { text: t('Look under {0}', t(TAB_NAMES[def.category]!)), spot: { act: 'tab', arg: def.category } };
+    return this.bar('build', t('Open the build menu'));
   }
 
   private pave(to: PlacedBuilding | null): Step {
     const cell = this.nextRoad(to);
-    if (!cell) return to ? this.world({ text: 'No road can reach this. Tap it and choose Move', spot: { building: to } }) : { text: 'There is no room for a road. Sell or move something', spot: null };
+    if (!cell) return to ? this.world({ text: t('No road can reach this. Tap it and choose Move'), spot: { building: to } }) : { text: t('There is no room for a road. Sell or move something'), spot: null };
     if (this.screen.placing?.defId !== 'road') return this.build('road', Infinity);
-    if (this.screen.placing.removing) return { text: 'Switch to laying road', spot: { act: 'lay' } };
-    return { text: to ? `Tap here to bring the road to your ${BUILDINGS[to.def].name}` : 'Tap here to lay road. You can also drag', spot: { cell } };
+    if (this.screen.placing.removing) return { text: t('Switch to laying road'), spot: { act: 'lay' } };
+    return { text: to ? t('Tap here to bring the road to your {0}', t(BUILDINGS[to.def].name)) : t('Tap here to lay road. You can also drag'), spot: { cell } };
   }
 
   private produce(): Step {
-    return this.workshop() ?? { text: 'Your workshop is busy. The first batch is on its way', spot: null };
+    return this.workshop() ?? { text: t('Your workshop is busy. The first batch is on its way'), spot: null };
   }
 
   /** What is missing before supplies are being made, or null when they are. */
@@ -143,27 +144,27 @@ export class Guide {
     if (!shop) return this.build('workshop', 1);
     if (!this.game.roads.isConnected(shop)) return this.pave(shop);
     if (shop.recipe !== null) return null;
-    if (this.screen.building?.id === shop.id) return { text: 'Start with a quick batch', spot: { act: 'recipe', arg: '0' } };
-    return this.world({ text: `Tap your ${BUILDINGS[shop.def].name}`, spot: { building: shop } });
+    if (this.screen.building?.id === shop.id) return { text: t('Start with a quick batch'), spot: { act: 'recipe', arg: '0' } };
+    return this.world({ text: t('Tap your {0}', t(BUILDINGS[shop.def].name)), spot: { building: shop } });
   }
 
   private research(id: string): Step {
-    const { state, tech, resources } = this.game;
-    const t = TECHS.find((x) => x.id === id)!;
-    const first = t.requires.find((r) => !state.techs[r]?.done);
+    const { state, tech: tree, resources } = this.game;
+    const tech = TECHS.find((x) => x.id === id)!;
+    const first = tech.requires.find((r) => !state.techs[r]?.done);
     if (first) return this.research(first);
-    const funded = tech.status(t) === 'funded';
-    if (funded && !resources.canAfford(t.cost)) return this.earn(t.cost);
+    const funded = tree.status(tech) === 'funded';
+    if (funded && !resources.canAfford(tech.cost)) return this.earn(tech.cost);
     if (!funded && !state.rp) return this.meanwhile();
-    if (this.screen.dialog !== 'research') return this.bar('research', 'Open Research');
-    return funded ? { text: `Now unlock ${t.name}`, spot: { act: 'unlock', arg: id } } : { text: `Put your points into ${t.name}`, spot: { act: 'invest', arg: id } };
+    if (this.screen.dialog !== 'research') return this.bar('research', t('Open Research'));
+    return funded ? { text: t('Now unlock {0}', t(tech.name)), spot: { act: 'unlock', arg: id } } : { text: t('Put your points into {0}', t(tech.name)), spot: { act: 'invest', arg: id } };
   }
 
   /** Out of research points. There is always gold to collect, and more to build. */
   private meanwhile(): Step {
     const b = this.ready('coins') ?? this.ready('supplies');
-    return b ? this.world({ text: 'Research points arrive one a minute. Collect this meanwhile', spot: { building: b } })
-      : this.wait('Research points arrive one a minute. Build whatever you like meanwhile');
+    return b ? this.world({ text: t('Research points arrive one a minute. Collect this meanwhile'), spot: { building: b } })
+      : this.wait(t('Research points arrive one a minute. Build whatever you like meanwhile'));
   }
 
   /** The best home there is money for. */
@@ -184,10 +185,10 @@ export class Guide {
     if (!camp) return this.build('warcamp', 1);
     if (!roads.isConnected(camp)) return this.pave(camp);
     left -= camp.queue.length;
-    if (left <= 0 || camp.queue.length >= this.game.buildings.queueLimit()) return this.wait('They are training. It only takes a moment', { building: camp });
+    if (left <= 0 || camp.queue.length >= this.game.buildings.queueLimit()) return this.wait(t('They are training. It only takes a moment'), { building: camp });
     if (!resources.canAfford(UNITS[unit].cost)) return this.earn(UNITS[unit].cost);
-    if (this.screen.building?.id === camp.id) return { text: left > 1 ? `Tap ${Math.min(left, this.game.buildings.queueLimit() - camp.queue.length)} times for a squad of ${UNITS[unit].name}` : 'One more', spot: { act: 'train', arg: unit } };
-    return this.world({ text: `Tap your ${BUILDINGS[camp.def].name}`, spot: { building: camp } });
+    if (this.screen.building?.id === camp.id) return { text: left > 1 ? t('Tap {0} times for a squad of {1}', Math.min(left, this.game.buildings.queueLimit() - camp.queue.length), low(UNITS[unit].name)) : t('One more'), spot: { act: 'train', arg: unit } };
+    return this.world({ text: t('Tap your {0}', t(BUILDINGS[camp.def].name)), spot: { building: camp } });
   }
 
   private conquer(id: string): Step {
@@ -197,15 +198,15 @@ export class Guide {
     // Whoever has gone another way has to win what lies before it.
     const before = p.requires.find((r) => !state.conquered.includes(r));
     if (before) return this.conquer(before);
-    if (campaign.status(p) !== 'open') return this.world({ text: 'Well done', spot: null });
+    if (campaign.status(p) !== 'open') return this.world({ text: t('Well done'), spot: null });
     const squad = SQUADS[id] ?? 7;
     const army = UNIT_IDS.reduce((n, u) => n + state.army[u], 0);
     const strong = army >= squad;
     if (!strong && !resources.canAfford(p.negotiate)) return this.train('club', squad - army);
-    if (dialog !== 'map') return this.bar('map', 'Open the Map');
-    if (sector?.id !== p.id) return { text: `Look at ${p.name}`, spot: { act: 'province', arg: p.id } };
-    if (sector.picking) return { text: 'Your army is ready. Begin the battle', spot: { act: 'fight' } };
-    return strong ? { text: 'Send your army, or pay for a treaty', spot: { act: 'army', or: 'treaty' } } : { text: 'A treaty costs gold but no lives', spot: { act: 'treaty' } };
+    if (dialog !== 'map') return this.bar('map', t('Open the Map'));
+    if (sector?.id !== p.id) return { text: t('Look at {0}', t(p.name)), spot: { act: 'province', arg: p.id } };
+    if (sector.picking) return { text: t('Your army is ready. Begin the battle'), spot: { act: 'fight' } };
+    return strong ? { text: t('Send your army, or pay for a treaty'), spot: { act: 'army', or: 'treaty' } } : { text: t('A treaty costs gold but no lives'), spot: { act: 'treaty' } };
   }
 
   private expand(): Step {
@@ -213,10 +214,10 @@ export class Guide {
     const cost = this.game.expansionCost();
     const free = state.expansionTokens > 0;
     if (!free && !resources.canAfford(cost)) return this.earn(cost);
-    if (this.screen.land) return free ? { text: 'Use your free expansion', spot: { act: 'expand', arg: 'token' } } : { text: 'Pay with gold and supplies', spot: { act: 'expand', arg: 'coins' } };
+    if (this.screen.land) return free ? { text: t('Use your free expansion'), spot: { act: 'expand', arg: 'token' } } : { text: t('Pay with gold and supplies'), spot: { act: 'expand', arg: 'coins' } };
     const middle = ([x, y]: [number, number]) => Math.hypot(x - 2, y - 2);
     const plot = grid.expandable().sort((a, b) => middle(a) - middle(b))[0];
-    return this.world({ text: 'Tap a signpost to claim the land around it', spot: { plot } });
+    return this.world({ text: t('Tap a signpost to claim the land around it'), spot: { plot } });
   }
 
   /** Finds the cheapest work to finish with diamonds, or starts some. */
@@ -224,28 +225,28 @@ export class Guide {
     const { state, buildings, roads } = this.game;
     const jobs = state.buildings.flatMap((b) => { const f = buildings.finishable(b); return f && f.cost <= state.diamonds ? [{ b, cost: f.cost }] : []; });
     const open = jobs.find((j) => j.b.id === this.screen.building?.id);
-    if (open) return { text: 'Finish it with diamonds. The less time is left, the less it costs', spot: { act: 'finish' } };
+    if (open) return { text: t('Finish it with diamonds. The less time is left, the less it costs'), spot: { act: 'finish' } };
     const job = jobs.sort((a, b) => a.cost - b.cost)[0];
-    if (job) return this.world({ text: 'Work is under way here. Tap it', spot: { building: job.b } });
-    if (!state.diamonds) return { text: 'You are out of diamonds. Sectors and daily gifts bring more', spot: null };
+    if (job) return this.world({ text: t('Work is under way here. Tap it'), spot: { building: job.b } });
+    if (!state.diamonds) return { text: t('You are out of diamonds. Sectors and daily gifts bring more'), spot: null };
     const batch = this.ready('supplies');
-    if (batch) return this.world({ text: 'Collect this batch, so that the next one can be hurried', spot: { building: batch } });
+    if (batch) return this.world({ text: t('Collect this batch, so that the next one can be hurried'), spot: { building: batch } });
     const shop = this.owned((b) => !!BUILDINGS[b.def].supplyMult);
     // The batch under way costs more diamonds than are left. A short one is enough to try it.
     if (shop?.recipe && roads.isConnected(shop)) {
-      if (this.screen.building?.id === shop.id) return { text: 'This batch is a long one. Start a quick one', spot: { act: 'recipe', arg: '0' } };
-      return this.world({ text: `Tap your ${BUILDINGS[shop.def].name}`, spot: { building: shop } });
+      if (this.screen.building?.id === shop.id) return { text: t('This batch is a long one. Start a quick one'), spot: { act: 'recipe', arg: '0' } };
+      return this.world({ text: t('Tap your {0}', t(BUILDINGS[shop.def].name)), spot: { building: shop } });
     }
-    return this.workshop() ?? this.wait('The next batch is starting');
+    return this.workshop() ?? this.wait(t('The next batch is starting'));
   }
 
   /** How to get what a price asks for. */
   private earn(cost: Cost): Step {
     const gold = this.game.state.coins < (cost.coins ?? 0);
     const b = this.ready(gold ? 'coins' : 'supplies');
-    if (b) return this.world({ text: gold ? 'You need more gold. Tap the floating coin' : 'You need more supplies. Collect them here', spot: { building: b } });
-    if (gold) return this.wait('You need more gold. New coins appear within a minute');
-    return this.workshop() ?? this.wait('You need more supplies. Your workshop is making them');
+    if (b) return this.world({ text: t(gold ? 'You need more gold. Tap the floating coin' : 'You need more supplies. Collect them here'), spot: { building: b } });
+    if (gold) return this.wait(t('You need more gold. New coins appear within a minute'));
+    return this.workshop() ?? this.wait(t('You need more supplies. Your workshop is making them'));
   }
 
   private wait(text: string, spot: Spot | null = null): Step {

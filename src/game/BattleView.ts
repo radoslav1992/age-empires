@@ -4,6 +4,7 @@ import type { Model, Slot } from '../assets/MeshKit';
 import { GroundMap, groundMaterial, hexMaterial } from '../assets/ground';
 import { BIOMES, plantModels, rockModel, terrainHash, treeModels } from '../assets/terrain';
 import { unitModel } from '../assets/units';
+import { t } from '../i18n';
 import type { AudioEngine } from '../audio/AudioEngine';
 import type { Engine, Stage } from './Engine';
 import { COLS, HexBattleEngine, ROWS, type BattleEvent, type BattleUnit, type Hex, type Side } from './HexBattleEngine';
@@ -239,7 +240,7 @@ export class BattleView implements Stage, InputTarget {
       for (const id of this.battle.targets(u).keys()) cells.push([this.battle.unit(id)!, '#ff3d2a']);
     }
     const plan = u.side === 'player' ? this.battle.plan() : null;
-    this.advice = !plan ? null : 'foe' in plan ? { text: 'Tap this enemy to strike', at: this.battle.unit(plan.foe)! } : { text: 'Tap here to move closer', at: plan.hex };
+    this.advice = !plan ? null : 'foe' in plan ? { text: t('Tap this enemy to strike'), at: this.battle.unit(plan.foe)! } : { text: t('Tap here to move closer'), at: plan.hex };
     const m = new THREE.Matrix4();
     const c = new THREE.Color();
     cells.forEach(([h, color], i) => {

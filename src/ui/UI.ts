@@ -13,6 +13,7 @@ import type { InputController } from '../game/InputController';
 import { SHELVES, shelfFull, SPARE } from '../game/treasures';
 import type { Placement } from '../game/Placement';
 import type { Army, Era, PlacedBuilding, ProvinceDef } from '../game/types';
+import { BG, low, t, tn } from '../i18n';
 import { ApiError } from '../services/api';
 import type { User } from '../services/user';
 import type { CityLink } from '../services/CityLink';
@@ -107,7 +108,7 @@ export class UI {
     this.harbour = new HarbourModal(root, game, audio, () => view.showHarbour());
     this.home = game.harbour.home().length;
     this.square = new SquareModal(root, game, audio, (a) => this.action(a));
-    this.notice = new Modal(root, 'Notice', 'max-w-md');
+    this.notice = new Modal(root, t('Notice'), 'max-w-md');
     this.notice.onClose = () => this.waiting.shift()?.();
     onAct(this.notice.body, (act) => {
       if (act === 'daily' && game.dispatch({ t: 'daily' })) audio.play('shower');
@@ -144,7 +145,7 @@ export class UI {
     // The page was closed during a battle.
     if (game.state.battle) game.dispatch({ t: 'battle', moves: null });
     else if (game.offline) this.waiting.push(() => this.welcomeBack());
-    else if (d.news.helped) this.waiting.push(() => this.showNotice('Your friends were here', this.helpedHtml(d.news.helped), 'Enter the city'));
+    else if (d.news.helped) this.waiting.push(() => this.showNotice(t('Your friends were here'), this.helpedHtml(d.news.helped), t('Enter the city')));
     if (d.gift) this.waiting.push(() => this.friendNotice(d.gift));
     if (game.daily.isReady()) this.waiting.push(() => this.dailyNotice());
   }
@@ -164,12 +165,12 @@ export class UI {
   /** The player is back from the payment page. */
   async awaitPayment(order: string): Promise<void> {
     const { game, store, audio } = this.d;
-    game.bus.emit('toast', { text: 'Payment received. Fetching your diamonds', tone: 'info' });
+    game.bus.emit('toast', { text: t('Payment received. Fetching your diamonds'), tone: 'info' });
     try {
       const diamonds = await store.arrived(order);
-      if (!diamonds) { game.bus.emit('toast', { text: 'Your bank is still working on the payment. The diamonds will arrive on their own', tone: 'info' }); return; }
+      if (!diamonds) { game.bus.emit('toast', { text: t('Your bank is still working on the payment. The diamonds will arrive on their own'), tone: 'info' }); return; }
       audio.play('shower');
-      const show = () => this.showNotice('Thank you', `<p>Your diamonds have arrived:</p><div class="mt-3 text-xl">${costHtml({ diamonds })}</div>`, 'Return to city');
+      const show = () => this.showNotice(t('Thank you'), `<p>${t('Your diamonds have arrived:')}</p><div class="mt-3 text-xl">${costHtml({ diamonds })}</div>`, t('Return to city'));
       if (this.notice.isOpen) this.waiting.push(show); else show();
     } catch (err) {
       game.bus.emit('toast', { text: (err as Error).message, tone: 'bad' });
@@ -199,9 +200,9 @@ export class UI {
     bus.on('plots', () => audio.play('build'));
     bus.on('army', () => audio.play('clash'));
     bus.on('questReady', () => audio.play('quest'));
-    bus.on('orderReady', () => { audio.play('quest'); this.toast('An order is done. Your reward waits in the town square', 'good'); });
+    bus.on('orderReady', () => { audio.play('quest'); this.toast(t('An order is done. Your reward waits in the town square'), 'good'); });
     bus.on('treasure', (id) => this.treasureNotice(id));
-    bus.on('conquered', (id) => this.campaign.isOpen && this.toast(`${id === 'citadel' ? 'The continent is yours' : id === 'crown' ? 'The far shore is yours' : 'The treaty is signed'}. Reward delivered`, 'good'));
+    bus.on('conquered', (id) => this.campaign.isOpen && this.toast(t('{0}. Reward delivered', t(id === 'citadel' ? 'The continent is yours' : id === 'crown' ? 'The far shore is yours' : 'The treaty is signed')), 'good'));
     bus.on('era', (era) => {
       applyTheme(era);
       this.tech.close();
@@ -328,7 +329,7 @@ export class UI {
   }
 
   private key(e: KeyboardEvent): void {
-    if (e.key.toLowerCase() === 'r' && !e.ctrlKey && !e.metaKey && !e.altKey && this.d.placement.state) this.d.placement.turn();
+    if ((e.key.toLowerCase() === 'r' || (BG && e.code === 'KeyR')) && !e.ctrlKey && !e.metaKey && !e.altKey && this.d.placement.state) this.d.placement.turn();
     if (e.key !== 'Escape') return;
     const open = [this.notice, this.account, this.share, this.friends, this.shop, this.harbour, this.square, this.campaign, this.tech].find((m) => m.isOpen);
     if (this.hud.soundsOpen) this.hud.showSounds(false);
@@ -398,7 +399,7 @@ export class UI {
     } catch (err) {
       if (!game.state.battle) {
         audio.play('error');
-        this.toast(err instanceof ApiError ? err.message : 'That battle cannot start right now', 'bad');
+        this.toast(err instanceof ApiError ? err.message : t('That battle cannot start right now'), 'bad');
         return;
       }
     }
@@ -418,9 +419,9 @@ export class UI {
       this.hud.setVisible(true);
       this.overlay.setVisible(true);
       this.layout();
-      if (!game.dispatch({ t: 'battle', moves: rules.log })) this.toast('This battle was already decided on another device', 'info');
+      if (!game.dispatch({ t: 'battle', moves: rules.log })) this.toast(t('This battle was already decided on another device'), 'info');
     };
-    this.battle = { view, ui: new BattleUI(root, foe.name, view, end) };
+    this.battle = { view, ui: new BattleUI(root, t(foe.name), view, end) };
     view.onFinish = () => window.setTimeout(end, 650);
     this.hud.setVisible(false);
     this.overlay.setVisible(false);
@@ -436,15 +437,15 @@ export class UI {
     const p = this.d.game.campaign.province(r.province)!;
     const won = r.outcome === 'won';
     const plans = BUILDING_LIST.find((b) => b.province === p.id);
-    const losses = UNIT_IDS.filter((u) => r.lost[u]).map((u) => `${r.lost[u]} ${UNITS[u].name}`).join(', ');
+    const losses = UNIT_IDS.filter((u) => r.lost[u]).map((u) => `${r.lost[u]} ${low(UNITS[u].name)}`).join(', ');
     const advice = UNIT_IDS.filter((u) => p.army[u]).map((foe) => {
       const counter = Object.values(UNITS).find((u) => u.strongAgainst === foe);
-      return counter ? `${counter.name} beat ${UNITS[foe].name}.` : `Meet ${UNITS[foe].name} from the forest, where shots do less harm.`;
+      return counter ? t('{0} beat {1}.', t(counter.name), low(UNITS[foe].name)) : t('Meet {0} from the forest, where shots do less harm.', low(UNITS[foe].name));
     }).join(' ');
     this.d.audio.play(won ? 'victory' : 'defeat');
-    this.showNotice(won ? (p.id === RAIDERS ? 'The raiders are beaten' : `${p.name} is yours`) : r.outcome === 'retreat' ? 'You withdrew' : 'The battle is lost', `
-      <p class="text-mist">${r.unattended ? 'You left during the battle, so your captains finished it. ' : ''}${losses ? `Lost: ${losses}.` : 'Every unit came home.'}</p>
-      ${won ? (r.reward ? `<div class="mt-3 flex flex-wrap gap-4 text-lg">${rewardHtml(r.reward)}</div>${plans ? `<p class="mt-3">The plans for the ${plans.name} are yours. Look under Wonders in the build menu.</p>` : ''}` : '') : r.outcome === 'lost' ? `<p class="mt-2">${advice}</p>` : ''}`, 'Return to city');
+    this.showNotice(won ? (p.id === RAIDERS ? t('The raiders are beaten') : t('{0} is yours', t(p.name))) : r.outcome === 'retreat' ? t('You withdrew') : t('The battle is lost'), `
+      <p class="text-mist">${r.unattended ? `${t('You left during the battle, so your captains finished it.')} ` : ''}${losses ? t('Lost: {0}.', losses) : t('Every unit came home.')}</p>
+      ${won ? (r.reward ? `<div class="mt-3 flex flex-wrap gap-4 text-lg">${rewardHtml(r.reward)}</div>${plans ? `<p class="mt-3">${t('The plans for the {0} are yours. Look under Wonders in the build menu.', t(plans.name))}</p>` : ''}` : '') : r.outcome === 'lost' ? `<p class="mt-2">${advice}</p>` : ''}`, t('Return to city'));
   }
 
   // --- Notices --------------------------------------------------------------------------------
@@ -467,38 +468,38 @@ export class UI {
 
   private welcome(): void {
     const { themes } = this.d.game.state;
-    this.showNotice('Welcome to your valley', `
-      <p>A few families have settled here, and they need someone to lead them. Build them a city, learn new crafts and win the lands around it.</p>
+    this.showNotice(t('Welcome to your valley'), `
+      <p>${t('A few families have settled here, and they need someone to lead them. Build them a city, learn new crafts and win the lands around it.')}</p>
       <ol class="mt-4 grid grid-cols-4 gap-1 text-center text-xs sm:gap-2 sm:text-sm">${ERAS.map((e, i) => `
-        <li><img data-hall="${i}" alt="" class="niche mx-auto aspect-square w-full max-w-24 short:max-w-16" />${e.name}</li>`).join('')}</ol>`,
-    'Show me around', '', '<button class="btn btn-quiet mt-1 w-full" data-close data-act="alone">I’ll find my own way</button>');
+        <li><img data-hall="${i}" alt="" class="niche mx-auto aspect-square w-full max-w-24 short:max-w-16" />${t(e.name)}</li>`).join('')}</ol>`,
+    t('Show me around'), '', `<button class="btn btn-quiet mt-1 w-full" data-close data-act="alone">${t('I’ll find my own way')}</button>`);
     // These are the first pictures drawn, which takes a slow phone a second. One at a time keeps the page alive.
     this.notice.body.querySelectorAll<HTMLImageElement>('[data-hall]').forEach((img, i) => window.setTimeout(() => (img.src = buildingThumb('townhall', i as Era, themes)), 250 + i * 120));
   }
 
   private eraNotice(era: Era): void {
     const { game } = this.d;
-    const art = BUILDING_LIST.filter((b) => b.era === era && !b.tech && !b.province && !b.premium).map((b) => [buildingThumb(b.id, era), b.name]);
-    for (const u of Object.values(UNITS)) if (u.era === era && !u.tech) art.push([unitThumb(u.id), u.name]);
-    this.showNotice(`Welcome to the ${ERAS[era].name}`, `
+    const art = BUILDING_LIST.filter((b) => b.era === era && !b.tech && !b.province && !b.premium).map((b) => [buildingThumb(b.id, era), t(b.name)]);
+    for (const u of Object.values(UNITS)) if (u.era === era && !u.tech) art.push([unitThumb(u.id), t(u.name)]);
+    this.showNotice(t('Welcome to the {0}', t(ERAS[era].name)), `
       <img src="${buildingThumb('townhall', era, game.state.themes)}" alt="" class="mx-auto h-40 w-40 max-sm:h-28 max-sm:w-28 short:hidden" />
-      <p class="text-center">Your Town Hall is now a ${ERAS[era].townHall}. New this age:</p>
+      <p class="text-center">${t('Your Town Hall is now a {0}. New this age:', t(ERAS[era].townHall))}</p>
       <div class="mt-2 flex flex-wrap justify-center gap-2 text-center text-xs">${art.map(([src, name]) => `<div class="w-22"><img src="${src}" alt="" class="mx-auto h-16 w-16" />${name}</div>`).join('')}</div>
-      ${era === 1 ? `<p class="mt-3 text-center">The town square is open too. Look there every day for new orders, and every week for a festival with prizes.</p>` : ''}
-      <p class="mt-3 text-center text-sm text-mist">Older buildings can be upgraded where they stand. Select one to see what it can become.</p>`, 'Continue building', '',
-    this.d.user.guest ? '<p class="mt-4 text-center text-sm">You are playing as a guest, so this city is only in this browser.</p><button class="btn mt-2 w-full" data-act="account">Create an account to keep it</button>' : '');
+      ${era === 1 ? `<p class="mt-3 text-center">${t('The town square is open too. Look there every day for new orders, and every week for a festival with prizes.')}</p>` : ''}
+      <p class="mt-3 text-center text-sm text-mist">${t('Older buildings can be upgraded where they stand. Select one to see what it can become.')}</p>`, t('Continue building'), '',
+    this.d.user.guest ? `<p class="mt-4 text-center text-sm">${t('You are playing as a guest, so this city is only in this browser.')}</p><button class="btn mt-2 w-full" data-act="account">${t('Create an account to keep it')}</button>` : '');
   }
 
   private treasureNotice(id: string | null): void {
-    if (!id) { this.toast(`Your collection is complete, so this find was sold for ${SPARE.diamonds} diamonds`, 'good'); return; }
+    if (!id) { this.toast(t('Your collection is complete, so this find was sold for {0} diamonds', SPARE.diamonds), 'good'); return; }
     const shelf = SHELVES.find((s) => s.items.some((i) => i.id === id))!, item = shelf.items.find((i) => i.id === id)!;
     const { state } = this.d.game, n = shelf.items.filter((i) => state.treasures.includes(i.id)).length;
     this.waiting.push(() => {
       this.d.audio.play('quest');
-      this.showNotice('A treasure', `
+      this.showNotice(t('A treasure'), `
         <img src="${treasureThumb(id)}" alt="" class="niche mx-auto h-44 w-44 short:h-28 short:w-28" />
-        <h3 class="mt-1 text-center font-display text-2xl">${item.name}</h3><p class="mt-1 text-center">${item.lore}</p>
-        <p class="mt-3 text-center text-sm ${n === 4 ? 'font-semibold text-gilt' : 'text-mist'}">${n === 4 && shelfFull(state, shelf) ? `The shelf is full. From now on: ${shelf.effect}.` : `${shelf.name}: ${n} of 4 found`}</p>`, 'Put it on the shelf');
+        <h3 class="mt-1 text-center font-display text-2xl">${t(item.name)}</h3><p class="mt-1 text-center">${t(item.lore)}</p>
+        <p class="mt-3 text-center text-sm ${n === 4 ? 'font-semibold text-gilt' : 'text-mist'}">${n === 4 && shelfFull(state, shelf) ? t('The shelf is full. From now on: {0}.', t(shelf.effect)) : t('{0}: {1} of 4 found', t(shelf.name), n)}</p>`, t('Put it on the shelf'));
     });
     // Whatever else has just happened is told first.
     window.setTimeout(() => this.greet());
@@ -506,38 +507,38 @@ export class UI {
 
   private welcomeBack(): void {
     const o = this.d.game.offline!;
-    this.showNotice('Welcome back', `
-      <p>You were away for ${fmtTime(o.awayMs)}.${o.raised.map((b) => ` The ${BUILDINGS[b.def].name} now stands at level ${b.level}.`).join('')}</p>
-      ${o.ships ? `<p class="mt-2">${o.ships === 1 ? 'A ship has' : `${o.ships} ships have`} come home and can be unloaded in the harbour.</p>` : ''}
-      ${o.coins + o.supplies ? `<p class="mt-2">Your people kept working and set this aside:</p>
+    this.showNotice(t('Welcome back'), `
+      <p>${t('You were away for {0}.', fmtTime(o.awayMs))}${o.raised.map((b) => ` ${t('The {0} now stands at level {1}.', t(BUILDINGS[b.def].name), b.level)}`).join('')}</p>
+      ${o.ships ? `<p class="mt-2">${tn(o.ships, 'A ship has come home and can be unloaded in the harbour.', '{0} ships have come home and can be unloaded in the harbour.', o.ships)}</p>` : ''}
+      ${o.coins + o.supplies ? `<p class="mt-2">${t('Your people kept working and set this aside:')}</p>
       <div class="mt-3 flex gap-5 text-xl">${costHtml({ coins: o.coins, supplies: o.supplies })}</div>
-      <p class="mt-3 text-sm text-mist">Drag across the floating icons to harvest it.</p>` : ''}${this.helpedHtml(this.d.news.helped)}`, 'Enter the city');
+      <p class="mt-3 text-sm text-mist">${t('Drag across the floating icons to harvest it.')}</p>` : ''}${this.helpedHtml(this.d.news.helped)}`, t('Enter the city'));
   }
 
   /** Who lent a hand since the last visit. */
   private helpedHtml(h: Helped | null): string {
     if (!h) return '';
     const names = h.names.filter((n) => n !== null).map(esc), n = h.names.length;
-    const who = !names.length ? (n === 1 ? 'A friend' : `${n} friends`) : n === 1 ? names[0] : n === 2 && names.length === 2 ? names.join(' and ') : `${names[0]} and ${n - 1} more`;
-    return `<p class="mt-4 first:mt-0">${who} lent your city a hand and brought:</p><div class="mt-3 flex gap-5 text-xl">${costHtml({ coins: h.coins, supplies: h.supplies })}</div>`;
+    const who = !names.length ? tn(n, 'A friend', '{0} friends', n) : n === 1 ? names[0] : n === 2 && names.length === 2 ? names.join(t(' and ')) : t('{0} and {1} more', names[0], n - 1);
+    return `<p class="mt-4 first:mt-0">${t('{0} lent your city a hand and brought:', who)}</p><div class="mt-3 flex gap-5 text-xl">${costHtml({ coins: h.coins, supplies: h.supplies })}</div>`;
   }
 
   private friendNotice(diamonds: number): void {
     const friends = diamonds / INVITE_DIAMONDS;
     this.d.audio.play('quest');
-    this.showNotice('Your friends are growing', `
-      <p>${friends === 1 ? 'A friend you invited has' : `${friends} friends you invited have`} reached the Bronze Age. Their thanks are in your treasury:</p>
-      <div class="mt-3 text-xl">${costHtml({ diamonds })}</div>`, 'Thank them');
+    this.showNotice(t('Your friends are growing'), `
+      <p>${tn(friends, 'A friend you invited has reached the Bronze Age. Their thanks are in your treasury:', '{0} friends you invited have reached the Bronze Age. Their thanks are in your treasury:', friends)}</p>
+      <div class="mt-3 text-xl">${costHtml({ diamonds })}</div>`, t('Thank them'));
   }
 
   private dailyNotice(): void {
     const { daily, orders } = this.d.game;
     const feast = orders.festival();
     const today = daily.step();
-    this.showNotice('Daily gift', `
-      <p class="text-sm text-mist">Come back every day to fill the week. Missing a day starts it again.</p>
+    this.showNotice(t('Daily gift'), `
+      <p class="text-sm text-mist">${t('Come back every day to fill the week. Missing a day starts it again.')}</p>
       <ol class="mt-3 grid grid-cols-4 gap-2 text-center text-sm">${daily.gifts().map((g, i) => `
         <li class="rounded-lg px-1 py-2.5 ${i === 6 ? 'col-span-2' : ''} ${i === today ? 'bg-gilt text-[#2a1b06] font-bold' : `bg-tile ${i < today ? 'opacity-55' : ''}`}" ${i === today ? 'aria-current="date"' : ''}>
-          <span class="block">Day ${i + 1}</span><span class="mt-1 flex justify-center">${rewardHtml(g)}</span></li>`).join('')}</ol>${feast ? `<p class="mt-3 text-sm short:hidden"><span class="font-semibold text-gilt">${feast.name}.</span> ${feast.perk} this week, and new orders hang in the town square.</p>` : ''}`, 'Collect today’s gift', 'daily');
+          <span class="block">${t('Day {0}', i + 1)}</span><span class="mt-1 flex justify-center">${rewardHtml(g)}</span></li>`).join('')}</ol>${feast ? `<p class="mt-3 text-sm short:hidden"><span class="font-semibold text-gilt">${t(feast.name)}.</span> ${t('{0} this week, and new orders hang in the town square.', t(feast.perk))}</p>` : ''}`, t('Collect today’s gift'), 'daily');
   }
 }

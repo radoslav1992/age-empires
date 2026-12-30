@@ -1,4 +1,5 @@
 import type { Cost, GameState, Reward } from '../game/types';
+import { BG, decimals, LOCALE, t } from '../i18n';
 import { icons } from './icons';
 
 export function el(html: string): HTMLElement {
@@ -12,25 +13,27 @@ export const esc = (s: string) => s.replace(/[&<>"']/g, (c) => `&#${c.charCodeAt
 /** `tight` shortens five-digit numbers too, for narrow screens. */
 export function fmt(n: number, tight = false): string {
   n = Math.floor(n);
-  if (n >= 1e6) return `${(n / 1e6).toFixed(n >= 1e7 ? 0 : 1)}M`;
-  if (n >= 1e5) return `${Math.floor(n / 1e3)}k`;
-  if (tight && n >= 1e4) return `${(Math.floor(n / 100) / 10).toFixed(1)}k`;
-  return n.toLocaleString('en-US');
+  if (n >= 1e6) return `${decimals(n / 1e6, n >= 1e7 ? 0 : 1)}${BG ? 'М' : 'M'}`;
+  if (n >= 1e5) return `${Math.floor(n / 1e3)}${BG ? 'к' : 'k'}`;
+  if (tight && n >= 1e4) return `${decimals(Math.floor(n / 100) / 10)}${BG ? 'к' : 'k'}`;
+  return n.toLocaleString(LOCALE);
 }
 
+const [S, M, H, D] = BG ? ['\u00a0с', '\u00a0мин', '\u00a0ч', '\u00a0д'] : ['s', 'm', 'h', 'd'];
 export function fmtTime(ms: number): string {
   const s = Math.max(0, Math.ceil(ms / 1000));
-  if (s < 60) return `${s}s`;
+  if (s < 60) return `${s}${S}`;
   const m = Math.floor(s / 60);
-  if (m < 60) return s % 60 ? `${m}m ${s % 60}s` : `${m}m`;
+  if (m < 60) return s % 60 ? `${m}${M} ${s % 60}${S}` : `${m}${M}`;
   const h = Math.floor(m / 60);
-  return h < 24 ? (m % 60 ? `${h}h ${m % 60}m` : `${h}h`) : `${Math.floor(h / 24)}d ${h % 24}h`;
+  return h < 24 ? (m % 60 ? `${h}${H} ${m % 60}${M}` : `${h}${H}`) : `${Math.floor(h / 24)}${D} ${h % 24}${H}`;
 }
 
 const TOUCH = window.matchMedia('(pointer: coarse)').matches;
 export const TAP = TOUCH ? 'Tap' : 'Click';
 /** Instructions are written for fingers. */
-export const say = (text: string) => (TOUCH ? text : text.replace(/\bTap\b/g, 'Click').replace(/\btap\b/g, 'click'));
+export const say = (text: string) => (TOUCH ? text : text.replace(/\bTap\b/g, 'Click').replace(/\btap\b/g, 'click')
+  .replace(/([Дд])окосни(?! (?:тук|или|\d+)[ ,]|[.,]|$)/g, '$1окосни върху').replace(/Докосни/g, 'Щракни').replace(/докосни/g, 'щракни'));
 
 export const onScreen = (n: Element) => n.getClientRects().length > 0 && getComputedStyle(n).visibility !== 'hidden';
 
@@ -39,12 +42,12 @@ export function costHtml(cost: Cost, state?: GameState): string {
   const out = (['coins', 'supplies', 'diamonds', 'rp'] as const)
     .filter((k) => cost[k])
     .map((k) => `<span class="amount ${state && state[k] < cost[k]! ? 'text-[#ffb3a6]' : ''}">${icons[k]}${fmt(cost[k]!)}</span>`);
-  return out.join('') || '<span class="amount">Free</span>';
+  return out.join('') || `<span class="amount">${t('Free')}</span>`;
 }
 
 export function rewardHtml(r: Reward): string {
   const parts = r.coins || r.supplies || r.diamonds || r.rp ? [costHtml(r)] : [];
-  if (r.expansion) parts.push(`<span class="amount">${icons.land}${r.expansion} land</span>`);
+  if (r.expansion) parts.push(`<span class="amount">${icons.land}${t('{0} land', r.expansion)}</span>`);
   return parts.join('');
 }
 

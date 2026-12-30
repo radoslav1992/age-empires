@@ -7,6 +7,7 @@ import { loadCity } from './city';
 import { random } from './crypto';
 import { extra, tieOf } from './friends';
 import { HttpError, ipOf, json, limit, type Env } from './http';
+import { bgSite, onBgSite, textsIn } from './language';
 
 /** Turns the public link on or off. Without `on` it only reports how things stand. */
 export async function share(env: Env, user: User, body: Record<string, unknown>): Promise<Response> {
@@ -60,42 +61,77 @@ export async function collectGift(env: Env, userId: string): Promise<number> {
   return waiting.results[0]?.gift ?? 0;
 }
 
-// --- Link previews ----------------------------------------------------------------
+// --- Pages ------------------------------------------------------------------------
+
+/** The address of the English game, which its pages name in their canonical and hreflang links. */
+const SITE = 'https://mudtomarble.com';
+/** Files that exist in Bulgarian. Every other address opens the game. */
+const BG_FILES = ['/privacy', '/terms', '/manifest.webmanifest'];
 
 /**
- * The game's page. Chat apps and social networks only accept previews with full addresses, so those are
- * filled in here, along with whose city a shared link leads to.
+ * Everything that is not a picture or a script. The build makes each page in both languages, and the Bulgarian ones
+ * lie under /bg. With BG_SITE set they are served from the root of that address instead, and /bg leads there.
  */
 export async function page(req: Request, env: Env): Promise<Response> {
-  const url = new URL(req.url);
-  const shared = url.pathname.startsWith('/c/');
-  const res = await env.ASSETS.fetch(new Request(`${url.origin}/`, shared ? { method: req.method } : req));
+  const url = new URL(req.url), site = bgSite(env), own = onBgSite(url, env);
+  const underBg = /^\/bg(?=\/|$)/.test(url.pathname);
+  if (underBg && (site || url.pathname === '/bg')) {
+    const to = (site || `${url.origin}/bg`) + (url.pathname.slice(3) || '/') + url.search;
+    return new Response(null, { status: 301, headers: { Location: to, 'Cache-Control': 'max-age=3600' } });
+  }
+  const path = underBg ? url.pathname.slice(3) : url.pathname;
+  if (site && (path === '/robots.txt' || path === '/sitemap.xml')) return siteFile(env, url, site, own);
+  return own || underBg ? gamePage(req, env, path, BG_FILES.includes(path) ? `/bg${path}` : '/bg/', true) : gamePage(req, env, path, path.startsWith('/c/') ? '/' : path, false);
+}
+
+/** On two addresses, each lists only its own pages. */
+async function siteFile(env: Env, url: URL, site: string, own: boolean): Promise<Response> {
+  const text = await (await env.ASSETS.fetch(new Request(url))).text();
+  const lines = text.split('\n').filter((l) => !l.includes('<loc>') || l.includes(`${SITE}/bg/`) === own);
+  const out = own ? lines.join('\n').replaceAll(`${SITE}/bg/`, `${site}/`).replaceAll(`${SITE}/`, `${site}/`) : lines.join('\n');
+  return new Response(out, { headers: { 'Content-Type': url.pathname.endsWith('xml') ? 'application/xml' : 'text/plain; charset=utf-8', 'Cache-Control': 'max-age=3600' } });
+}
+
+/**
+ * Chat apps and social networks only accept previews with full addresses, so those are filled in here, along with
+ * whose city a shared link leads to.
+ */
+async function gamePage(req: Request, env: Env, path: string, file: string, bg: boolean): Promise<Response> {
+  const url = new URL(req.url), site = bgSite(env), own = onBgSite(url, env), t = textsIn(bg);
+  const shared = path.startsWith('/c/');
+  // A browser that still has the page would otherwise keep the old links to the other language.
+  const fresh = shared || !!site;
+  const res = await env.ASSETS.fetch(new Request(url.origin + file + url.search, fresh ? { method: req.method } : req));
+  if (!res.headers.get('Content-Type')?.startsWith('text/html')) return res;
   let title: string | null = null;
-  let image = '/preview/1.jpg';
+  const pictures = bg ? '/preview/bg' : '/preview';
+  let image = `${pictures}/1.jpg`;
   if (shared) {
-    const code = url.pathname.slice(3);
-    const owner = await ownerOf(env, code).catch(() => null);
+    const owner = await ownerOf(env, path.slice(3)).catch(() => null);
     const era = owner && await env.DB.prepare("SELECT json_extract(state, '$.era') AS era FROM cities WHERE user_id = ?").bind(owner.id).first<Era>('era').catch(() => null);
     if (owner && era !== null) {
-      title = owner.email ? `${owner.name}’s ${ERAS[era].name} city` : `A ${ERAS[era].name} city`;
-      image = `/preview/${era}.jpg`;
+      title = owner.email ? t('{0}’s {1} city', owner.name, t(ERAS[era].name)) : t('A {0} city', t(ERAS[era].name));
+      image = `${pictures}/${era}.jpg`;
     }
   }
   const set = (content: string) => ({ element(e: Element) { e.setAttribute('content', content); } });
   const page = new HTMLRewriter()
     .on('meta[property="og:url"]', set(url.origin + url.pathname))
     .on('meta[property="og:image"]', set(url.origin + image));
-  // A shared city is kept out of search engines, and must not say so about the main page too.
-  if (shared) page.on('link[rel="canonical"]', { element(e) { e.remove(); } });
+  // A city is kept out of search engines, and must not say so about the main page too.
+  if (shared) page.on('link[rel="canonical"], link[hreflang]', { element(e) { e.remove(); } });
+  const move = (from: string, to: string) => ({ element(e: Element) { e.setAttribute('href', to + e.getAttribute('href')!.slice(from.length)); } });
+  if (site) page.on(`link[href^="${SITE}/bg/"]`, move(`${SITE}/bg`, site));
+  if (own) page.on('link[rel="manifest"]', move('/bg', '')).on('a[hreflang="en"]', move('', SITE));
   if (title) {
     page.on('meta[property="og:title"]', set(title))
-      .on('meta[property="og:description"]', set('Look around the city, then start your own.'))
+      .on('meta[property="og:description"]', set(t('Look around the city, then start your own.')))
       .on('title', { element(e) { e.setInnerContent(title); } });
   }
   const out = page.transform(res);
-  if (!shared) return out;
+  if (!fresh) return out;
   const headers = new Headers(out.headers);
   headers.delete('ETag');
-  headers.set('X-Robots-Tag', 'noindex');
+  if (shared) headers.set('X-Robots-Tag', 'noindex');
   return new Response(out.body, { status: out.status, headers });
 }

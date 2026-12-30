@@ -7,6 +7,8 @@ export interface Env {
   EMAIL: SendEmail;
   CHECKOUT: string;
   EMAIL_FROM: string;
+  /** An address of its own for the Bulgarian game, or empty. */
+  BG_SITE?: string;
   /** Secrets, set only when Stripe takes the payments. */
   STRIPE_SECRET_KEY?: string;
   STRIPE_WEBHOOK_SECRET?: string;

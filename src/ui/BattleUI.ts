@@ -2,7 +2,8 @@ import { unitThumb } from '../assets/thumbnails';
 import type { BattleView } from '../game/BattleView';
 import { COUNTER_BONUS, FOREST_COVER, HILL_BONUS } from '../game/HexBattleEngine';
 import { UNITS } from '../game/data';
-import { el, LiveView, onAct, TAP } from './dom';
+import { low, t } from '../i18n';
+import { el, LiveView, onAct, say } from './dom';
 import { icons } from './icons';
 
 /** HUD drawn over an active hex battle. */
@@ -43,23 +44,23 @@ export class BattleUI {
     const u = b.active;
     const def = UNITS[u.type];
     const mine = u.side === 'player';
-    const status = this.view.auto ? 'Your captains are in command'
-      : !mine ? 'The enemy is moving'
-      : b.hasMoved ? `${TAP} a red enemy to strike, or end the turn`
-      : `${TAP} a blue hex to move or a red enemy to attack`;
+    const status = this.view.auto ? t('Your captains are in command')
+      : !mine ? t('The enemy is moving')
+      : b.hasMoved ? say(t('Tap a red enemy to strike, or end the turn'))
+      : say(t('Tap a blue hex to move or a red enemy to attack'));
     this.top.render(`
       <div class="flex items-center gap-3">
         <img src="${unitThumb(u.type, u.side)}" alt="" class="h-12 w-12 -my-1" />
         <div class="min-w-0 grow leading-snug">
-          <div class="flex justify-between gap-3"><span class="font-display text-lg">${def.name}</span><span class="text-sm text-mist whitespace-nowrap">${this.title}, round ${b.round}</span></div>
+          <div class="flex justify-between gap-3"><span class="font-display text-lg">${t(def.name)}</span><span class="text-sm text-mist whitespace-nowrap">${t('{0}, round {1}', this.title, b.round)}</span></div>
           <div class="text-sm ${mine ? '' : 'text-[#ffb3a6]'}">${status}</div>
         </div>
       </div>
-      <p class="mt-1 text-xs text-mist short:hidden">+${COUNTER_BONUS * 100}% against ${UNITS[def.strongAgainst].name}. Hills add ${HILL_BONUS * 100}% attack, forest blocks ${FOREST_COVER * 100}% damage.</p>`);
+      <p class="mt-1 text-xs text-mist short:hidden">${t('+{0}% against {1}. Hills add {2}% attack, forest blocks {3}% damage.', COUNTER_BONUS * 100, low(UNITS[def.strongAgainst].name), HILL_BONUS * 100, FOREST_COVER * 100)}</p>`);
     this.bottom.render(`
-      <button class="btn grow ${this.view.auto ? '' : 'btn-gold'}" data-act="auto" aria-pressed="${this.view.auto}">${icons.sword} ${this.view.auto ? 'Take command' : 'Auto-Battle'}</button>
-      <button class="btn" data-act="skip" ${mine && !this.view.auto ? '' : 'disabled'}>End turn</button>
-      <button class="btn" data-act="retreat">Retreat</button>`);
+      <button class="btn grow ${this.view.auto ? '' : 'btn-gold'}" data-act="auto" aria-pressed="${this.view.auto}">${icons.sword} ${this.view.auto ? t('Take command') : t('Auto-Battle')}</button>
+      <button class="btn" data-act="skip" ${mine && !this.view.auto ? '' : 'disabled'}>${t('End turn')}</button>
+      <button class="btn" data-act="retreat">${t('Retreat')}</button>`);
   }
 
   frame(): void {

@@ -373,7 +373,7 @@ describe('without the tables for friends', () => {
 
 describe('pages', () => {
   it('cannot be framed by other sites, and name themselves in full for previews', async () => {
-    for (const path of ['/', '/c/ffffffffffff', '/privacy', '/terms']) {
+    for (const path of ['/', '/c/ffffffffffff', '/privacy', '/terms', '/bg/', '/bg/c/ffffffffffff', '/bg/terms']) {
       const res = await s.server.fetch(`http://game.test${path}`);
       expect(res.status, path).toBe(200);
       expect(res.headers.get('Content-Security-Policy'), path).toContain("frame-ancestors 'none'");
@@ -390,7 +390,7 @@ describe('pages', () => {
     const get = async (path: string) => (await s.server.fetch(`http://game.test${path}`)).text();
     expect(await get('/robots.txt')).toContain(`Sitemap: ${SITE}/sitemap.xml`);
     const listed = [...(await get('/sitemap.xml')).matchAll(/<loc>(.+?)<\/loc>/g)].map((m) => m[1]);
-    expect(listed).toEqual([`${SITE}/`, `${SITE}/terms`, `${SITE}/privacy`]);
+    expect(listed).toEqual([`${SITE}/`, `${SITE}/terms`, `${SITE}/privacy`, `${SITE}/bg/`, `${SITE}/bg/terms`, `${SITE}/bg/privacy`]);
     for (const page of listed) expect(await get(page.slice(SITE.length))).toMatch(new RegExp(`<link rel="canonical" href="${page}" ?/?>`));
     expect(await get('/c/ffffffffffff')).not.toContain('canonical');
   });
@@ -412,8 +412,9 @@ describe('real payments', () => {
     const signature = createHmac('sha256', secret).update(`${t}.${body}`).digest('hex');
     return shop.server.fetch('http://game.test/api/stripe', { method: 'POST', body, headers: { 'Stripe-Signature': `t=${t},v1=${'0'.repeat(64)},v1=${signature}` } });
   };
-  const buyer = async (email: string) => {
+  const buyer = async (email: string, headers = {}) => {
     const p = shop.newPlayer();
+    p.headers = headers;
     await p.open();
     await p.register(email);
     const r = await p.call('checkout', { city: p.id, pack: 'builder' });
@@ -468,8 +469,8 @@ describe('real payments', () => {
   });
 
   /** Someone who has bought the pack of 600 for €9.99, and has the 60 diamonds every city starts with. */
-  const owner = async (email: string) => {
-    const b = await buyer(email);
+  const owner = async (email: string, headers = {}) => {
+    const b = await buyer(email, headers);
     b.session.payment_status = 'paid';
     await b.p.call('order', { order: b.order });
     const back = (r: { payment_intent: string }) => r.payment_intent === b.session.payment_intent;
@@ -503,6 +504,26 @@ describe('real payments', () => {
     expect(refunds()).toHaveLength(1);
     expect(await mailsAbout(order, 1)).toHaveLength(1);
     expect((await p.call('purchases')).purchases).toMatchObject([{ id: order, withdrawn: { diamonds: 600, cents: 999 } }]);
+  });
+
+  it('speak Bulgarian to Bulgarian players, also when the email goes out late', async () => {
+    const { order, withdraw } = await owner('ivan@example.test', { 'x-lang': 'bg' });
+    const asked = Object.fromEntries(stripe.requests.at(-1)!);
+    expect(asked).toMatchObject({
+      locale: 'bg', success_url: `http://game.test/bg/#paid=${order}`, cancel_url: 'http://game.test/bg/',
+      'line_items[0][price_data][product_data][name]': 'Строителско ковчеже, 600 диаманта', 'metadata[game]': 'mud-to-marble',
+    });
+    // Nothing else may differ between the two languages.
+    await buyer('evan@example.test');
+    expect(Object.keys(asked).filter((k) => k !== 'locale')).toEqual([...stripe.requests.at(-1)!.keys()]);
+
+    await withdraw(600, 'Иван Вазов');
+    expect((await mailsAbout(order, 1))[0]).toMatch(/Име: Иван Вазов\nПокупка: Строителско ковчеже, 600 диаманта, купени на \d+ [а-я]+ \d{4} г\.\n[^]*Възстановена сума: 9,99\u00a0€/);
+    await shop.DB.prepare('UPDATE withdrawals SET mailed_at = NULL WHERE order_id = ?').bind(order).run();
+    await later(order);
+    const mails = await mailsAbout(order, 2);
+    expect(mails).toHaveLength(2);
+    for (const mail of mails) expect(mail).toContain('Отказахте се от договора');
   });
 
   it('are refunded for the diamonds that are left', async () => {

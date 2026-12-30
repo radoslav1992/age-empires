@@ -3,6 +3,7 @@ import { cleanup } from './cleanup';
 import { loadCity, runActions, startBattle } from './city';
 import { befriend, extra, friends, help, news, ranking, saveScore, unfriend } from './friends';
 import { HttpError, json, limit, readBody, type Env } from './http';
+import { isBulgarian } from './language';
 import { mailEnabled } from './mail';
 import { collectGift, page, share, visit } from './share';
 import { checkout, orderStatus, storeFor, stripeWebhook } from './store';
@@ -47,7 +48,7 @@ async function route(req: Request, env: Env, ctx: ExecutionContext): Promise<Res
     case '/api/checkout': return checkout(req, env, user, body);
     case '/api/order': return orderStatus(env, user, body);
     case '/api/purchases': return purchases(env, user);
-    case '/api/withdraw': return withdraw(env, user, body);
+    case '/api/withdraw': return withdraw(env, user, body, isBulgarian(req));
     default: throw new HttpError(404, 'Not found.');
   }
 }

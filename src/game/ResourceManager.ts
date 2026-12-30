@@ -1,3 +1,4 @@
+import { later, t } from '../i18n';
 import { BUILDINGS, CELLAR_ROUNDS, ERAS, HAPPY_BONUS, HAPPY_THRESHOLD, MAX_BANKED_CYCLES, RP_CAP, RP_REGEN_MS, TECHS, WONDER } from './data';
 import type { EventBus } from './EventBus';
 import { festivalNow } from './festivals';
@@ -29,11 +30,11 @@ export class ResourceManager {
 
   shortfall(cost: Cost): string {
     const parts: string[] = [];
-    for (const [key, label] of [['coins', 'gold'], ['supplies', 'supplies'], ['diamonds', 'diamonds'], ['rp', 'research points']] as const) {
+    for (const [key, text] of [['coins', later('{0} more gold')], ['supplies', later('{0} more supplies')], ['diamonds', later('{0} more diamonds')], ['rp', later('{0} more research points')]] as const) {
       const need = (cost[key] ?? 0) - this.state[key];
-      if (need > 0) parts.push(`${Math.ceil(need)} more ${label}`);
+      if (need > 0) parts.push(t(text, Math.ceil(need)));
     }
-    return `You need ${parts.join(' and ')}`;
+    return t('You need {0}', parts.join(t(' and ')));
   }
 
   grant(reward: Reward): void {

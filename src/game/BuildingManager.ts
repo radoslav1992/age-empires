@@ -1,3 +1,4 @@
+import { t } from '../i18n';
 import { clock } from './clock';
 import { BUILDINGS, ERAS, GRID, LONG_QUEUE, QUEUE_LIMIT, SUPPLY_RECIPES, TOWNHALL_CYCLE_MS, UNITS, WONDER, wonderStep } from './data';
 import { footprint, type CityGrid } from './CityGrid';
@@ -34,9 +35,9 @@ export class BuildingManager {
 
   /** Reason the building cannot be started right now, or null if it can. */
   blocker(def: BuildingDef): string | null {
-    if (!this.isUnlocked(def)) return 'Not unlocked yet';
-    if (def.unique && this.state.buildings.some((b) => b.def === def.id)) return 'You already have one';
-    if ((def.population ?? 0) < 0 && this.resources.population().free < -def.population!) return `Needs ${-def.population!} free workers`;
+    if (!this.isUnlocked(def)) return t('Not unlocked yet');
+    if (def.unique && this.state.buildings.some((b) => b.def === def.id)) return t('You already have one');
+    if ((def.population ?? 0) < 0 && this.resources.population().free < -def.population!) return t('Needs {0} free workers', -def.population!);
     if (!this.resources.canAfford(def.cost)) return this.resources.shortfall(def.cost);
     return null;
   }
@@ -46,7 +47,7 @@ export class BuildingManager {
     if (!def) return null;
     const why = this.blocker(def);
     if (why) { this.bus.emit('toast', { text: why, tone: 'bad' }); return null; }
-    if (!this.grid.canPlace(def, x, y, turn)) { this.bus.emit('toast', { text: 'Something is in the way', tone: 'bad' }); return null; }
+    if (!this.grid.canPlace(def, x, y, turn)) { this.bus.emit('toast', { text: t('Something is in the way'), tone: 'bad' }); return null; }
     if (!this.resources.spend(def.cost)) return null;
     const now = clock.now();
     const b: PlacedBuilding = {
@@ -81,9 +82,9 @@ export class BuildingManager {
   sell(b: PlacedBuilding): boolean {
     const def = BUILDINGS[b.def];
     if (def.category === 'townhall' || def.category === 'wonder') return false;
-    if (b.raising) { this.bus.emit('toast', { text: 'Wait until the work here is done', tone: 'bad' }); return false; }
+    if (b.raising) { this.bus.emit('toast', { text: t('Wait until the work here is done'), tone: 'bad' }); return false; }
     if ((def.population ?? 0) > 0 && b.built && this.resources.population().free < def.population!) {
-      this.bus.emit('toast', { text: 'Residents here still work in your city. Build more homes first', tone: 'bad' });
+      this.bus.emit('toast', { text: t('Residents here still work in your city. Build more homes first'), tone: 'bad' });
       return false;
     }
     this.state.buildings.splice(this.state.buildings.indexOf(b), 1);
@@ -158,7 +159,7 @@ export class BuildingManager {
   setRecipe(b: PlacedBuilding, recipe: number): boolean {
     if (!BUILDINGS[b.def].supplyMult || !SUPPLY_RECIPES[recipe]) return false;
     if (!b.built || !this.roads.isConnected(b)) {
-      this.bus.emit('toast', { text: 'Connect this building to the Town Hall first', tone: 'bad' });
+      this.bus.emit('toast', { text: t('Connect this building to the Town Hall first'), tone: 'bad' });
       return false;
     }
     if (this.readyCycles(b)) this.collect(b);
@@ -184,11 +185,11 @@ export class BuildingManager {
   train(b: PlacedBuilding, unit: UnitId): boolean {
     if (!b.built || !BUILDINGS[b.def].trains?.includes(unit) || !this.unitUnlocked(unit)) return false;
     if (!this.roads.isConnected(b)) {
-      this.bus.emit('toast', { text: 'Connect this building to the Town Hall first', tone: 'bad' });
+      this.bus.emit('toast', { text: t('Connect this building to the Town Hall first'), tone: 'bad' });
       return false;
     }
     if (b.queue.length >= this.queueLimit()) {
-      this.bus.emit('toast', { text: `The queue holds ${this.queueLimit()} units`, tone: 'bad' });
+      this.bus.emit('toast', { text: t('The queue holds {0} units', this.queueLimit()), tone: 'bad' });
       return false;
     }
     if (!this.resources.spend(UNITS[unit].cost)) return false;
@@ -202,10 +203,10 @@ export class BuildingManager {
 
   /** What "Instant finish" would complete on this building, if anything. */
   finishable(b: PlacedBuilding, now = clock.now()): { label: string; cost: number } | null {
-    if (!b.built || b.raising) return { label: 'Finish building', cost: instantCost(b.finishAt - now) };
-    if (b.queue.length) return { label: 'Finish training', cost: instantCost(b.queue.at(-1)!.finishAt - now) };
+    if (!b.built || b.raising) return { label: t('Finish building'), cost: instantCost(b.finishAt - now) };
+    if (b.queue.length) return { label: t('Finish training'), cost: instantCost(b.queue.at(-1)!.finishAt - now) };
     if (BUILDINGS[b.def].supplyMult && b.recipe !== null && b.anchor !== null && !this.readyCycles(b, now)) {
-      return { label: 'Finish batch', cost: instantCost(this.remaining(b, now)) };
+      return { label: t('Finish batch'), cost: instantCost(this.remaining(b, now)) };
     }
     return null;
   }
@@ -250,7 +251,7 @@ export class BuildingManager {
     if (!up) return false;
     const jobs = (BUILDINGS[b.def].population ?? 0) - (up.def.population ?? 0);
     if (jobs > 0 && this.resources.population().free < jobs) {
-      this.bus.emit('toast', { text: `Needs ${jobs} more free workers`, tone: 'bad' });
+      this.bus.emit('toast', { text: t('Needs {0} more free workers', jobs), tone: 'bad' });
       return false;
     }
     if (!this.resources.spend(up.cost)) return false;

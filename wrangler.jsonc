@@ -4,8 +4,9 @@
   "main": "worker/index.ts",
   "compatibility_date": "2026-12-01",
   "observability": { "enabled": true },
-  // Vite's output is served from the edge. The Worker answers /api/*, and fills in link previews on the pages people share.
-  "assets": { "directory": "./dist", "binding": "ASSETS", "not_found_handling": "single-page-application", "run_worker_first": ["/", "/c/*", "/api/*"] },
+  // Vite's output is served from the edge. The Worker answers /api/* and hands out the pages, in the right language and
+  // with the link previews filled in.
+  "assets": { "directory": "./dist", "binding": "ASSETS", "not_found_handling": "single-page-application", "run_worker_first": ["/*", "!/assets/*", "!/icons/*", "!/preview/*", "!/icon.svg"] },
   "d1_databases": [
     { "binding": "DB", "database_name": "age-empires", "database_id": "5d9f6b98-8960-426f-95b8-e6c0ceb1a8cf", "migrations_dir": "migrations" }
   ],
@@ -23,7 +24,9 @@
   // CHECKOUT: "test" gives diamonds away without charging, "off" closes the diamond store, "stripe" and
   // "stripe-managed" let Stripe take the payments, once its two secrets are set. See NOTES.md.
   // EMAIL_FROM is the sender. While it is empty, email features stay hidden and the store cannot take real payments.
-  "vars": { "CHECKOUT": "stripe-managed", "EMAIL_FROM": "noreply@buttonfort.com" },
+  // BG_SITE is an address of its own for the Bulgarian game, such as "https://mramor.kopchegrad.com". While it is empty,
+  // that game lives at /bg on the English address.
+  "vars": { "CHECKOUT": "stripe-managed", "EMAIL_FROM": "noreply@buttonfort.com", "BG_SITE": "" },
   // Without this, a deploy deletes every text variable that was added in the dashboard, such as SHOP_TESTERS.
   // Secrets are never deleted. The variables above are still set from this file every time.
   "keep_vars": true,
@@ -40,6 +43,6 @@
       { "name": "PLAY_LIMIT", "namespace_id": "196313", "simple": { "limit": 300, "period": 60 } }
     ],
     "send_email": [{ "name": "EMAIL" }],
-    "vars": { "CHECKOUT": "test", "EMAIL_FROM": "noreply@buttonfort.com" }
+    "vars": { "CHECKOUT": "test", "EMAIL_FROM": "noreply@buttonfort.com", "BG_SITE": "" }
   }
 }

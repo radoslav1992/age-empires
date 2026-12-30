@@ -1,5 +1,6 @@
 import { ERAS, HAPPY_THRESHOLD } from '../game/data';
 import type { Game } from '../game/Game';
+import { t } from '../i18n';
 import { el, fmt, fmtTime, onAct } from './dom';
 import { icons, type IconName } from './icons';
 
@@ -25,16 +26,16 @@ export class Hud {
       <div class="absolute inset-x-0 top-0 z-10 pointer-events-auto lintel safe-top">
         <div class="safe-x flex flex-wrap items-center gap-x-3 max-[22.4rem]:gap-x-2 gap-y-0 text-[0.95rem] sm:gap-x-6 lg:gap-x-3 sm:flex-nowrap short:flex-nowrap">
           <button class="hidden min-h-11 font-display text-lg md:block text-gilt whitespace-nowrap" data-act="hall" data-n="era"></button>
-          ${stat('coins', 'coins', 'Gold')}
-          ${stat('supplies', 'supplies', 'Supplies')}
-          <button class="flex min-h-11 items-center" data-act="diamonds" title="Diamonds" aria-label="Get diamonds">
+          ${stat('coins', 'coins', t('Gold'))}
+          ${stat('supplies', 'supplies', t('Supplies'))}
+          <button class="flex min-h-11 items-center" data-act="diamonds" title="${t('Diamonds')}" aria-label="${t('Get diamonds')}">
             <span class="flex items-center gap-1.5 lg:well"><span class="text-[1.05rem]">${icons.diamonds}</span><span class="font-semibold tabular-nums" data-n="diamonds"></span>
             <span class="btn-gold grid h-5 w-5 max-[22.4rem]:hidden place-items-center rounded text-sm font-bold leading-none">+</span></span>
           </button>
           <div class="order-last flex basis-full items-center gap-x-5 max-[22.4rem]:gap-x-3 pb-1.5 sm:order-none sm:basis-auto sm:pb-0 sm:gap-x-6 lg:gap-x-3">
-            ${stat('pop', 'population', 'Free workers of all workers')}
-            ${stat('happy', 'happy', 'Happiness. 120% or more earns 20% extra gold and supplies')}
-            <div class="flex items-center gap-1.5 lg:well" title="Research points">
+            ${stat('pop', 'population', t('Free workers of all workers'))}
+            ${stat('happy', 'happy', t('Happiness. 120% or more earns 20% extra gold and supplies'))}
+            <div class="flex items-center gap-1.5 lg:well" title="${t('Research points')}">
               <span class="text-[1.05rem]">${icons.rp}</span>
               <span class="hidden gap-[3px] lg:flex" data-pips>${'<i class="h-3.5 w-1.5 rounded-sm"></i>'.repeat(PIPS)}</span>
               <span class="font-semibold tabular-nums" data-n="rp"></span>
@@ -42,8 +43,8 @@ export class Hud {
             </div>
           </div>
           <div class="ml-auto flex">
-            <button class="btn btn-quiet btn-icon max-sm:w-9" data-act="sound" aria-label="Sound" title="Sound" aria-expanded="false"></button>
-            <button class="btn btn-quiet btn-icon max-sm:w-9" data-act="account" aria-label="Account">${icons.user}</button>
+            <button class="btn btn-quiet btn-icon max-sm:w-9" data-act="sound" aria-label="${t('Sound')}" title="${t('Sound')}" aria-expanded="false"></button>
+            <button class="btn btn-quiet btn-icon max-sm:w-9" data-act="account" aria-label="${t('Account')}">${icons.user}</button>
           </div>
         </div>
         <div class="h-[9px] bg-abyss" style="background:var(--frieze) repeat-x center / auto 7px var(--color-abyss)"></div>
@@ -56,11 +57,11 @@ export class Hud {
     this.bottom = el(`
       <div class="absolute inset-x-0 bottom-0 z-10 safe-x safe-bottom">
         <nav class="pointer-events-auto mx-auto flex max-w-xl justify-center gap-2 sm:gap-3">
-          ${tool('build', 'build', 'Build', 'btn-gold')}
-          ${tool('research', 'research', 'Research')}
-          ${tool('map', 'map', 'Map')}
-          ${tool('harvest', 'harvest', `Collect all`)}
-          ${tool('shop', 'shop', 'Shop')}
+          ${tool('build', 'build', t('Build'), 'btn-gold')}
+          ${tool('research', 'research', t('Research'))}
+          ${tool('map', 'map', t('Map'))}
+          ${tool('harvest', 'harvest', t('Collect all'))}
+          ${tool('shop', 'shop', t('Shop'))}
         </nav>
       </div>`);
     const harvest = this.bottom.querySelector('[data-act=harvest]')!;
@@ -68,15 +69,15 @@ export class Hud {
 
     this.side = el(`
       <div class="side absolute z-10 flex flex-col gap-3 pointer-events-auto">
-        <button class="btn btn-icon relative hidden text-2xl" data-act="harbour" title="Harbour" aria-label="Harbour">${icons.ship}</button>
-        <button class="btn btn-icon relative hidden text-2xl" data-act="square" title="Town square" aria-label="Town square">${icons.square}</button>
-        <button class="btn btn-icon text-2xl" data-act="share" title="Share your city" aria-label="Share your city">${icons.share}</button>
-        <button class="btn btn-icon relative text-2xl" data-act="friends" title="Friends and rankings" aria-label="Friends and rankings">${icons.friends}</button>
-        <button class="btn btn-gold btn-icon pulse-hint hidden text-2xl" data-act="gift" title="Daily gift" aria-label="Collect the daily gift">${icons.gift}</button>
+        <button class="btn btn-icon relative hidden text-2xl" data-act="harbour" title="${t('Harbour')}" aria-label="${t('Harbour')}">${icons.ship}</button>
+        <button class="btn btn-icon relative hidden text-2xl" data-act="square" title="${t('Town square')}" aria-label="${t('Town square')}">${icons.square}</button>
+        <button class="btn btn-icon text-2xl" data-act="share" title="${t('Share your city')}" aria-label="${t('Share your city')}">${icons.share}</button>
+        <button class="btn btn-icon relative text-2xl" data-act="friends" title="${t('Friends and rankings')}" aria-label="${t('Friends and rankings')}">${icons.friends}</button>
+        <button class="btn btn-gold btn-icon pulse-hint hidden text-2xl" data-act="gift" title="${t('Daily gift')}" aria-label="${t('Collect the daily gift')}">${icons.gift}</button>
       </div>`);
 
     const row = (act: HudAction, label: string) => `<button class="flex min-h-11 w-full items-center justify-between gap-6 font-semibold" role="switch" data-act="${act}">${label}<i class="switch"></i></button>`;
-    this.sounds = el(`<div class="sounds panel hidden px-4 pt-4 pb-2 pointer-events-auto" role="group" aria-label="Sound">${row('effects', 'Sounds')}${row('music', 'Music')}</div>`);
+    this.sounds = el(`<div class="sounds panel hidden px-4 pt-4 pb-2 pointer-events-auto" role="group" aria-label="${t('Sound')}">${row('effects', t('Sounds'))}${row('music', t('Music'))}</div>`);
     window.addEventListener('pointerdown', (e) => { if (!(e.target as Element).closest?.('.sounds, [data-act=sound]')) this.showSounds(false); }, true);
 
     for (const root of [this.top, this.bottom, this.side, this.sounds]) onAct(root, (a) => act(a as HudAction));
@@ -130,7 +131,7 @@ export class Hud {
   harvestCost(diamonds: number): void {
     this.price.classList.toggle('hidden', !diamonds);
     this.price.innerHTML = `${diamonds}${icons.diamonds}`;
-    this.bottom.querySelector('[data-act=harvest]')!.setAttribute('aria-label', diamonds ? `Collect all for ${diamonds} diamonds` : 'Collect all');
+    this.bottom.querySelector('[data-act=harvest]')!.setAttribute('aria-label', diamonds ? t('Collect all for {0} diamonds', diamonds) : t('Collect all'));
   }
 
   /** Called every frame: balances roll towards their new value. */
@@ -148,7 +149,7 @@ export class Hud {
     const { state, resources } = this.game;
     const pop = resources.population();
     const happy = resources.happiness();
-    this.set('era', ERAS[state.era].name);
+    this.set('era', t(ERAS[state.era].name));
     this.set('pop', `${pop.free}/${pop.workers}`);
     this.set('happy', `${happy}%`);
     this.nodes.get('happy')!.style.color = happy >= HAPPY_THRESHOLD ? '#b7e07a' : '';

@@ -1,3 +1,4 @@
+import { t } from '../i18n';
 import { clock, DAY_MS, dayOf, weekOf } from './clock';
 import type { EventBus } from './EventBus';
 import { festivalNow, festivalOf, forAge, type ByAge, type FestivalDef } from './festivals';
@@ -17,14 +18,14 @@ interface OrderDef {
 }
 
 export const ORDERS: OrderDef[] = [
-  { kind: 'harvest', stat: 'collected', title: (n) => `Collect from ${n} buildings`, hint: 'Drag across the floating icons.', target: [12, 15, 18] },
-  { kind: 'gold', stat: 'gold', title: (n) => `Bring in ${n} gold`, hint: 'Homes and ships bring it.', target: [5000, 60000, 400000] },
-  { kind: 'goods', stat: 'goods', title: (n) => `Bring in ${n} supplies`, hint: 'Pick a long timer before you leave.', target: [2500, 35000, 200000] },
-  { kind: 'train', stat: 'trained', title: (n) => `Train ${n} units`, hint: 'Any kind will do.', target: [4, 4, 5] },
-  { kind: 'sail', stat: 'voyages', title: (n) => `Send ${n} ships to sea`, hint: 'Open the harbour and pick a route.', help: 'harbour', target: [2, 2, 3], open: (s) => s.harbour.level > 0 },
-  { kind: 'study', stat: 'points', title: (n) => `Spend ${n} research points`, hint: 'Invest them in any technology, or in a wonder.', help: 'research', target: [8, 10, 12] },
-  { kind: 'works', stat: 'works', title: (n) => `Build or upgrade ${n} times`, hint: 'Everything but roads counts.', help: 'build', target: [3, 2, 2] },
-  { kind: 'raid', stat: 'raids', title: () => 'Drive off the raiders', hint: 'Find them on the Map, across the sea.', help: 'map', target: [1, 1, 1], open: (s) => s.conquered.includes('crown') },
+  { kind: 'harvest', stat: 'collected', title: (n) => t('Collect from {0} buildings', n), hint: 'Drag across the floating icons.', target: [12, 15, 18] },
+  { kind: 'gold', stat: 'gold', title: (n) => t('Bring in {0} gold', n), hint: 'Homes and ships bring it.', target: [5000, 60000, 400000] },
+  { kind: 'goods', stat: 'goods', title: (n) => t('Bring in {0} supplies', n), hint: 'Pick a long timer before you leave.', target: [2500, 35000, 200000] },
+  { kind: 'train', stat: 'trained', title: (n) => t('Train {0} units', n), hint: 'Any kind will do.', target: [4, 4, 5] },
+  { kind: 'sail', stat: 'voyages', title: (n) => t('Send {0} ships to sea', n), hint: 'Open the harbour and pick a route.', help: 'harbour', target: [2, 2, 3], open: (s) => s.harbour.level > 0 },
+  { kind: 'study', stat: 'points', title: (n) => t('Spend {0} research points', n), hint: 'Invest them in any technology, or in a wonder.', help: 'research', target: [8, 10, 12] },
+  { kind: 'works', stat: 'works', title: (n) => t('Build or upgrade {0} times', n), hint: 'Everything but roads counts.', help: 'build', target: [3, 2, 2] },
+  { kind: 'raid', stat: 'raids', title: () => t('Drive off the raiders'), hint: 'Find them on the Map, across the sea.', help: 'map', target: [1, 1, 1], open: (s) => s.conquered.includes('crown') },
 ];
 export const orderDef = (kind: OrderKind): OrderDef => ORDERS.find((o) => o.kind === kind)!;
 

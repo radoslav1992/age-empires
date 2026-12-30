@@ -1,3 +1,4 @@
+import { t } from '../i18n';
 import type { AudioEngine } from '../audio/AudioEngine';
 import { footprint } from './CityGrid';
 import type { CityView } from './CityView';
@@ -28,7 +29,7 @@ export class Placement {
     const def = BUILDINGS[defId];
     const spot = this.game.grid.findSpot(def, center.x, center.y, def.needsRoad ? (x, y) => this.game.roads.wouldConnect(def, x, y) : undefined);
     if (!spot) {
-      this.game.bus.emit('toast', { text: 'No free space this size. Expand your land or move something', tone: 'bad' });
+      this.game.bus.emit('toast', { text: t('No free space this size. Expand your land or move something'), tone: 'bad' });
       return;
     }
     this.state = { defId, ...spot, turn: 0, ok: true, linked: true, moving: null, removing: false };
@@ -95,7 +96,7 @@ export class Placement {
     if (s.removing) return this.erase();
     if (!s.ok) {
       this.audio.play('error');
-      this.game.bus.emit('toast', { text: 'It does not fit there. Look for a green footprint', tone: 'bad' });
+      this.game.bus.emit('toast', { text: t('It does not fit there. Look for a green footprint'), tone: 'bad' });
       return false;
     }
     if (s.moving) {

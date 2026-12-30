@@ -4,6 +4,7 @@ import type { User } from '../src/services/user';
 import { enc, hex, random, sha256 } from './crypto';
 import { extra, join } from './friends';
 import { HttpError, ipOf, json, limit, type Env } from './http';
+import { isBulgarian, textsIn } from './language';
 import { mailEnabled, redeemLink, sendLink, sendNotice } from './mail';
 import { ownerOf } from './share';
 
@@ -137,7 +138,7 @@ export async function register(req: Request, env: Env, ctx: ExecutionContext, bo
     env.DB.prepare('DELETE FROM sessions WHERE user_id = ?').bind(user.id),
     session.insert,
   ]);
-  if (mailEnabled(env)) ctx.waitUntil(sendLink(env, new URL(req.url).origin, { id: user.id, email }, 'verify').catch((err) => console.error('Confirmation email failed', err)));
+  if (mailEnabled(env)) ctx.waitUntil(sendLink(req, env, { id: user.id, email }, 'verify').catch((err) => console.error('Confirmation email failed', err)));
   return json({ ok: true }, 200, [session.cookie, cookie(GUEST, '', 0)]);
 }
 
@@ -188,9 +189,10 @@ export async function changeEmail(req: Request, env: Env, ctx: ExecutionContext,
     throw err;
   }
   if (mailEnabled(env)) {
-    ctx.waitUntil(sendLink(env, new URL(req.url).origin, { id: user.id, email }, 'verify').catch((err) => console.error('Confirmation email failed', err)));
+    ctx.waitUntil(sendLink(req, env, { id: user.id, email }, 'verify').catch((err) => console.error('Confirmation email failed', err)));
+    const bg = isBulgarian(req), t = textsIn(bg);
     // An address that was never confirmed may be a typo that belongs to someone else.
-    if (user.verified) ctx.waitUntil(sendNotice(env, user.email, 'Your email was changed', 'Your Mud to Marble account now uses a different email address, so this one no longer signs in. If this was not you, someone else knows your password.').catch((err) => console.error('Notice failed', err)));
+    if (user.verified) ctx.waitUntil(sendNotice(env, user.email, t('Your email was changed'), t('Your Mud to Marble account now uses a different email address, so this one no longer signs in. If this was not you, someone else knows your password.'), bg).catch((err) => console.error('Notice failed', err)));
   }
   return json({ ok: true });
 }
@@ -214,7 +216,7 @@ export async function resendVerification(req: Request, env: Env): Promise<Respon
   if (user.verified) return json({ ok: true });
   let sent: boolean;
   try {
-    sent = await sendLink(env, new URL(req.url).origin, { id: user.id, email: user.email }, 'verify');
+    sent = await sendLink(req, env, { id: user.id, email: user.email }, 'verify');
   } catch (err) {
     console.error('Confirmation email failed', err);
     throw new HttpError(502, 'The email could not be sent. Try again later.');
@@ -236,10 +238,9 @@ export async function forgotPassword(req: Request, env: Env, ctx: ExecutionConte
   requireMail(env);
   const email = readEmail(body);
   await limit(env.AUTH_LIMIT, ipOf(req));
-  const origin = new URL(req.url).origin;
   ctx.waitUntil((async () => {
     const row = await env.DB.prepare('SELECT id FROM users WHERE email = ?').bind(email).first<{ id: string }>();
-    if (row) await sendLink(env, origin, { id: row.id, email }, 'reset');
+    if (row) await sendLink(req, env, { id: row.id, email }, 'reset');
   })().catch((err) => console.error('Password email failed', err)));
   return json({ ok: true });
 }
