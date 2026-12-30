@@ -24,9 +24,9 @@
   // CHECKOUT: "test" gives diamonds away without charging, "off" closes the diamond store, "stripe" and
   // "stripe-managed" let Stripe take the payments, once its two secrets are set. See NOTES.md.
   // EMAIL_FROM is the sender. While it is empty, email features stay hidden and the store cannot take real payments.
-  // BG_SITE is an address of its own for the Bulgarian game, such as "https://mramor.nakilima.com". While it is empty,
-  // that game lives at /bg on the English address.
-  "vars": { "CHECKOUT": "stripe-managed", "EMAIL_FROM": "noreply@buttonfort.com", "BG_SITE": "" },
+  // BG_SITE is the address of the Bulgarian game, a custom domain of this Worker. /bg on the English address leads there.
+  // If it is empty, that game lives at /bg itself.
+  "vars": { "CHECKOUT": "stripe-managed", "EMAIL_FROM": "noreply@buttonfort.com", "BG_SITE": "https://mramor.nakilima.com" },
   // Without this, a deploy deletes every text variable that was added in the dashboard, such as SHOP_TESTERS.
   // Secrets are never deleted. The variables above are still set from this file every time.
   "keep_vars": true,
