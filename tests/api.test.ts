@@ -378,6 +378,8 @@ describe('pages', () => {
       expect(res.status, path).toBe(200);
       expect(res.headers.get('Content-Security-Policy'), path).toContain("frame-ancestors 'none'");
       expect(res.headers.get('X-Frame-Options'), path).toBe('DENY');
+      // Cloudflare's visitor counter is the only script from elsewhere that may run.
+      expect(res.headers.get('Content-Security-Policy'), path).toContain("script-src 'self' https://static.cloudflareinsights.com;");
     }
     expect(await (await s.server.fetch('http://game.test/')).text()).toContain('content="http://game.test/preview/1.jpg"');
     expect((await s.server.fetch('http://game.test/c/ffffffffffff')).headers.get('X-Robots-Tag')).toBe('noindex');

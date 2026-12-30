@@ -116,7 +116,8 @@ Everything is on show in the shop (`src/ui/ShopModal.ts`), at a fixed price, and
 - **Search engines** get the main address of each page from its `canonical` link, and the list of pages from `public/sitemap.xml`. Both name `https://mudtomarble.com`, so change them with the domain. `robots.txt` keeps search engines away from `/api/`, because every visit there founds a city. They therefore see the screen for a game that cannot start, which is why it says what the game is.
 - **The pictures** in `public/preview` and `public/icons` are renders of this game and its own icon, not outside assets. Render them again if the look changes much.
 - **Installing:** the manifest and icons let phones add the game to the home screen. There is no offline mode, because playing needs the server.
-- **Security headers** are in `public/_headers`. The content security policy only allows this site's own files. If you switch on Cloudflare Web Analytics, add `https://static.cloudflareinsights.com` to `script-src` and `https://cloudflareinsights.com` to `connect-src`, and mention it on the privacy page.
+- **Security headers** are in `public/_headers`. The content security policy allows this site's own files and one outside script, the visitor counter.
+- **Visitor counter:** Cloudflare Web Analytics. Cloudflare adds it to every page of the domain by itself, so there is no code for it here, only the `script-src` entry that lets it run and a paragraph on the privacy page. It reports to `/cdn-cgi/rum` on this domain. By default Cloudflare leaves out visitors from the EU, the UK and Switzerland; in the dashboard this is under Web Analytics, Manage site.
 
 ## Friends and rankings
 - **Becoming friends** takes one side: whoever has a link to a city can add its owner, and starting from an invitation does it too. The other side sees a "New" mark in the list. Either side can end it while visiting the other's city. Up to 50 friends each.
