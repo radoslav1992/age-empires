@@ -2,6 +2,7 @@ import { digest, type TimedAction } from '../game/actions';
 import { clock } from '../game/clock';
 import { Game } from '../game/Game';
 import type { Army, GameState } from '../game/types';
+import { t } from '../i18n';
 import { api, ApiError, type CityReply } from './api';
 
 interface Pending extends TimedAction { digest: string }
@@ -105,20 +106,20 @@ export class CityLink {
     const lost = this.queue.some((p) => p.action.t !== 'seen');
     this.queue = [];
     this.accept(server);
-    if (lost) this.game.bus.emit('toast', { text: 'Your city changed on another device. This is the latest version', tone: 'info' });
+    if (lost) this.game.bus.emit('toast', { text: t('Your city changed on another device. This is the latest version'), tone: 'info' });
   }
 
   private handleFailure(err: ApiError): never {
     if (err.status === 401) { this.stopped = true; location.reload(); throw err; }
     this.serverErrors = err.status >= 500 || err.status === 400 ? this.serverErrors + 1 : 0;
     if (this.serverErrors >= MAX_SERVER_ERRORS) { this.stopped = true; location.reload(); throw err; }
-    if (!this.failures) this.game.bus.emit('toast', { text: 'Connection lost. Trying to reconnect', tone: 'bad' });
+    if (!this.failures) this.game.bus.emit('toast', { text: t('Connection lost. Trying to reconnect'), tone: 'bad' });
     this.schedule(RETRY_DELAYS[Math.min(this.failures++, RETRY_DELAYS.length - 1)]);
     throw err;
   }
 
   private online(): void {
-    if (this.failures) this.game.bus.emit('toast', { text: 'Back online. Your city is saved', tone: 'good' });
+    if (this.failures) this.game.bus.emit('toast', { text: t('Back online. Your city is saved'), tone: 'good' });
     this.failures = this.serverErrors = 0;
   }
 

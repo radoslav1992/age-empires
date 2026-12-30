@@ -112,7 +112,7 @@ Everything is on show in the shop (`src/ui/ShopModal.ts`), at a fixed price, and
 
 ## Sharing and growth
 - **A shared city** lives at `/c/<code>`. Visitors get buildings, land, themes, conquered sectors, the ships in the harbour without their cargo and the ruler's name, and nothing else (`publicCity`). Looking does not create a city. Switching the link off deletes its code for good.
-- **Link previews:** `/` and `/c/*` run through `worker/share.ts`, which fills in full addresses and the city's title. Shared cities are kept out of search engines.
+- **Link previews:** all pages run through `worker/share.ts`, which fills in full addresses, the language and, for `/c/*`, the city's title. Shared cities are kept out of search engines.
 - **Search engines** get the main address of each page from its `canonical` link, and the list of pages from `public/sitemap.xml`. Both name `https://mudtomarble.com`, so change them with the domain. `robots.txt` keeps search engines away from `/api/`, because every visit there founds a city. They therefore see the screen for a game that cannot start, which is why it says what the game is.
 - **The pictures** in `public/preview` and `public/icons` are renders of this game and its own icon, not outside assets. Render them again if the look changes much.
 - **Installing:** the manifest and icons let phones add the game to the home screen. There is no offline mode, because playing needs the server.
@@ -127,6 +127,16 @@ Everything is on show in the shop (`src/ui/ShopModal.ts`), at a fixed price, and
 - **The world ranking** is off until a player with an account switches it on, because it shows their ruler name to everyone. It lists the best 50.
 - **There is no tool to moderate names** or report players. To hide a name from the ranking, set `ranked = 0` for that user in `scores`; the player could switch it on again.
 - **Without migration 0004** the game works as before, and only the friends panel shows an error.
+
+## Bulgarian
+One code base, one Worker, one database and one Stripe account serve both languages, and a city opens in either. `<html lang="bg">` is the only signal in the browser, and API calls carry it to the Worker as `x-lang: bg`.
+- **A text of the game** is written in English inside `t('Text with {0}', value)`, or `tn(n, 'one {0}', 'many {0}')` for a count. The English text is the key. Its Bulgarian goes into `src/bg.ts`, a chunk that only Bulgarian players load. Tables such as `src/game/data.ts` stay English and are translated where they are shown; `later()` marks a text elsewhere that is translated later. A missing text shows in English, and `npm test` lists every text without Bulgarian, with other `{n}` holes or no longer used.
+- **A text of the Worker** (emails, the statement of a withdrawal, the payment page, link previews) is in `worker/language.ts`. Error messages travel in English and the game translates them.
+- **Tone:** "ти" in the game, "вие" in rules and emails, no forms that guess the player's gender, „these quotes“, `1,99 €`.
+- **The pages:** `bg/page.ts` makes `dist/bg/index.html` from the built `index.html` during the build, which stops if a piece it replaces has changed. `bg/privacy.html` and `bg/terms.html` say the same as the English pages, so change them together. Links in all three are relative, so they work under `/bg/` and at the root of another address. `public/preview/bg` has the link pictures with the Bulgarian name.
+- **Layout:** Bulgarian words are longer. The `:lang(bg)` rules in `src/ui/style.css` make room on phones and leave English alone. Look at 320, 360, 390 and 430 wide and at a phone on its side after changing a screen.
+- **Emails that go out later** know the language from the id of the withdrawal, which ends in `_bg` for Bulgarian players. Nothing was added to the database.
+- **An address of its own,** for example `https://mramor.nakilima.com`: add it to the Worker as a custom domain, then set `BG_SITE` to it in `wrangler.jsonc` and deploy. It then shows the Bulgarian game at the root, `/bg` on the English address redirects there, and canonical links, `hreflang`, the sitemap and emails follow. Cookies belong to one address, so guests who played at `/bg` start a new city there, and players with an account sign in again. Leave `BG_SITE` empty until the address works.
 
 ## Privacy and terms
 `privacy.html` and `terms.html` describe what the code does today, so change them together with it. They were not written by a lawyer: have them checked before taking money. Both name the company that runs the game and the support address.

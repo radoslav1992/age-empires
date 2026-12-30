@@ -1,3 +1,4 @@
+import { t } from '../i18n';
 import type { Army, BuildingDef, Cost, Era, Looks, LookSlot, ProvinceDef, QuestDef, Reward, TechDef, UnitId } from './types';
 
 export const GRID = 20;
@@ -113,11 +114,11 @@ export function wonderStep(id: string, level: number): { cost: Cost; ms: number 
 export function wonderEffect(id: string, level: number): string {
   const { obelisk, library, arena, lighthouse, cathedral } = WONDER;
   switch (id) {
-    case 'library': return `Research points arrive ${Math.round(library.speed * 100 * level)}% faster, and ${library.points * level} more fit in store`;
-    case 'arena': return `+${Math.round(arena.attack * 100 * level)}% attack for all units`;
-    case 'lighthouse': return `Buildings store ${lighthouse.rounds * level} more rounds while you are away`;
-    case 'cathedral': return `${cathedral.workers * level} travellers stay to work, and need no homes`;
-    default: return `+${Math.round(obelisk.income * 100 * level)}% gold and supplies, +${obelisk.happiness * level} happiness`;
+    case 'library': return t('Research points arrive {0}% faster, and {1} more fit in store', Math.round(library.speed * 100 * level), library.points * level);
+    case 'arena': return t('+{0}% attack for all units', Math.round(arena.attack * 100 * level));
+    case 'lighthouse': return t('Buildings store {0} more rounds while you are away', lighthouse.rounds * level);
+    case 'cathedral': return t('{0} travellers stay to work, and need no homes', cathedral.workers * level);
+    default: return t('+{0}% gold and supplies, +{1} happiness', Math.round(obelisk.income * 100 * level), obelisk.happiness * level);
   }
 }
 
@@ -323,8 +324,8 @@ export function decree(n: number): QuestDef {
   const reward = { coins: 200_000 + 40_000 * round, supplies: 130_000 + 26_000 * round };
   const hint = 'A royal decree. There is always another.';
   switch (n % 3) {
-    case 0: return { title: `Harvest ${20 + 4 * round} buildings`, hint, stat: 'collected', target: 20 + 4 * round, reward, fresh: true };
-    case 1: return { title: `Train ${5 + round} units`, hint, stat: 'trained', target: 5 + round, reward, fresh: true };
+    case 0: return { title: t('Harvest {0} buildings', 20 + 4 * round), hint, stat: 'collected', target: 20 + 4 * round, reward, fresh: true };
+    case 1: return { title: t('Train {0} units', 5 + round), hint, stat: 'trained', target: 5 + round, reward, fresh: true };
     default: return { title: 'Drive off the raiders', hint: 'Find them on the Map, across the sea.', stat: 'raids', target: 1, reward: { ...reward, diamonds: 5 }, help: 'map', fresh: true };
   }
 }

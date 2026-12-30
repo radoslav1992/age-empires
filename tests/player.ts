@@ -31,11 +31,13 @@ export async function startServer(vars: Record<string, string> = {}, secrets: Re
     ip = `10.0.0.${address++}`;
     id = '';
     rev = 0;
+    /** Sent with everything, such as the language. */
+    headers: Record<string, string> = {};
 
     async call(path: string, body: object = {}, headers: Record<string, string> = {}): Promise<Reply> {
       const res = await server.fetch(`http://game.test/api/${path}`, {
         method: 'POST', body: JSON.stringify(body),
-        headers: { 'Content-Type': 'application/json', Origin: 'http://game.test', 'CF-Connecting-IP': this.ip, Cookie: [...this.cookies].map(([k, v]) => `${k}=${v}`).join('; '), ...headers },
+        headers: { 'Content-Type': 'application/json', Origin: 'http://game.test', 'CF-Connecting-IP': this.ip, Cookie: [...this.cookies].map(([k, v]) => `${k}=${v}`).join('; '), ...this.headers, ...headers },
       });
       for (const c of res.headers.getSetCookie()) {
         const [k, v] = c.split(';')[0].split('=');

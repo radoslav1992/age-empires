@@ -3,6 +3,7 @@ import type { User } from '../src/services/user';
 import { loadCity } from './city';
 import { random, verifyHmac } from './crypto';
 import { HttpError, json, type Env } from './http';
+import { homeOf, isBulgarian, textsIn } from './language';
 import { mailEnabled } from './mail';
 
 /**
@@ -48,7 +49,7 @@ export async function checkout(req: Request, env: Env, user: User, body: Record<
     await fulfil(env, id);
     return cityReply(env, user);
   }
-  const session = await openCheckout(env, new URL(req.url).origin, id, pack, user.email!);
+  const session = await openCheckout(req, env, id, pack, user.email!);
   await env.DB.prepare('UPDATE orders SET ref = ? WHERE id = ?').bind(session.id, id).run();
   return json({ url: session.url });
 }
@@ -104,15 +105,17 @@ export async function stripe<T>(env: Env, path: string, form?: Record<string, st
   throw new HttpError(502, 'The payment page could not be opened. Nothing was charged. Try again later.');
 }
 
-function openCheckout(env: Env, origin: string, orderId: string, pack: DiamondPack, email: string): Promise<CheckoutSession> {
-  const name = `${pack.name}, ${pack.diamonds} diamonds`;
+function openCheckout(req: Request, env: Env, orderId: string, pack: DiamondPack, email: string): Promise<CheckoutSession> {
+  const home = homeOf(req, env), bg = isBulgarian(req), t = textsIn(bg);
+  const name = t('{0}, {1} diamonds', t(pack.name), pack.diamonds);
   return stripe(env, 'checkout/sessions', {
     mode: 'payment',
     client_reference_id: orderId,
     integration_identifier: 'age_empires_kqzvwtrm',
     customer_email: email,
-    success_url: `${origin}/#paid=${orderId}`,
-    cancel_url: `${origin}/`,
+    success_url: `${home}/#paid=${orderId}`,
+    cancel_url: `${home}/`,
+    ...(bg ? { locale: 'bg' } : {}),
     'line_items[0][quantity]': '1',
     'line_items[0][price_data][currency]': 'eur',
     'line_items[0][price_data][unit_amount]': String(pack.cents),
@@ -120,11 +123,11 @@ function openCheckout(env: Env, origin: string, orderId: string, pack: DiamondPa
     'line_items[0][price_data][tax_behavior]': 'inclusive',
     'line_items[0][price_data][product_data][name]': name,
     // Managed Payments refuses a text of our own next to the pay button, so what the buyer has to know stands here.
-    'line_items[0][price_data][product_data][description]': 'Diamonds are added to your city at once and can only be used in Mud to Marble.',
+    'line_items[0][price_data][product_data][description]': t('Diamonds are added to your city at once and can only be used in Mud to Marble.'),
     // Electronically supplied services, the general code for digital goods.
     'line_items[0][price_data][product_data][tax_code]': 'txcd_10000000',
     'metadata[game]': GAME,
-    'payment_intent_data[description]': `Mud to Marble: ${name}`,
+    'payment_intent_data[description]': t('Mud to Marble: {0}', name),
     'payment_intent_data[metadata][game]': GAME,
     'payment_intent_data[metadata][order]': orderId,
     // Stripe then sells in its own name and takes care of VAT and sales tax.

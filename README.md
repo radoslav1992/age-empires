@@ -12,4 +12,6 @@ npm run db:remote  # apply new migrations to the real database
 npm run deploy     # build and publish to Cloudflare
 ```
 
+The game is in English and, at `/bg`, in Bulgarian. [NOTES.md](NOTES.md#bulgarian) says how to add a text and how to give the Bulgarian game an address of its own.
+
 Design decisions, assumptions and integration points are in [NOTES.md](NOTES.md).

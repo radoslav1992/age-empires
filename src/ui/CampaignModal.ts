@@ -4,6 +4,7 @@ import type { AudioEngine } from '../audio/AudioEngine';
 import { ARMY_LIMIT, armyOf, BUILDING_LIST, ERAS, PROVINCES, RAIDERS, UNITS, UNIT_IDS } from '../game/data';
 import type { Game } from '../game/Game';
 import type { Army, ProvinceDef, UnitId } from '../game/types';
+import { later, low, t } from '../i18n';
 import { costHtml, onAct, rewardHtml } from './dom';
 import { icons } from './icons';
 import { Modal } from './Modal';
@@ -63,8 +64,16 @@ const shape = (pts: string) => pts.split(' ').map((ring) => `M${[...ring].flatMa
 
 const SHIP = `<g stroke="#2a1b10" stroke-width="1" stroke-linejoin="round"><path d="M110 262h38l-7 13h-24z" fill="#7c5233"/><path d="M129 260v-32c10 5 16 14 17 25z" fill="#f3e8cf"/><path d="M127 258v-22c-7 5-11 12-12 19z" fill="#dccdac"/></g><path d="M104 278q8-6 16 0t16 0 16 0" fill="none" stroke="#e9f6f2" stroke-width="2" opacity=".7"/>`;
 const sheets: Partial<Record<Page, string>> = {};
-const PAGES: [Page, string][] = [['land', 'Continent'], ['sea', 'Across the sea'], ['new', 'New World']];
+const PAGES: [Page, string][] = [['land', later('Continent')], ['sea', later('Across the sea')], ['new', later('New World')]];
 const pageOf = (id: string): Page => REGIONS[id].page ?? 'land';
+
+/** Breaks a name in two if it is long, or would run off the map. */
+function lines(name: string, x: number): string {
+  const half = name.length * 6.2, space = name.lastIndexOf(' ');
+  if (space < 0 || (name.length < 16 && x - half > VIEW.x && x + half < VIEW.x + VIEW.w)) return name;
+  const room = Math.max(space, name.length - space) * 6.7, at = Math.min(Math.max(x, VIEW.x + room), VIEW.x + VIEW.w - room);
+  return `<tspan x="${at}">${name.slice(0, space)}</tspan><tspan x="${at}" dy="23">${name.slice(space + 1)}</tspan>`;
+}
 
 export class CampaignModal extends Modal {
   private page: Page = 'land';
@@ -74,7 +83,7 @@ export class CampaignModal extends Modal {
   private paths = Object.fromEntries(Object.entries(REGIONS).map(([k, r]) => [k, shape(r.pts)]));
 
   constructor(parent: HTMLElement, private game: Game, audio: AudioEngine, private onFight: (p: ProvinceDef, army: Army) => void) {
-    super(parent, 'Map', 'max-w-5xl');
+    super(parent, t('Map'), 'max-w-5xl');
     this.body.addEventListener('keydown', (e) => {
       const t = (e.target as Element).closest<HTMLElement>('.province');
       if (t && (e.key === 'Enter' || e.key === ' ')) { e.preventDefault(); this.choose(t.dataset.arg!); }
@@ -148,7 +157,7 @@ export class CampaignModal extends Modal {
       const p = this.game.campaign.province(id);
       const st = status(id);
       const wash = st === 'conquered' ? 'fill="#ffc64a" fill-opacity=".2"' : st === 'open' ? 'fill="#fff" fill-opacity="0"' : 'fill="#1d2830" fill-opacity=".52"';
-      const attrs = p ? `class="province" tabindex="0" role="button" data-act="province" data-arg="${id}" aria-label="${p.name}, ${st === 'conquered' ? 'yours' : st === 'open' ? 'open' : 'locked'}"` : '';
+      const attrs = p ? `class="province" tabindex="0" role="button" data-act="province" data-arg="${id}" aria-label="${t(p.name)}, ${t(st === 'conquered' ? 'yours' : st === 'open' ? 'open' : 'locked')}"` : '';
       return `<path ${attrs} d="${this.paths[id]}" ${wash} stroke="${st === 'conquered' ? '#ffd674' : '#f5ecd6'}" stroke-opacity="${st === 'conquered' ? 0.95 : 0.6}" stroke-width="2.5" stroke-dasharray="${st === 'conquered' ? 'none' : '7 5'}" stroke-linejoin="round"/>`;
     }).join('');
     const labels = shown.map(([id, r]) => {
@@ -156,9 +165,9 @@ export class CampaignModal extends Modal {
       const st = status(id);
       const [x, y] = r.label;
       const flag = st === 'conquered' ? `<path d="M${x} ${y - 17}v-30" stroke="#2a1b10" stroke-width="3.500" stroke-linecap="round"/><path d="M${x + 1} ${y - 47}q6 3 11 0t11 0l-4 8 4 7q-6 3-11 0t-11 0z" fill="#c8402f" stroke="#2a1b10"/>` : st === 'open' ? `<circle cx="${x}" cy="${y - 30}" r="12.500" fill="#c8402f" stroke="#fff3dc" stroke-width="2"/><path d="M${x - 5} ${y - 25}l10-10M${x + 5} ${y - 25}l-10-10" stroke="#fff" stroke-width="3" stroke-linecap="round"/>` : '';
-      return `${flag}<text x="${x}" y="${y}" text-anchor="middle" font-size="23" font-weight="700" fill="${st === 'conquered' || st === 'open' ? '#fff8e6' : '#d9dfdf'}" stroke="#1b2119" stroke-width="4.500" stroke-linejoin="round" paint-order="stroke" class="font-display">${p?.name ?? 'Your valley'}</text>`;
+      return `${flag}<text x="${x}" y="${y}" text-anchor="middle" font-size="23" font-weight="700" fill="${st === 'conquered' || st === 'open' ? '#fff8e6' : '#d9dfdf'}" stroke="#1b2119" stroke-width="4.500" stroke-linejoin="round" paint-order="stroke" class="font-display">${lines(t(p?.name ?? 'Your valley'), x)}</text>`;
     }).join('');
-    const tabs = PAGES.map(([id, label]) => `<button class="tab" role="tab" data-act="page" data-arg="${id}" aria-selected="${id === page}">${label}</button>`).join('');
+    const tabs = PAGES.map(([id, label]) => `<button class="tab" role="tab" data-act="page" data-arg="${id}" aria-selected="${id === page}">${t(label)}</button>`).join('');
     this.paint(`
       <div class="mb-3 flex max-sm:justify-between max-sm:gap-3 max-sm:text-sm max-sm:[&>.tab]:px-0" role="tablist">${tabs}</div>
       <div class="grid items-start gap-4 md:grid-cols-[1.75fr_1fr] short:grid-cols-[1.3fr_1fr]">
@@ -175,36 +184,36 @@ export class CampaignModal extends Modal {
   private details(p: ProvinceDef): string {
     const g = this.game;
     const st = g.campaign.status(p);
-    const foes = UNIT_IDS.filter((u) => p.army[u]).map((u) => `<span class="flex items-center gap-1"><img src="${unitThumb(u, 'enemy')}" alt="" class="niche h-11 w-11" />${p.army[u]} ${UNITS[u].name}</span>`).join('');
+    const foes = UNIT_IDS.filter((u) => p.army[u]).map((u) => `<span class="flex items-center gap-1"><img src="${unitThumb(u, 'enemy')}" alt="" class="niche h-11 w-11" />${p.army[u]} ${low(UNITS[u].name)}</span>`).join('');
     const have = UNIT_IDS.reduce((n, u) => n + g.state.army[u], 0);
     const plans = BUILDING_LIST.find((b) => b.province === p.id);
     let action = '';
-    if (st === 'conquered') action = `<p class="flex items-center gap-2 font-semibold text-gilt">${icons.flag} This sector flies your banner.</p>`;
-    else if (st === 'locked') action = `<p class="text-mist">Take ${p.requires.filter((r) => !g.state.conquered.includes(r)).map((r) => PROVINCES.find((x) => x.id === r)!.name).join(' and ')} first.</p>`;
-    else if (st === 'era-locked') action = `<p class="text-mist">Reach the ${ERAS[p.era].name} before your envoys or armies can go here.</p>`;
+    if (st === 'conquered') action = `<p class="flex items-center gap-2 font-semibold text-gilt">${icons.flag} ${t('This sector flies your banner.')}</p>`;
+    else if (st === 'locked') action = `<p class="text-mist">${t('Take {0} first.', p.requires.filter((r) => !g.state.conquered.includes(r)).map((r) => t(PROVINCES.find((x) => x.id === r)!.name)).join(t(' and ')))}</p>`;
+    else if (st === 'era-locked') action = `<p class="text-mist">${t('Reach {0} before your envoys or armies can go here.', t(`the ${ERAS[p.era].name}`))}</p>`;
     else if (this.picking) {
       action = `
-        <p class="mb-2 text-sm">Choose up to ${ARMY_LIMIT} units (${this.size()} selected)</p>
+        <p class="mb-2 text-sm">${t('Choose up to {0} units ({1} selected)', ARMY_LIMIT, this.size())}</p>
         ${UNIT_IDS.filter((u) => g.state.army[u]).map((u) => `
-          <div class="mb-1.5 flex items-center gap-2 rounded-lg bg-abyss/45 pl-1 pr-1.5">
+          <div class="army mb-1.5 flex items-center gap-2 rounded-lg bg-abyss/45 pl-1 pr-1.5">
             <img src="${unitThumb(u)}" alt="" class="niche h-12 w-12" />
-            <span class="grow text-sm leading-tight"><b>${UNITS[u].name}</b><span class="block text-mist">Beats ${UNITS[UNITS[u].strongAgainst].name}</span></span>
-            <button class="btn btn-icon" data-act="less" data-arg="${u}" aria-label="Fewer ${UNITS[u].name}">−</button>
+            <span class="grow text-sm leading-tight"><b>${t(UNITS[u].name)}</b><span class="block text-mist">${t('Beats {0}', low(UNITS[UNITS[u].strongAgainst].name))}</span></span>
+            <button class="btn btn-icon" data-act="less" data-arg="${u}" aria-label="${t('Fewer {0}', low(UNITS[u].name))}">−</button>
             <span class="w-11 text-center tabular-nums">${this.pick[u]}/${g.state.army[u]}</span>
-            <button class="btn btn-icon" data-act="more" data-arg="${u}" aria-label="More ${UNITS[u].name}">+</button>
+            <button class="btn btn-icon" data-act="more" data-arg="${u}" aria-label="${t('More {0}', low(UNITS[u].name))}">+</button>
           </div>`).join('')}
-        <div class="mt-3 flex gap-2"><button class="btn" data-act="back">Back</button><button class="btn btn-red grow" data-act="fight" ${this.size() ? '' : 'disabled'}>${icons.sword} Begin battle</button></div>`;
+        <div class="mt-3 flex gap-2"><button class="btn" data-act="back">${t('Back')}</button><button class="btn btn-red grow" data-act="fight" ${this.size() ? '' : 'disabled'}>${icons.sword} ${t('Begin battle')}</button></div>`;
     } else {
       action = `
-        ${p.id === RAIDERS ? '' : `<button class="btn btn-gold mb-2.5 w-full justify-between" data-act="treaty"><span>${icons.treaty} Negotiate</span><span class="flex gap-3">${costHtml(p.negotiate)}</span></button>`}
-        <button class="btn btn-red w-full" data-act="army" ${have ? '' : 'disabled'}>${icons.sword} Fight</button>
-        ${have ? '' : '<p class="mt-2 text-sm text-mist">Train units in a War Camp to fight for it.</p>'}`;
+        ${p.id === RAIDERS ? '' : `<button class="btn btn-gold mb-2.5 w-full justify-between" data-act="treaty"><span>${icons.treaty} ${t('Negotiate')}</span><span class="flex gap-3">${costHtml(p.negotiate)}</span></button>`}
+        <button class="btn btn-red w-full" data-act="army" ${have ? '' : 'disabled'}>${icons.sword} ${t('Fight')}</button>
+        ${have ? '' : `<p class="mt-2 text-sm text-mist">${t('Train units in a War Camp to fight for it.')}</p>`}`;
     }
     return `
-      <h3 class="font-display text-2xl leading-tight">${p.name}</h3>
-      <p class="mt-1 text-sm text-mist short:hidden">${p.lore}</p>
+      <h3 class="font-display text-2xl leading-tight">${t(p.name)}</h3>
+      <p class="mt-1 text-sm text-mist short:hidden">${t(p.lore)}</p>
       ${st === 'conquered' ? '' : `<div class="mt-2 flex flex-wrap gap-x-4 text-sm">${foes}</div>`}
-      <div class="mt-2 mb-4 flex flex-wrap items-center gap-x-3 gap-y-1"><span class="text-sm text-mist">Reward</span>${rewardHtml(p.reward)}${plans ? `<span class="amount">${icons.build}Plans for the ${plans.name}</span>` : ''}</div>
+      <div class="mt-2 mb-4 flex flex-wrap items-center gap-x-3 gap-y-1"><span class="text-sm text-mist">${t('Reward')}</span>${rewardHtml(p.reward)}${plans ? `<span class="amount">${icons.build}${t('Plans for the {0}', t(plans.name))}</span>` : ''}</div>
       ${action}`;
   }
 }

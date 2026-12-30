@@ -1,3 +1,4 @@
+import { t } from '../i18n';
 import { TECHS } from './data';
 import type { EraManager } from './EraManager';
 import type { EventBus } from './EventBus';
@@ -20,18 +21,18 @@ export class TechTree {
   }
 
   /** Put as many research points as possible into a technology. */
-  invest(t: TechDef): boolean {
-    if (this.status(t) !== 'available') return false;
-    const amount = Math.min(this.state.rp, t.rp - this.invested(t));
+  invest(tech: TechDef): boolean {
+    if (this.status(tech) !== 'available') return false;
+    const amount = Math.min(this.state.rp, tech.rp - this.invested(tech));
     if (amount <= 0) {
-      this.bus.emit('toast', { text: 'No research points left. They arrive with time', tone: 'bad' });
+      this.bus.emit('toast', { text: t('No research points left. They arrive with time'), tone: 'bad' });
       return false;
     }
     this.state.rp -= amount;
     this.state.stats.points += amount;
-    this.state.techs[t.id] = { rp: this.invested(t) + amount, done: false };
+    this.state.techs[tech.id] = { rp: this.invested(tech) + amount, done: false };
     this.bus.emit('resources');
-    this.bus.emit('tech', t.id);
+    this.bus.emit('tech', tech.id);
     return true;
   }
 

@@ -1,3 +1,4 @@
+import { t } from '../i18n';
 import { ERAS } from '../game/data';
 import type { Engine } from '../game/Engine';
 import type { Era } from '../game/types';
@@ -29,7 +30,7 @@ export function postcard(engine: Engine, title: string, era: Era): HTMLCanvasEle
     g.fillText(text, x, y, room);
   };
   write(title, pad, band * 0.46, color('lime'), css.getPropertyValue('--font-display'), 'left', w * 0.5);
-  write(`${ERAS[era].name} in Mud to Marble`, w - pad, band * 0.27, color('mist'), css.getPropertyValue('--font-sans'), 'right', w * 0.39);
+  write(t('{0} in Mud to Marble', t(ERAS[era].name)), w - pad, band * 0.27, color('mist'), css.getPropertyValue('--font-sans'), 'right', w * 0.39);
   return c;
 }
 

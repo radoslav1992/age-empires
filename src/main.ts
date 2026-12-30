@@ -9,6 +9,7 @@ import type { GameEvents } from './game/EventBus';
 import type { GameState } from './game/types';
 import { InputController } from './game/InputController';
 import { Placement } from './game/Placement';
+import { loadTexts, t } from './i18n';
 import { api, ApiError } from './services/api';
 import { AuthService } from './services/AuthService';
 import { CityLink } from './services/CityLink';
@@ -19,6 +20,7 @@ import { INVITE_DIAMONDS, visitorState, type VisitReply } from './services/share
 import { StoreService } from './services/StoreService';
 import type { User } from './services/user';
 import { el } from './ui/dom';
+import { BASE } from './ui/pages';
 import { UI } from './ui/UI';
 import { showVisit } from './ui/VisitUI';
 
@@ -71,17 +73,17 @@ async function visit(by: string, code: string): Promise<void> {
 }
 
 async function play(): Promise<void> {
-  if (!navigator.cookieEnabled) throw new ApiError(0, 'Turn on cookies for this site. Your city cannot be saved without them.');
+  if (!navigator.cookieEnabled) throw new ApiError(0, t('Turn on cookies for this site. Your city cannot be saved without them.'));
   watchInstall();
   const link = takeLink();
   let notice: GameEvents['toast'] | null = null;
   if (link?.purpose === 'verify') {
     notice = await api('verify', { token: link.code }).then(
-      () => ({ text: 'Your email is confirmed', tone: 'good' as const }),
+      () => ({ text: t('Your email is confirmed'), tone: 'good' as const }),
       (err: Error) => ({ text: err.message, tone: 'bad' as const }));
   }
   const { user, state, rev, now, checkout, mail, gift, invited, news } = await api<Session>('session', link?.purpose === 'from' ? { from: link.code } : {});
-  if (invited) notice = { text: `Welcome! Your invitation added ${INVITE_DIAMONDS} diamonds and your first friend`, tone: 'good' };
+  if (invited) notice = { text: t('Welcome! Your invitation added {0} diamonds and your first friend', INVITE_DIAMONDS), tone: 'good' };
   clock.sync(now);
   const game = new Game(state);
   const city = new CityLink(game, user.id, rev);
@@ -116,13 +118,13 @@ async function play(): Promise<void> {
   });
 }
 
-const shared = /^\/([cf])\/([^/]*)/.exec(location.pathname);
-(shared ? visit(shared[1], shared[2]) : play()).catch((err: unknown) => {
+const shared = /^\/([cf])\/([^/]*)/.exec(location.pathname.slice(BASE.length));
+loadTexts().then(() => (shared ? visit(shared[1], shared[2]) : play())).catch((err: unknown) => {
   console.error(err);
-  splash.textContent = err instanceof ApiError ? err.message : 'The 3D view could not start. Turn on WebGL or try another browser.';
-  if (shared) splash.append(el('<a class="btn btn-gold font-sans text-base" href="/">Play Mud to Marble</a>'));
+  splash.textContent = err instanceof ApiError ? err.message : t('The 3D view could not start. Turn on WebGL or try another browser.');
+  if (shared) splash.append(el(`<a class="btn btn-gold font-sans text-base" href="${BASE}/">${t('Play Mud to Marble')}</a>`));
   // Search engines get no further than this screen, because robots.txt keeps them from founding cities. It has to say what the game is.
   else splash.prepend(
-    el('<h1 class="text-4xl text-gilt">Mud to Marble</h1>'),
+    el(`<h1 class="text-4xl text-gilt">${t('Mud to Marble')}</h1>`),
     el(`<p class="max-w-prose font-sans text-base">${document.querySelector<HTMLMetaElement>('meta[name="description"]')!.content}</p>`));
 });

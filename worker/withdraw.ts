@@ -1,9 +1,10 @@
 import { SUPPORT_EMAIL } from '../src/services/contact';
-import { confirmTo, euros, packName, shareOf, unspent, WITHDRAW_DAYS, type Purchase } from '../src/services/packs';
+import { confirmTo, euros, MAX_NAME, packName, shareOf, unspent, WITHDRAW_DAYS, type Purchase } from '../src/services/packs';
 import type { User } from '../src/services/user';
 import { loadCity } from './city';
 import { random } from './crypto';
 import { HttpError, json, type Env } from './http';
+import { textsIn } from './language';
 import { mailEnabled, sendNotice } from './mail';
 import { cityReply, stripe } from './store';
 
@@ -15,19 +16,19 @@ import { cityReply, stripe } from './store';
 const DAY = 86_400_000;
 /** The law counts whole days and moves a last day that falls on a weekend or holiday, so the button works a little longer. */
 const PERIOD = (WITHDRAW_DAYS + 6) * DAY;
-const MAX_NAME = 80;
 /** Leaves alone what a request may still be working on. */
 const RETRY_AFTER = 5 * 60_000;
 /** After this long the address is not going to work any more. */
 const MAIL_TRIES = 7 * DAY;
+const BG_MARK = '_bg';
 
 interface Row {
   id: string; pack: string; diamonds: number; price_cents: number; provider: string; ref: string | null; paid_at: number;
-  withdrawn_at: number | null; name: string; email: string | null; returned: number; refunded_cents: number | null; mailed_at: number | null;
+  withdrawn_at: number | null; name: string; email: string | null; withdrawal: string; returned: number; refunded_cents: number | null; mailed_at: number | null;
 }
 const SELECT = `
   SELECT o.id, o.pack, o.diamonds, o.price_cents, o.provider, o.ref, o.paid_at,
-    w.created_at AS withdrawn_at, w.name, w.email, w.diamonds AS returned, w.refunded_cents, w.mailed_at
+    w.id AS withdrawal, w.created_at AS withdrawn_at, w.name, w.email, w.diamonds AS returned, w.refunded_cents, w.mailed_at
   FROM orders o LEFT JOIN withdrawals w ON w.order_id = o.id`;
 /** Paid for, and not refunded by Stripe in any other way than through a withdrawal. */
 const COUNTS = "o.status = 'paid' AND (o.refunded_at IS NULL OR w.id IS NOT NULL)";
@@ -44,13 +45,13 @@ export async function purchases(env: Env, user: User): Promise<Response> {
 }
 
 /** Sending the same statement again, because the first reply was lost, only shows what became of it. */
-export async function withdraw(env: Env, user: User, body: Record<string, unknown>): Promise<Response> {
+export async function withdraw(env: Env, user: User, body: Record<string, unknown>, bg: boolean): Promise<Response> {
   if (body.city !== user.id) throw new HttpError(401, 'You are signed in to another city. Reload the page.');
   const find = () => env.DB.prepare(`${SELECT} WHERE o.id = ? AND o.user_id = ? AND ${COUNTS}`).bind(String(body.order), user.id).first<Row>();
   let row = await find();
   if (!row) throw new HttpError(404, 'That purchase could not be found.');
   if (row.withdrawn_at === null) {
-    await record(env, user, row, body);
+    await record(env, user, row, body, bg);
     row = (await find())!;
     await finish(env, row);
     if (row.refunded_cents === null) await alertOwner(env, row);
@@ -59,7 +60,7 @@ export async function withdraw(env: Env, user: User, body: Record<string, unknow
 }
 
 /** Writes down the statement and takes the diamonds back, both or neither. */
-async function record(env: Env, user: User, order: Row, body: Record<string, unknown>): Promise<void> {
+async function record(env: Env, user: User, order: Row, body: Record<string, unknown>, bg: boolean): Promise<void> {
   const name = typeof body.name === 'string' ? body.name.replace(/\s+/g, ' ').trim() : '';
   if (!name || name.length > MAX_NAME) throw new HttpError(400, `Enter your name, with at most ${MAX_NAME} letters.`);
   const now = Date.now();
@@ -70,7 +71,8 @@ async function record(env: Env, user: User, order: Row, body: Record<string, unk
   if (back !== body.diamonds) throw new HttpError(409, 'Your diamonds have changed in the meantime. Check the amount and confirm again.');
 
   const test = order.provider === 'test';
-  const id = random(16);
+  // The id also keeps the language, because the email about it may only go out hours later.
+  const id = random(16) + (bg ? BG_MARK : '');
   const [made] = await env.DB.batch([
     // `rev` makes sure that the diamonds counted above are still there.
     env.DB.prepare(`
@@ -95,7 +97,8 @@ async function finish(env: Env, row: Row): Promise<void> {
   }
   if (row.email && row.mailed_at === null) {
     try {
-      await sendNotice(env, row.email, 'Your withdrawal is confirmed', statement(row));
+      const bg = row.withdrawal.endsWith(BG_MARK);
+      await sendNotice(env, row.email, textsIn(bg)('Your withdrawal is confirmed'), statement(row, bg), bg);
       row.mailed_at = Date.now();
       await env.DB.prepare('UPDATE withdrawals SET mailed_at = ? WHERE order_id = ?').bind(row.mailed_at, row.id).run();
     } catch (err) { console.error('Confirmation of a withdrawal failed', row.id, err); }
@@ -134,25 +137,25 @@ async function refund(env: Env, row: Row): Promise<number> {
 
 // --- Email --------------------------------------------------------------------------
 
-const on = (t: number) => new Date(t).toLocaleDateString('en-GB', { dateStyle: 'long', timeZone: 'UTC' });
-const time = (t: number) => new Date(t).toLocaleTimeString('en-GB', { timeStyle: 'short', timeZone: 'UTC' });
+const on = (at: number, bg: boolean) => new Date(at).toLocaleDateString(bg ? 'bg-BG' : 'en-GB', { dateStyle: 'long', timeZone: 'UTC' });
+const time = (at: number) => new Date(at).toLocaleTimeString('en-GB', { timeStyle: 'short', timeZone: 'UTC' });
 
 /** The law asks for the content of the statement, with the date and time it was made. */
-function statement(r: Row): string {
-  const spent = r.diamonds - r.returned;
-  const refunded = r.provider === 'test' ? 'none, because this was a test purchase and nothing was charged'
-    : r.refunded_cents === null ? `the price of ${r.returned} of ${r.diamonds} diamonds, to the card or account you paid with, within 14 days`
-      : `${euros(r.refunded_cents)}, to the card or account you paid with. Banks usually need 5 to 10 business days`;
-  return `You have withdrawn from a purchase in Mud to Marble. This is what we received:
+function statement(r: Row, bg: boolean): string {
+  const t = textsIn(bg), spent = r.diamonds - r.returned;
+  const refunded = r.provider === 'test' ? t('none, because this was a test purchase and nothing was charged')
+    : r.refunded_cents === null ? t('the price of {0} of {1} diamonds, to the card or account you paid with, within 14 days', r.returned, r.diamonds)
+      : t('{0}, to the card or account you paid with. Banks usually need 5 to 10 business days', euros(r.refunded_cents, bg));
+  return `${t('You have withdrawn from a purchase in Mud to Marble. This is what we received:')}
 
-Name: ${r.name}
-Purchase: ${packName(r)}, ${r.diamonds} diamonds, bought on ${on(r.paid_at)}
-Order: ${r.id}
-Withdrawn: ${r.returned} diamonds${spent ? `. The other ${spent} had been spent` : ''}
-Received: ${on(r.withdrawn_at!)} at ${time(r.withdrawn_at!)} UTC
-Refund: ${refunded}
+${t('Name: {0}', r.name)}
+${t('Purchase: {0}, {1} diamonds, bought on {2}', packName(r, t), r.diamonds, on(r.paid_at, bg))}
+${t('Order: {0}', r.id)}
+${spent ? t('Withdrawn: {0} diamonds. The other {1} had been spent', r.returned, spent) : t('Withdrawn: {0} diamonds', r.returned)}
+${t('Received: {0} at {1} UTC', on(r.withdrawn_at!, bg), time(r.withdrawn_at!))}
+${t('Refund: {0}', refunded)}
 
-The diamonds have left your city. If anything here is wrong, write to ${SUPPORT_EMAIL}.`;
+${t('The diamonds have left your city. If anything here is wrong, write to {0}.', SUPPORT_EMAIL)}`;
 }
 
 /** The player is owed money that did not go out, so whoever runs the game has to know. */

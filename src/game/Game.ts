@@ -1,3 +1,4 @@
+import { t } from '../i18n';
 import { applyAction, type Action } from './actions';
 import { clock } from './clock';
 import { BuildingManager, type Yield } from './BuildingManager';
@@ -168,7 +169,7 @@ export class Game {
   collectAll(): boolean {
     const ready = this.buildings.ready();
     if (!ready.length) {
-      this.bus.emit('toast', { text: 'Nothing is ready to harvest yet', tone: 'info' });
+      this.bus.emit('toast', { text: t('Nothing is ready to harvest yet'), tone: 'info' });
       return false;
     }
     if (!this.resources.spend({ diamonds: this.collectAllCost() })) return false;

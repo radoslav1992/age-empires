@@ -1,3 +1,4 @@
+import { BG, t } from '../i18n';
 import type { User } from './user';
 
 /** The server's CHECKOUT setting. `test` credits packs without charging. */
@@ -12,11 +13,13 @@ export const PACKS: DiamondPack[] = [
   { id: 'emperor', name: "Emperor's Vault", diamonds: 1500, cents: 1999, note: '50% more diamonds per euro' },
 ];
 
-/** The way every price and refund is written. */
-export const euros = (cents: number) => `€${(cents / 100).toFixed(2)}`;
+/** The way every price and refund is written. The Worker has to say which language it writes in. */
+export const euros = (cents: number, bg = BG) => (bg ? `${(cents / 100).toFixed(2).replace('.', ',')}\u00a0€` : `€${(cents / 100).toFixed(2)}`);
 
 /** How long a player may change their mind about a purchase. Also on the terms page. */
 export const WITHDRAW_DAYS = 14;
+/** Longest name in a withdrawal. */
+export const MAX_NAME = 80;
 
 /** A purchase of the last weeks. `at` is when it was paid. */
 export interface Purchase {
@@ -25,7 +28,7 @@ export interface Purchase {
   withdrawn: { at: number; diamonds: number; cents: number | null } | null;
 }
 
-export const packName = (p: { pack: string; diamonds: number }) => PACKS.find((k) => k.id === p.pack)?.name ?? `${p.diamonds} diamonds`;
+export const packName = (p: { pack: string; diamonds: number }, translate = t) => translate(PACKS.find((k) => k.id === p.pack)?.name ?? '{0} diamonds', p.diamonds);
 
 /** Diamonds from play count as spent before bought ones, which is what suits the player. */
 export const unspent = (diamonds: number, balance: number) => Math.max(0, Math.min(diamonds, balance));
