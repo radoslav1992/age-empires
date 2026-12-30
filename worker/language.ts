@@ -7,16 +7,16 @@ export const SERVER_TEXTS: Record<string, string> = {
   // Emails about the account
   'Confirm your email': 'Потвърдете имейла си',
   'Confirm email': 'Потвърдете имейла',
-  'Confirm this address for your Mud to Marble account.': 'Потвърдете този адрес за профила си в „От кал до мрамор“.',
+  'Confirm this address for your Mud to Marble account.': 'Потвърдете този адрес за профила си в „Кал и мрамор“.',
   'The link works for 24 hours. If you did not create an account, ignore this email.': 'Връзката важи 24 часа. Ако не сте създавали профил, не обръщайте внимание на този имейл.',
   'Choose a new password': 'Изберете нова парола',
-  'Someone asked to reset the password of your Mud to Marble account.': 'Някой поиска нова парола за профила ви в „От кал до мрамор“.',
+  'Someone asked to reset the password of your Mud to Marble account.': 'Някой поиска нова парола за профила ви в „Кал и мрамор“.',
   'The link works once, for 1 hour. If this was not you, ignore this email and your password stays the same.': 'Връзката важи веднъж, в рамките на 1 час. Ако не сте били вие, не обръщайте внимание на този имейл и паролата ви ще остане същата.',
   'Your email was changed': 'Имейлът ви е сменен',
-  'Your Mud to Marble account now uses a different email address, so this one no longer signs in. If this was not you, someone else knows your password.': 'Профилът ви в „От кал до мрамор“ вече е с друг имейл адрес и с този не може да се влиза. Ако не сте били вие, някой друг знае паролата ви.',
+  'Your Mud to Marble account now uses a different email address, so this one no longer signs in. If this was not you, someone else knows your password.': 'Профилът ви в „Кал и мрамор“ вече е с друг имейл адрес и с този не може да се влиза. Ако не сте били вие, някой друг знае паролата ви.',
   // Confirmation of a withdrawal
   'Your withdrawal is confirmed': 'Отказът ви от договора е потвърден',
-  'You have withdrawn from a purchase in Mud to Marble. This is what we received:': 'Отказахте се от договора за покупка в „От кал до мрамор“. Ето какво получихме:',
+  'You have withdrawn from a purchase in Mud to Marble. This is what we received:': 'Отказахте се от договора за покупка в „Кал и мрамор“. Ето какво получихме:',
   'Name: {0}': 'Име: {0}',
   'Purchase: {0}, {1} diamonds, bought on {2}': 'Покупка: {0}, {1} диаманта, купени на {2}',
   'Order: {0}': 'Поръчка: {0}',
@@ -30,8 +30,8 @@ export const SERVER_TEXTS: Record<string, string> = {
   'The diamonds have left your city. If anything here is wrong, write to {0}.': 'Диамантите вече не са в града ви. Ако нещо тук не е вярно, пишете на {0}.',
   // The payment page
   '{0}, {1} diamonds': '{0}, {1} диаманта',
-  'Diamonds are added to your city at once and can only be used in Mud to Marble.': 'Диамантите се добавят в града ви веднага и могат да се използват само в „От кал до мрамор“.',
-  'Mud to Marble: {0}': 'От кал до мрамор: {0}',
+  'Diamonds are added to your city at once and can only be used in Mud to Marble.': 'Диамантите се добавят в града ви веднага и могат да се използват само в „Кал и мрамор“.',
+  'Mud to Marble: {0}': 'Кал и мрамор: {0}',
   // Link previews
   '{0}’s {1} city': 'Градът на {0}, {1}',
   'A {0} city': '{0}: ела да видиш този град',

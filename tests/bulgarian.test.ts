@@ -26,8 +26,8 @@ describe('the Bulgarian game without an address of its own', () => {
       }
       expect(link(en, 'canonical'), path).toBe(SITE + path);
       expect(link(bg, 'canonical'), path).toBe(`${SITE}/bg${path}`);
-      expect(bg, path).toMatch(/<title>.*От кал до мрамор \(Mud to Marble\)/);
-      expect(bg, path).not.toContain('kopchegrad');
+      expect(bg, path).toMatch(/<title>.*Кал и мрамор \(Mud to Marble\)/);
+      expect(bg, path).not.toContain('nakilima');
     }
   });
 
@@ -35,10 +35,10 @@ describe('the Bulgarian game without an address of its own', () => {
     const [en, bg] = [await get('/'), await get('/bg/')];
     const script = /<script type="module"[^>]*src="[^"]+"/;
     expect(script.exec(bg)![0]).toBe(script.exec(en)![0]);
-    expect(og(bg, 'title')).toBe('От кал до мрамор');
+    expect(og(bg, 'title')).toBe('Кал и мрамор');
     expect(og(bg, 'image')).toBe('http://game.test/preview/bg/1.jpg');
     expect(link(bg, 'manifest')).toBe('/bg/manifest.webmanifest');
-    expect(JSON.parse(await get('/bg/manifest.webmanifest'))).toMatchObject({ lang: 'bg', name: 'От кал до мрамор', start_url: './', scope: './' });
+    expect(JSON.parse(await get('/bg/manifest.webmanifest'))).toMatchObject({ lang: 'bg', name: 'Кал и мрамор', start_url: './', scope: './' });
     expect(JSON.parse(await get('/manifest.webmanifest')).name).toBe('Mud to Marble');
   });
 
@@ -71,7 +71,7 @@ describe('the Bulgarian game without an address of its own', () => {
     for (const p of [en, bg]) await p.open();
     await en.register('anna@example.test');
     await bg.register('ana@example.test');
-    expect((await mailsAbout('http://game.test/bg/#verify=', 1))[0]).toMatch(/^Потвърдете този адрес за профила си в „От кал до мрамор“\.\n\nПотвърдете имейла: http/);
+    expect((await mailsAbout('http://game.test/bg/#verify=', 1))[0]).toMatch(/^Потвърдете този адрес за профила си в „Кал и мрамор“\.\n\nПотвърдете имейла: http/);
     expect((await mailsAbout('http://game.test/#verify=', 1)).some((m) => m.startsWith('Confirm this address for your Mud to Marble account.'))).toBe(true);
     // The wire stays English. The game translates what it shows.
     expect(await bg.call('signin', { email: 'x' })).toMatchObject({ status: 400, error: 'Enter a valid email address.' });

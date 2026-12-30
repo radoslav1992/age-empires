@@ -392,7 +392,7 @@ export const TEXTS: Record<string, string> = {
   // src/ui/VisitUI.ts
   '{0}’s city': 'Градът на {0}',
   'A friend’s city': 'Градът на приятел',
-  '{0} in Mud to Marble': '{0} в „От кал до мрамор“',
+  '{0} in Mud to Marble': '{0} в „Кал и мрамор“',
   '{0} of {1} sectors': '{0} от {1} сектора',
   'Back to my city': 'Към моя град',
   'This is how friends see your city.': 'Така виждат града ти приятелите.',
@@ -455,12 +455,12 @@ export const TEXTS: Record<string, string> = {
   'Complete': 'Завършено',
   'Next:': 'Следва:',
   // src/main.ts
-  'Play Mud to Marble': 'Играй „От кал до мрамор“',
+  'Play Mud to Marble': 'Играй „Кал и мрамор“',
   'Turn on cookies for this site. Your city cannot be saved without them.': 'Включи бисквитките за този сайт. Без тях градът ти не може да се запази.',
   'Your email is confirmed': 'Имейлът ти е потвърден',
   'Welcome! Your invitation added {0} diamonds and your first friend': 'Здравей! Поканата ти донесе {0} диаманта и първия ти приятел',
   'The 3D view could not start. Turn on WebGL or try another browser.': 'Триизмерният изглед не можа да тръгне. Включи WebGL или опитай с друг браузър.',
-  'Mud to Marble': 'От кал до мрамор',
+  'Mud to Marble': 'Кал и мрамор',
   // src/game/BattleView.ts
   'Tap this enemy to strike': 'Докосни този враг, за да удариш',
   'Tap here to move closer': 'Докосни тук, за да се приближиш',
